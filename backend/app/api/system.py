@@ -370,8 +370,9 @@ def dashboard(request: Request, s: Session = Depends(get_session)):
 
 
 @router.post("/actions/refresh-all", dependencies=protected)
-def action_refresh_all():
-    scheduler.run_now(scheduler.job_refresh_all, job_id="refresh-all")
+def action_refresh_all(force: bool = False):
+    """`force`: download every source whole and read it, changed or not."""
+    scheduler.run_now(scheduler.job_refresh_all, force, job_id="refresh-all")
     return {"ok": True}
 
 

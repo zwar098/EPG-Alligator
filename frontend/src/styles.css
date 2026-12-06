@@ -96,6 +96,15 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 .btn.danger { color: #ffb4b4; }
 .btn.danger:hover:not(:disabled) { background: #4a2326; border-color: var(--error); }
 .btn.small { padding: 4px 9px; font-size: 12px; }
+.split-btn { display: inline-flex; }
+.split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-btn > .split-caret { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding-left: 6px; padding-right: 6px; }
+.split-btn > .btn.primary.split-caret { border-left-color: rgba(255, 255, 255, 0.3); }
+.menu { position: fixed; z-index: 50; min-width: 230px; max-width: 320px; display: flex; flex-direction: column; padding: 4px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.menu-item { display: flex; flex-direction: column; gap: 2px; text-align: left; white-space: normal; background: none; border: 0;
+  border-radius: 4px; padding: 7px 10px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: #283041; outline: none; }
 .icon-btn { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 5px; width: 26px; height: 26px; cursor: pointer; font-size: 15px; }
 .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
 .icon-btn:disabled { opacity: 0.3; cursor: default; }

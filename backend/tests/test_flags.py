@@ -192,3 +192,22 @@ def test_previous_showings():
           "original_air_date": "2026-12-05"}, at(6, 6), "2026-12-06"),
     ]
     assert previous_showings(listings) == {1: "2026-04-04", 3: ""}
+
+
+def test_premiere_replaces_new():
+    d = {"title": "The Pitt", "sub_title": "7:00 A.M.", "categories": ["Series", "Drama"], "is_new": True, "is_premiere": True}
+    out = Formatter(normalize_formats(None), "UTC", "").format(d, T0, T0 + 3600)
+    assert out.get("is_premiere") and not out.get("is_new")
+    out = Formatter(normalize_formats(None), "UTC", "", premiere_replaces_new=False).format(d, T0, T0 + 3600)
+    assert out.get("is_premiere") and out.get("is_new")
+    # A premiere the guide doesn't show keeps New: an old film's...
+    film = {"title": "Ferris Bueller's Day Off", "categories": ["Movie", "Comedy"], "year": "1986",
+            "is_new": True, "is_premiere": True}
+    out = Formatter(normalize_formats(None), "UTC", "").format(film, T0, T0 + 7200)
+    assert not out.get("is_premiere") and out.get("is_new")
+    # ...or one whose type leaves the Premiere flag out.
+    formats = normalize_formats(None)
+    for t in formats["types"]:
+        t["options"]["include_premiere"] = False
+    out = Formatter(formats, "UTC", "").format(d, T0, T0 + 3600)
+    assert not out.get("is_premiere") and out.get("is_new")

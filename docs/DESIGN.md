@@ -107,17 +107,38 @@ download. Servers that always send the file (Teamarr generates it per request) a
 the hash. Either way an unchanged source is not read again, unless its time offset changed or
 the guide window has moved at least 6 hours past `loaded_until` while the file has programmes
 beyond it. A changed URL starts over without validators. "Refresh all" only rebuilds when at
-least one source actually changed. Reloads from the cache (after mapping or ignore changes)
-always read.
+least one source actually changed. "Force full refresh" (the ▾ beside a source's Refresh, or beside Refresh all) sends no
+validators and reads the file even when its hash matches (`force=true` on both endpoints). `fetch_state.read_for` lists the channels the last read kept
+programmes for. A reload after channel, mapping or ignore changes only reads a source that should
+now keep a channel not in that list (or whose offset or window moved on, as above); channels
+no longer wanted just have their programmes deleted, and other sources are left alone. An
+unchanged download is read anyway when the last read didn't cover a channel mapped since: the
+reload asked for by that mapping is skipped while the source is updating.
 
 ### Downloading and reading
 
 "Refresh all" downloads up to `max_parallel_downloads` sources at once (default 3, at most
 10). Reading and saving take `ingest.load_lock`, one source at a time: SQLite has a single
-writer and parsing is CPU and memory heavy. Auto-mapping after a load holds the same lock, and
-so does a build while it reads and merges the sources (a few seconds), so it never sees a source
+writer and parsing is CPU and memory heavy. Auto-mapping holds the same lock, and so does a build while it reads and merges the sources (a few seconds), so it never sees a source
 half saved; downloads go on meanwhile. A source asked to update while it's already updating
 skips the request (`Outcome.BUSY`): no retry, no alert check, no build.
+
+Reading (`sources/xmltv_parser.py`): a source's mapped channels are usually a tiny share of its
+file, so UTF-8 files are searched as raw text, 8 MB at a time. Programme start tags give every
+programme's channel and times (for the source's dates and which channels have listings); only the
+programmes of wanted channels are parsed as XML. Unusual quoting falls back to a careful attribute
+scan for that part of the file, and other encodings go through lxml's iterparse. Gzipped copies
+stay compressed on disk and are unzipped as they're read, by a read-ahead thread (`_ReadAhead`)
+that unzips the next pieces with zlib in big steps while the scanner works on the current one.
+
+During a build, `parse_sports` remembers its answers while the leagues learned from shows and
+the team index stay the same (each has a version counter), and each ESPN `Team` remembers how
+well listing names matched it: a build asks the same questions about a listing many times.
+
+A download's new channels are mapped as soon as its channel list is read (`parse_file`'s
+`on_channels`; XMLTV lists channels first), so the same read keeps the new mappings' programmes.
+A file that lists channels after its programmes is read a second time when that mapping made
+anything. Importing sources with "unfilled" mapping does the same per source.
 
 ### The build queue (`backend/app/scheduler.py`)
 
@@ -180,7 +201,8 @@ matches anything).
    four airings of one NLL game a night; the first stays as it is, and the same teams the next
    day are another game of a series); and a Classic is a Repeat. These show on the Guide page as
    guesses. With "Live replaces New" (on by default) a live listing isn't also marked New in the
-   guide file.
+   guide file, and with "Premiere replaces New" (on by default) neither is a premiere. A premiere
+   the guide doesn't show (its type's Premiere flag is off, or an old film's) keeps New.
 4. A slot that still has no categories notes those of another source's programme in the same
    slot under a different title, when their times line up (overlapping 90% of the longer one):
    sources name the same broadcast differently ("Bath Rugby v Bristol Bears" / "PREM Rugby").
@@ -391,6 +413,13 @@ lowercase kinds, "(sports)", "(talk)" and "(family)" are used; "(news)" isn't, a
 SportsCentre and Sportsnet Central too. Either way the tags and date are cut from the
 description text, and so is Sky's "(05.12)" (the day it airs).
 
+EPGenius also runs some listings' matchup into the start of the description, with no subtitle
+and nothing between: "Premier League", "Tottenham Hotspur v ArsenalBitter north London rivals …".
+A listing with no subtitle and no teams in its title has that matchup moved to its subtitle
+(`matchup_in_description`), when both teams are ones ESPN knows and it ends before the first
+sentence does. The ESPN check, the sports sorter and the templates then see the game; without it
+the listing had no teams, so no date, and its categories alone decided its type.
+
 **Guesses**, after the merge and ESPN's fills, for listings that would still fall into Other.
 The first that gets a listing out of Other is kept, so categories no type takes ("Special") don't
 stop the next one:
@@ -398,7 +427,9 @@ stop the next one:
 1. **Another source's listing at the same time** (the merge's `_aligned`, above).
 2. **The same title elsewhere** in the guide, typed (another source, channel or airing):
    "Family Feud" Series, "NBC Nightly News With Tom Llamas" News. "FBI - Perdition" also
-   matches the show "FBI". The most common set is used if it's at least 60% of them.
+   matches the show "FBI". The most common set is used if it's at least 60% of them. The
+   Classics categories ("Classic sport event") aren't borrowed, since they describe one airing:
+   Sky's "Premier League" replays are classics, the live game under the same title isn't.
 3. **Well-known shows** the US networks air bare (`KNOWN`): game shows, soaps, talk and court
    shows, entertainment news ("Jeopardy!", "The Young and the Restless", "Extra").
 4. **Sports channels**: a channel at least 85% of whose typed listings are sport (10 or more)
@@ -661,6 +692,16 @@ full name already in the text isn't expanded again.
 Templates are checked when you save, and unknown variables or filters are rejected.
 The Formats page shows a live preview against upcoming programmes, plus the values
 of every variable for each sample.
+
+Classifying the upcoming programmes (up to 4,000 in the next two days) is most of a preview's
+work, and it's the same for every content type, so `preview.py` remembers it per draft: the
+formats, the settings the formatter reads, and the channels' names and ignored state. Up to four
+drafts are kept, each for ten minutes or until the next build saves a new guide. After every build
+the saved formats are classified straight away (`warm`), so opening the page doesn't wait for it.
+Picking a type then only formats that type's samples. The page asks at once when it opens or a
+type is picked, and waits for a pause only while you type. It also remembers the answers it got
+until the next build, so going back to a type you've already viewed with the same draft shows it
+straight away.
 
 The Formats page edits one draft: the type order, and every type's rules, templates and
 artwork. One **Save** sends it all and the guide rebuilds once. **Discard changes** drops every
@@ -1127,13 +1168,20 @@ connection first, with the file's address, sign-in kind and username filled in, 
 Every push and pull request runs the backend tests on GitHub Actions; only when they pass is an
 image built, for linux/amd64 and linux/arm64, and pushed to `ghcr.io/zwar098/epg-alligator`:
 
-- A version tag `v0.2.0` publishes `0.2.0`, `0.2` and `latest`, so `latest` is always a release.
-- A push to `main` publishes `main`.
+- A version tag `v0.2.0` publishes `0.2.0`, `0.2` and `latest`, so `latest` is always a release,
+  then creates the GitHub Release: "EPG Alligator 0.2.0", with the image to pull and notes GitHub
+  writes from the pull requests merged since the last release. A pre-release tag (`v0.2.0-beta.1`)
+  publishes only its own tag and is marked a pre-release.
+- A push to `main` or `dev` publishes `main` or `dev`.
 - Pull requests only run the tests.
+
+Work happens on `dev` and reaches `main` through a pull request: `main` is protected, so it only
+changes by a pull request whose tests passed (no approval needed, admins included, no force
+pushes). Releases are tagged on `main`.
 
 The web UI stage builds on the runner's own platform (`--platform=$BUILDPLATFORM`): its files are
 the same everywhere, and building it under ARM emulation would be slow. The version the app shows
-comes from the `VERSION` build argument: the tag without its "v", or "main · <short commit>" (the
+comes from the `VERSION` build argument: the tag without its "v", or "<branch> · <short commit>" (the
 sidebar puts "v" only before a number). The repo's `docker-compose.yml` names the published image
 and keeps `build: .`, so `docker compose pull` fetches a release and `docker compose up -d --build`
 builds the checkout.

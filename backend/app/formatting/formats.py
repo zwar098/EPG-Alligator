@@ -424,7 +424,7 @@ class Formatter:
     def __init__(self, formats: dict, tz_name: str = "UTC", art_base_url: str = "", new_film_years: int = 1,
                  matchup_style: str = "listing", rank_style: str = "hash", sport_naming: str = "viewer", event_note_source: str = "listing",
                  drop_sponsors: bool = True, sponsor_lines: list[str] | None = None, live_replaces_new: bool = True,
-                 own_team_names: str = ""):
+                 own_team_names: str = "", premiere_replaces_new: bool = True):
         from zoneinfo import ZoneInfo
 
         try:
@@ -436,6 +436,7 @@ class Formatter:
         self.ctx = RenderContext(tz=tz)
         self.art_base = (art_base_url or "").rstrip("/")
         self.live_replaces_new = live_replaces_new  # a live listing shows only Live, not New too
+        self.premiere_replaces_new = premiere_replaces_new  # and a premiere only Premiere
         self.team_names = TeamNames(own_team_names)  # for |fullteams
         try:
             self.new_film_years = max(0, int(new_film_years))
@@ -645,6 +646,9 @@ class Formatter:
             out.pop("is_new", None)  # live already means new
         if t["id"] == "movie" and out.get("is_premiere") and self.old_film(d, start):
             out.pop("is_premiere")
+        # After the old-film check: a premiere that isn't kept doesn't take New with it.
+        if self.premiere_replaces_new and out.get("is_premiere"):
+            out.pop("is_new", None)  # a premiere is new already
         if not opts.get("include_previously_shown"):
             out.pop("previously_shown", None)
             out.pop("previously_shown_date", None)

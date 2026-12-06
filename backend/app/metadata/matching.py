@@ -17,6 +17,7 @@ contradict the listing's episode title), else by its title, else by the day it f
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 
@@ -25,6 +26,7 @@ _COUNTRY = {"US": "US", "USA": "US", "UK": "GB", "GB": "GB", "CA": "CA", "AU": "
 _GENERIC_EPISODE = re.compile(r"^(episode|ep|part|chapter|show|program+e?)\s*#?\d+$|^\d+$|^episode \d+ ?: ?$", re.I)
 
 
+@functools.lru_cache(maxsize=1 << 16)  # the same titles come up again and again in a build
 def norm(text: str | None) -> str:
     """'Grey’s Anatomy!' -> 'greys anatomy'; 'The Office' -> 'office'; '&' -> 'and'."""
     s = unicodedata.normalize("NFKD", text or "")

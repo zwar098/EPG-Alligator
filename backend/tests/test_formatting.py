@@ -302,7 +302,8 @@ def test_flags_are_included_one_by_one():
     fmts = normalize_formats(None)
     for t in fmts["types"]:
         t["options"]["include_live"] = False
-    out = Formatter(fmts, "UTC", "").format(show, T0, T0 + 3600)
+    # (Premiere replaces New is tested on its own.)
+    out = Formatter(fmts, "UTC", "", premiere_replaces_new=False).format(show, T0, T0 + 3600)
     assert out.get("is_new") and out.get("is_premiere") and not out.get("is_live")
 
 

@@ -8,6 +8,7 @@ fetched one at a time (date ranges are refused) and cached for a while.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import gzip
 import json
 import logging
@@ -49,7 +50,7 @@ DAY_TZ = ZoneInfo("America/New_York")  # ESPN files games under the US Eastern d
 # ESPN's firewall refuses any client name containing "aggregator" (the app's old name; and
 # browser-style names from datacenter addresses), so the app uses its short name. If that is ever refused too, retry as
 # curl, which Teamarr and game-thumbs both use for ESPN.
-USER_AGENTS = ("epgagg/" + config.APP_VERSION, "curl/8.7.1")
+USER_AGENTS = ("epgagg/" + config.UA_VERSION, "curl/8.7.1")
 
 # Leagues to look up, by listing text first (more specific than the art league), then by the
 # league code the sports parser found. A target is (ESPN path, extra query parameters).
@@ -156,6 +157,8 @@ _ALIASES = {
 }
 
 
+# Remembered: a build compares the same few thousand names millions of times.
+@functools.lru_cache(maxsize=1 << 16)
 def norm_name(name: str) -> str:
     """Comparable team name: lower case, no accents or punctuation ("Bodø/Glimt" -> "bodoglimt")."""
     text = unicodedata.normalize("NFKD", (name or "").replace("ø", "o").replace("Ø", "O"))
@@ -205,6 +208,14 @@ class Team:
     def score(self, name: str) -> int:
         """How surely a listing's team name means this team, 0-100. Stricter than a loose fuzzy
         match: "Texas" must not pass for "Texas A&M", but "Iowa State" is "Iowa State Cyclones"."""
+        # Remembered per team (a build matches the same names against the same teams again and
+        # again); kept outside the dataclass fields, so it isn't saved with the team.
+        scores = self.__dict__.setdefault("_scores", {})
+        if (known := scores.get(name)) is None:
+            known = scores[name] = self._score(name)
+        return known
+
+    def _score(self, name: str) -> int:
         n = norm_name(name)
         if len(n) < 3 or self.tbd:
             return 0

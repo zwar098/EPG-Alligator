@@ -48,6 +48,7 @@ _teams: dict[str, list[str]] = {}  # league code -> its teams' full names
 SPORT_OF_PATH = {"soccer": "Soccer", "football": "Football", "basketball": "Basketball", "hockey": "Hockey",
                  "baseball": "Baseball"}
 _updated = 0
+_version = 0  # counts changes of the index, so results worked out from it can be thrown away
 
 
 def _path():
@@ -68,9 +69,14 @@ def team_names(team: espn.Team, soccer: bool) -> list[str]:
     return [team.display] + sorted(n for n in names - {team.display} if n and len(espn.norm_name(n)) >= 3)
 
 
+def version() -> int:
+    """Changes whenever the index does."""
+    return _version
+
+
 def set_index(leagues: dict[str, list[list[str]]], updated: float | None = None) -> None:
     """Use these teams (league code -> each team's names, its full name first)."""
-    global _index, _full, _display, _in_league, _teams, _updated
+    global _index, _full, _display, _in_league, _teams, _updated, _version
     found: dict[str, set[str]] = {}
     display: dict[str, set[str]] = {}
     in_league: dict[str, dict[str, set[str]]] = {}
@@ -94,20 +100,23 @@ def set_index(leagues: dict[str, list[list[str]]], updated: float | None = None)
         _teams = teams_of
         _full = frozenset(full - {""})
         _updated = updated if updated is not None else time.time()
+        _version += 1
 
 
 def _load() -> None:
-    global _index
+    global _index, _version
     try:
         saved = json.loads(_path().read_text(encoding="utf-8"))
         set_index(saved["leagues"], saved.get("updated", 0) if saved.get("format") == FORMAT else 0)
     except FileNotFoundError:
         with _lock:
             _index = {}
+            _version += 1
     except Exception:  # noqa: BLE001 - a damaged file just means no index until the next refresh
         log.warning("Couldn't read %s; leagues won't be told from team names until it is rebuilt", _path())
         with _lock:
             _index = {}
+            _version += 1
 
 
 def leagues_for(name: str) -> frozenset[str]:

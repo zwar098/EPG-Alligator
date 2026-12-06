@@ -243,10 +243,11 @@ def delete_source(source_id: int, s: Session = Depends(get_session)):
 
 
 @router.post("/{source_id}/refresh")
-def refresh(source_id: int, s: Session = Depends(get_session)):
+def refresh(source_id: int, force: bool = False, s: Session = Depends(get_session)):
+    """`force`: download the whole file and read it even if it hasn't changed."""
     if s.get(Source, source_id) is None:
         raise HTTPException(404, "Source not found")
-    scheduler.run_now(scheduler.job_refresh_source, source_id, job_id=f"refresh-now-{source_id}")
+    scheduler.run_now(scheduler.job_refresh_source, source_id, True, force, job_id=f"refresh-now-{source_id}")
     return {"ok": True}
 
 

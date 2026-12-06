@@ -29,9 +29,6 @@ export default function Dashboard() {
         title="Dashboard"
         actions={
           <>
-            <button className="btn" disabled={action.busy} onClick={() => act("/api/actions/refresh-all")}>
-              Refresh all sources
-            </button>
             <button className="btn primary" disabled={action.busy} onClick={() => act("/api/actions/build")}>
               Build now
             </button>

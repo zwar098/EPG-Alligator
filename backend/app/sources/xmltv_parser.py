@@ -1,8 +1,9 @@
 """Streaming XMLTV parser that turns a source into normalized channels and programmes.
 
-XMLTV files can be hundreds of MB, so this walks the file with iterparse and frees
-each element once it has been read. Programmes are only kept for the channel ids
-the caller asks for.
+XMLTV files can be gigabytes, and a source's mapped channels are usually a tiny share of it, so
+UTF-8 files are searched as raw text and only the wanted channels' programmes are parsed as XML
+(other encodings go through lxml's iterparse). Programmes are only kept for the channel ids the
+caller asks for.
 
 A normalized programme is a plain dict:
     title, sub_title, desc, categories[], keywords[]
@@ -14,11 +15,16 @@ A normalized programme is a plain dict:
 
 from __future__ import annotations
 
+import contextlib
 import gzip
+import html
 import io
+import queue
 import re
+import threading
+import zlib
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -113,6 +119,7 @@ class ParseResult:
     data_end: int | None = None
     complete: bool = False  # the file ends with </tv>; a download cut off partway doesn't
     scheduled: set[str] = field(default_factory=set)  # channels with at least one programme
+    late_channels: bool = False  # channels listed after programmes began (see parse_file's on_channels)
 
 
 def _text(el) -> str | None:
@@ -272,6 +279,93 @@ def open_maybe_gzip(path: Path) -> io.BufferedIOBase:
     return open(path, "rb")
 
 
+class _ReadAhead:
+    """Reads (and unzips) the next pieces of a file on another thread while the current one is
+    being scanned: zlib and file reads let other Python threads run, so this uses a second core."""
+
+    PIECES = 2  # read ahead at most this many CHUNKs
+
+    def __init__(self, pieces: Iterator[bytes]):
+        self.source = pieces
+        self.pieces: queue.Queue = queue.Queue(self.PIECES)
+        self.stop = threading.Event()
+        self.buf = b""
+        self.done = False
+        self.thread = threading.Thread(target=self._run, name="xmltv-read-ahead", daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        try:
+            for data in self.source:
+                if self.stop.is_set():
+                    return
+                self._put(data)
+            self._put(b"")
+        except BaseException as exc:  # noqa: BLE001 - handed to the reader, e.g. a cut-off gzip's EOFError
+            self._put(exc)
+
+    def _put(self, item) -> None:
+        while not self.stop.is_set():
+            try:
+                self.pieces.put(item, timeout=0.5)
+                return
+            except queue.Full:
+                continue
+
+    def read(self, n: int = -1) -> bytes:
+        while not self.buf and not self.done:
+            item = self.pieces.get()
+            if isinstance(item, BaseException):
+                self.done = True
+                raise item
+            if not item:
+                self.done = True
+            self.buf = item
+        if n < 0 or n >= len(self.buf):
+            out, self.buf = self.buf, b""
+        else:
+            out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def close(self) -> None:
+        self.stop.set()
+        self.thread.join()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+
+def _file_pieces(f) -> Iterator[bytes]:
+    while data := f.read(CHUNK):
+        yield data
+
+
+def _gunzip_pieces(f) -> Iterator[bytes]:
+    """A gzip file unzipped in big steps (gzip.open works in 128 KB ones, each needing Python's
+    lock, which the scanner holds through long searches). Several gzip members follow on."""
+    d = zlib.decompressobj(31)
+    pending = b""
+    while True:
+        if not pending:
+            pending = f.read(4 << 20)
+            if not pending:
+                if not d.eof:
+                    raise EOFError("Compressed file ended before the end-of-stream marker was reached")
+                return
+        if d.eof:  # the next member, unless what follows is padding
+            if not pending.strip(b"\x00"):
+                pending = b""
+                continue
+            d = zlib.decompressobj(31)
+        out = d.decompress(pending, CHUNK)
+        pending = d.unconsumed_tail or d.unused_data
+        if out:
+            yield out
+
+
 class _TailReader:
     """A file being read, remembering how it ends: a download cut off partway stops mid-programme
     instead of with </tv>, and lxml's recover mode reads it without complaint."""
@@ -283,8 +377,111 @@ class _TailReader:
     def read(self, n: int = -1) -> bytes:
         data = self.f.read(n)
         if data:
-            self.tail = (self.tail + data)[-256:]
+            self.tail = (self.tail + data[-256:])[-256:]
         return data
+
+
+class _Replay:
+    """A stream whose first bytes were already read: gives them back first."""
+
+    def __init__(self, head: bytes, f):
+        self.head, self.f = head, f
+
+    def read(self, n: int = -1) -> bytes:
+        if not self.head:
+            return self.f.read(n)
+        if n < 0 or n >= len(self.head):
+            out, self.head = self.head, b""
+        else:
+            out, self.head = self.head[:n], self.head[n:]
+        return out
+
+
+CHUNK = 8 << 20  # how much of a file the byte scanner looks at at a time
+
+
+def _parser() -> etree.XMLParser:
+    return etree.XMLParser(recover=True, huge_tree=True, resolve_entities=False, no_network=True)
+
+
+def _root_tag(head: bytes) -> str | None:
+    """The first element's tag, past any declaration, comments and DOCTYPE."""
+    p = etree.XMLPullParser(events=("start",), recover=True, huge_tree=True, resolve_entities=False, no_network=True)
+    for i in range(0, len(head), 1 << 16):
+        p.feed(head[i : i + (1 << 16)])
+        for _, el in p.read_events():
+            return el.tag
+    return None
+
+
+_DECLARED = re.compile(rb"""\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.:-]+)""")
+
+
+def _is_utf8(head: bytes) -> bool:
+    if head.startswith((b"\xff\xfe", b"\xfe\xff")):  # UTF-16
+        return False
+    m = _DECLARED.match(head.removeprefix(b"\xef\xbb\xbf"))
+    return m is None or m[1].lower() in (b"utf-8", b"utf8", b"us-ascii", b"ascii")
+
+
+class _Reading:
+    """What both ways of reading a file share: the result so far, the channels whose programmes
+    are kept, and times already parsed (most start and stop times repeat across channels)."""
+
+    def __init__(self, wanted, on_programme, offset_minutes, window, on_channels):
+        self.result = ParseResult()
+        self.wanted = wanted
+        self.on_programme = on_programme
+        self.offset = offset_minutes
+        self.window = window
+        self.on_channels = on_channels
+        self.told = on_channels is None
+        self.times: dict = {}
+
+    def time(self, value) -> int | None:
+        """Parsed once per distinct value; `value` is the attribute as text or as raw bytes."""
+        try:
+            return self.times[value]
+        except KeyError:
+            text = value.decode("utf-8", "replace") if isinstance(value, bytes) else value
+            t = self.times[value] = parse_xmltv_time(text, self.offset) if text else None
+            return t
+
+    def channel(self, el) -> None:
+        cid = el.get("id")
+        if not cid:
+            return
+        if self.told and self.on_channels is not None:
+            self.result.late_channels = True
+        names = [t for t in (_text(d) for d in el.iterfind("display-name")) if t]
+        icon = el.find("icon")
+        self.result.channels.append(
+            ParsedChannel(cid, list(dict.fromkeys(names)), icon.get("src") if icon is not None else None)
+        )
+
+    def channels_done(self) -> None:
+        """Hand the channel list over before the first programme; it may add channels to keep."""
+        if self.told:
+            return
+        self.told = True
+        more = self.on_channels(list(self.result.channels))
+        if more is not None:
+            self.wanted = set(more)
+
+    def span(self, start: int | None, end: int | None) -> None:
+        r = self.result
+        if start is not None:
+            r.data_start = start if r.data_start is None else min(r.data_start, start)
+        if end is not None:
+            r.data_end = end if r.data_end is None else max(r.data_end, end)
+
+    def keep(self, el) -> None:
+        """A programme of a wanted channel: hand it over if it's in the window."""
+        start, stop = self.time(el.get("start")), self.time(el.get("stop"))
+        w = self.window
+        if start is not None and (w is None or ((stop or start) > w[0] and start < w[1])):
+            self.on_programme(el.get("channel"), start, stop or 0, normalize_programme(el, start))
+            self.result.kept += 1
 
 
 def parse_file(
@@ -294,65 +491,165 @@ def parse_file(
     offset_minutes: int = 0,
     window: tuple[int, int] | None = None,
     on_progress: Callable[[int, int], None] | None = None,
+    on_channels: Callable[[list[ParsedChannel]], set[str] | None] | None = None,
 ) -> ParseResult:
     """Parse `path`, calling on_programme(xmltv_id, start, stop, data) for kept programmes.
 
     wanted_ids=None keeps nothing (channel list only); window limits kept programmes by time.
+    on_channels(channels) is called once the channel list has been read, before any programme
+    (XMLTV lists channels first); a set it returns replaces wanted_ids. Channels listed after
+    programmes set the result's late_channels.
     Raises ValueError when the file is not usable XMLTV.
     """
-    result = ParseResult()
-    seen_root = False
+    reading = _Reading(wanted_ids, on_programme, offset_minutes, window, on_channels)
     size = path.stat().st_size
-    with open_maybe_gzip(path) as fh:
-        raw = getattr(fh, "fileobj", fh)  # the file on disk, also under gzip, so progress is by file size
-        reader = _TailReader(fh)
-        ctx = etree.iterparse(
-            reader, events=("start", "end"), recover=True, huge_tree=True, resolve_entities=False, no_network=True
-        )
-        for event, el in ctx:
-            if event == "start":
-                if not seen_root:
-                    if el.tag != "tv":
-                        raise ValueError(f"Not an XMLTV file (root element is <{el.tag}>)")
-                    seen_root = True
-                continue
-            if el.tag == "channel" and el.getparent() is not None and el.getparent().tag == "tv":
-                cid = el.get("id")
-                if cid:
-                    names = [t for t in (_text(d) for d in el.iterfind("display-name")) if t]
-                    icon = el.find("icon")
-                    result.channels.append(
-                        ParsedChannel(cid, list(dict.fromkeys(names)), icon.get("src") if icon is not None else None)
-                    )
-                _free(el)
-            elif el.tag == "programme":
-                result.programmes += 1
-                if on_progress and result.programmes % 5000 == 0:
-                    on_progress(raw.tell(), size)
-                start = parse_xmltv_time(el.get("start"), offset_minutes)
-                stop = parse_xmltv_time(el.get("stop"), offset_minutes)
-                if start is not None:
-                    result.data_start = start if result.data_start is None else min(result.data_start, start)
-                    result.data_end = (
-                        (stop or start) if result.data_end is None else max(result.data_end, stop or start)
-                    )
-                cid = el.get("channel")
-                if cid:
-                    result.scheduled.add(cid)
-                keep = (
-                    wanted_ids is not None
-                    and cid in wanted_ids
-                    and start is not None
-                    and (window is None or ((stop or start) > window[0] and start < window[1]))
-                )
-                if keep:
-                    on_programme(cid, start, stop or 0, normalize_programme(el, start))
-                    result.kept += 1
-                _free(el)
-    if not seen_root:
-        raise ValueError("File is empty or not XML")
+    with contextlib.ExitStack() as stack:
+        raw = stack.enter_context(open(path, "rb"))  # progress is by the file on disk, also when gzipped
+        gzipped = raw.read(2) == b"\x1f\x8b"
+        raw.seek(0)
+
+        def progress() -> None:
+            if on_progress:
+                on_progress(raw.tell(), size)
+
+        ahead = stack.enter_context(_ReadAhead(_gunzip_pieces(raw) if gzipped else _file_pieces(raw)))
+        reader = _TailReader(ahead)
+        head = reader.read(CHUNK)
+        root = _root_tag(head)
+        while root is None and (more := reader.read(CHUNK)):  # a long prolog (comments, DOCTYPE)
+            head += more
+            root = _root_tag(head)
+        if root is None:
+            raise ValueError("File is empty or not XML")
+        if root != "tv":
+            raise ValueError(f"Not an XMLTV file (root element is <{root}>)")
+        if _is_utf8(head):
+            _scan(reader, head, reading, progress)
+        else:
+            _parse_tree(_Replay(head, reader), reading, progress)
+    reading.channels_done()  # a file without programmes
+    result = reading.result
     result.complete = reader.tail.rstrip().endswith(b"</tv>")
     return result
+
+
+# The byte scanner. Nearly every programme in a big source is for a channel nobody mapped, so
+# building XML for each one (what lxml does) is wasted work: instead the text is searched for
+# programme start tags, whose attributes give every programme's channel and times, and only
+# programmes of wanted channels are parsed as XML.
+_END = b"</programme>"
+_TAG = re.compile(rb"<programme(\s[^>]*)>")  # a start tag's attributes, with the space before them
+_QUICK = {name: re.compile(rb" " + name + rb'="([^"]*)"') for name in (b"channel", b"start", b"stop")}
+_ATTR = re.compile(rb"""([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+_CHANNEL_EL = re.compile(rb"<channel\b[^>]*?/>|<channel\b.*?</channel>", re.S)
+
+
+def _attrs(tags: list[bytes]) -> tuple[list[bytes], list[bytes], list[bytes]]:
+    """channel, start and stop of each programme (b"" where missing), however they're quoted."""
+    chs, sts, sps = [], [], []
+    for tag in tags:
+        a = {k: v1 or v2 for k, v1, v2 in _ATTR.findall(tag)}
+        chs.append(a.get(b"channel", b""))
+        sts.append(a.get(b"start", b""))
+        sps.append(a.get(b"stop", b""))
+    return chs, sts, sps
+
+
+def _attr_text(value: bytes) -> str:
+    text = value.decode("utf-8", "replace")
+    return html.unescape(text) if "&" in text else text
+
+
+def _scan(reader, head: bytes, reading: _Reading, progress: Callable[[], None]) -> None:
+    parser = _parser()
+    ids: dict[bytes, str] = {}  # channel attributes as written -> as text
+
+    def text(v: bytes) -> str:
+        try:
+            return ids[v]
+        except KeyError:
+            t = ids[v] = _attr_text(v)
+            return t
+
+    result = reading.result
+    buf, data = head, head
+    while True:
+        if data:  # cut after the last complete element, and keep the rest for the next round
+            cut = buf.rfind(_END)
+            cut = max(cut, buf.rfind(b"</channel>", max(cut, 0)))  # only after it: the whole buffer is slow
+            if cut < 0:
+                data = reader.read(CHUNK)
+                buf += data
+                continue
+            cut = buf.index(b">", cut) + 1
+            chunk, buf = buf[:cut], buf[cut:]
+        else:
+            chunk, buf = buf, b""
+
+        if b"<channel" in chunk:
+            for m in _CHANNEL_EL.finditer(chunk):
+                el = etree.fromstring(m.group(), parser)
+                if el is not None:
+                    reading.channel(el)
+        tags = _TAG.findall(chunk)
+        if tags:
+            reading.channels_done()
+            result.programmes += len(tags)
+            joined = b"".join(tags)
+            chs, sts = _QUICK[b"channel"].findall(joined), _QUICK[b"start"].findall(joined)
+            sps = _QUICK[b"stop"].findall(joined)
+            if len(chs) != len(tags) or len(sts) != len(tags):  # other quoting or spacing
+                chs, sts, sps = _attrs(tags)
+            starts = {reading.time(v) for v in set(sts)} - {None}
+            if starts:
+                ends = ({reading.time(v) for v in set(sps)} - {None}) | starts
+                reading.span(min(starts), max(ends))
+            present = set(chs) - {b""}
+            result.scheduled.update(text(v) for v in present)
+            wanted = reading.wanted
+            hits = [v for v in present if text(v) in wanted] if wanted else []
+            if hits:
+                alts = b"|".join(map(re.escape, sorted(hits, key=len, reverse=True)))
+                find = re.compile(rb"<programme\b[^>]*?\schannel\s*=\s*(?:\"(?:" + alts + rb")\"|'(?:" + alts + rb")')")
+                for m in find.finditer(chunk):
+                    tag_end = chunk.find(b">", m.end())
+                    if chunk[tag_end - 1 : tag_end] == b"/":
+                        end = tag_end + 1
+                    else:
+                        end = chunk.find(_END, tag_end)
+                        end = len(chunk) if end < 0 else end + len(_END)  # cut off: whatever arrived
+                    el = etree.fromstring(chunk[m.start() : end], parser)
+                    if el is not None:
+                        reading.keep(el)
+        progress()
+        if not data:
+            return
+        data = reader.read(CHUNK)
+        buf += data
+
+
+def _parse_tree(stream, reading: _Reading, progress: Callable[[], None]) -> None:
+    """lxml reading every programme: for files the byte scanner can't search (not UTF-8)."""
+    result = reading.result
+    ctx = etree.iterparse(stream, events=("end",), tag=("channel", "programme"), recover=True, huge_tree=True,
+                          resolve_entities=False, no_network=True)
+    for _, el in ctx:
+        if el.tag == "programme":
+            reading.channels_done()
+            result.programmes += 1
+            if result.programmes % 5000 == 0:
+                progress()
+            start = reading.time(el.get("start"))
+            if start is not None:
+                reading.span(start, reading.time(el.get("stop")) or start)
+            cid = el.get("channel")
+            if cid:
+                result.scheduled.add(cid)
+                if reading.wanted and cid in reading.wanted:
+                    reading.keep(el)
+        elif el.getparent() is not None and el.getparent().tag == "tv":
+            reading.channel(el)
+        _free(el)
 
 
 def _free(el) -> None:

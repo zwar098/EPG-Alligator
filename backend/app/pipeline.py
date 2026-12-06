@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import selectinload
 
-from . import progress, settings_store
+from . import preview, progress, settings_store
 from .db import session_scope
 from .formatting import flags, guessing, notetext, sports, sportsort
 from .formatting.formats import ART_TYPES as ART_TYPE_IDS
@@ -66,21 +66,28 @@ def merge_options(values: dict) -> MergeOptions:
 ART_TYPES = set(ART_TYPE_IDS)
 
 
+def formatter_inputs(values: dict, formats: dict | None = None) -> dict:
+    """Everything a Formatter is made from: the formats and the settings it reads."""
+    return {
+        "formats": formats or normalize_formats(values.get("formats")),
+        "timezone": values.get("timezone") or "UTC",
+        "gamethumbs_base_url": values.get("gamethumbs_base_url") or "",
+        "new_film_years": values.get("new_film_years", 1),
+        "matchup_style": values.get("matchup_style", "listing"),
+        "rank_style": values.get("rank_style", "hash"),
+        "sport_naming": values.get("sport_naming", "viewer"),
+        "event_note_source": values.get("event_note_source", "listing"),
+        "drop_sponsors": values.get("drop_sponsors", True),
+        "sponsor_lines": notetext.sponsor_lines(values),
+        "live_replaces_new": values.get("live_replaces_new", True),
+        "premiere_replaces_new": values.get("premiere_replaces_new", True),
+        "own_team_names": values.get("own_team_names") or "",
+    }
+
+
 def make_formatter(values: dict, formats: dict | None = None) -> Formatter:
-    return Formatter(
-        formats or normalize_formats(values.get("formats")),
-        values.get("timezone") or "UTC",
-        values.get("gamethumbs_base_url") or "",
-        new_film_years=values.get("new_film_years", 1),
-        matchup_style=values.get("matchup_style", "listing"),
-        rank_style=values.get("rank_style", "hash"),
-        sport_naming=values.get("sport_naming", "viewer"),
-        event_note_source=values.get("event_note_source", "listing"),
-        drop_sponsors=values.get("drop_sponsors", True),
-        sponsor_lines=notetext.sponsor_lines(values),
-        live_replaces_new=values.get("live_replaces_new", True),
-        own_team_names=values.get("own_team_names") or "",
-    )
+    i = dict(formatter_inputs(values, formats))
+    return Formatter(i.pop("formats"), i.pop("timezone"), i.pop("gamethumbs_base_url"), **i)
 
 
 def _fmt_number(n: float | None) -> str | None:
@@ -132,7 +139,9 @@ def build() -> int | None:
         log.info("Build already running")
         return None
     try:
-        return _build()
+        run_id = _build()
+        preview.warm()  # the Formats page's preview of the new guide, ready before it's opened
+        return run_id
     finally:
         _build_lock.release()
 
@@ -204,8 +213,10 @@ def _build() -> int:
                             SourceProgramme.start < window[1],
                         )
                     ).all()
-                    # Genres and a date at the end of a description: "… (Crime drama, Action) - 2026-11-28".
-                    per_source.append([Prog(m.source_id, rank, r.start, r.stop, guessing.from_description(r.data))
+                    # Genres and a date at the end of a description: "… (Crime drama, Action) - 2026-11-28";
+                    # a matchup run into its start: "Tottenham Hotspur v ArsenalBitter north London …".
+                    per_source.append([Prog(m.source_id, rank, r.start, r.stop,
+                                            sports.matchup_in_description(guessing.from_description(r.data)))
                                        for r in rows])
                     if icon is None:
                         sc = s.scalar(
@@ -346,7 +357,9 @@ def _build() -> int:
                 return "ad" if formatter.is_ad(d) else "other"
             return "sport" if tid in sportsort.SPORTS_TYPES else "typed"
 
-        for i, (cats, why) in guessing.guess([(ch.id, data) for ch, _, _, data, _ in ready], kind).items():
+        classic_cats = formatter.sorter.cats[sportsort.CLASSICS]  # one airing's, not the title's
+        for i, (cats, why) in guessing.guess([(ch.id, data) for ch, _, _, data, _ in ready], kind,
+                                             classic_cats).items():
             ch, number, mp, data, prov = ready[i]
             ready[i] = (ch, number, mp, {**data, "categories": cats}, {**prov, "categories": f"guess:{why}"})
 
@@ -510,6 +523,7 @@ def _build() -> int:
             old = s.scalars(select(BuildRun.id).order_by(BuildRun.id.desc()).offset(50)).all()
             if old:
                 s.execute(delete(BuildRun).where(BuildRun.id.in_(old)))
+        preview.forget()  # previews describe the old guide
         if encores:
             encore_memory.save(encores.recorded, window[0])
         log.info("Build %s finished: %d channels, %d programmes", run_id, len(out_channels), len(xml_progs))

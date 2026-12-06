@@ -36,6 +36,7 @@ DEFAULTS: dict[str, Any] = {
     "description_strategy": "priority",  # priority | longest
     "flag_strategy": "any",  # any | priority  (new / live / premiere)
     "live_replaces_new": True,  # a listing marked Live isn't also marked New in the guide
+    "premiere_replaces_new": True,  # nor one marked Premiere
     "new_film_years": 1,  # a film keeps "Premiere" only if released this many years before its showing, or since
     # Auto-mapping
     "auto_map_threshold": 88,

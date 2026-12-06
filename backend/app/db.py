@@ -35,6 +35,9 @@ def init_engine(url: str | None = None):
         cur.close()
 
     SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+    from . import preview
+
+    preview.forget()  # another database: nothing remembered from the last one applies
     from . import models  # noqa: F401  (register tables)
 
     Base.metadata.create_all(engine)

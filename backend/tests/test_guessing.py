@@ -224,3 +224,15 @@ def test_generic_shows_on_a_sports_channel_are_sport():
     assert len(out) == len(shows)  # nothing on the local station
     f = _fmt()
     assert f.classify({"title": "The Herd With Colin Cowherd", "categories": out[n][0]})["id"] == "sports_shows"
+
+
+def test_classic_categories_arent_borrowed_by_title():
+    # Sky's replays of "Premier League" are classics; the live game, sent bare by another source
+    # under the same title, takes their other categories but not that one.
+    f = _fmt()
+    replay = {"title": "Premier League", "categories": ["Sports", "Sports event", "Classic Sport Event", "Soccer"]}
+    listings = [("a", replay), ("a", dict(replay)), ("b", {"title": "Premier League"})]
+    out = guessing.guess(listings, _kind(f), f.sorter.cats["sports_classics"])
+    assert out[2] == (["Sports", "Sports event", "Soccer"], guessing.SAME_TITLE)
+    # Without the per-airing list it would have been borrowed whole.
+    assert "Classic Sport Event" in _guess(listings, f)[2][0]

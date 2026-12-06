@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -21,7 +21,7 @@ from .dispatcharr.client import DispatcharrError
 from .dispatcharr.sync import auto_assign, restore_previous, sync_channels
 from .models import Source
 from .sources import ingest
-from .sources.ingest import Outcome, load_lock, refresh_source
+from .sources.ingest import Outcome, load_lock, refresh_source, reload_needed
 
 log = logging.getLogger(__name__)
 scheduler = BackgroundScheduler(job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 3600})
@@ -44,12 +44,13 @@ def _enabled_source_ids() -> list[int]:
         return list(s.scalars(select(Source.id).where(Source.enabled.is_(True)).order_by(Source.priority, Source.id)))
 
 
-def _load(source_id: int, download: bool, parent: str | None = None) -> Outcome:
+def _load(source_id: int, download: bool, parent: str | None = None,
+          map_channels: Callable[[], int] | None = None, force: bool = False) -> Outcome:
     name = _source_names([source_id]).get(source_id, f"source {source_id}")
     key = f"{'refresh' if download else 'reload'}-source-{source_id}"
-    label = f"{'Updating' if download else 'Reloading'} {name}"
+    label = f"{'Updating' if download else 'Reloading'} {name}{' (full refresh)' if force else ''}"
     with source_work(), progress.track(key, label, parent=parent):
-        outcome = refresh_source(source_id, download)
+        outcome = refresh_source(source_id, download, map_channels, force)
     if download and outcome is not Outcome.BUSY:  # a request while it's already updating isn't a failure
         _after_download(source_id, outcome)
     return outcome
@@ -134,31 +135,29 @@ def map_new_channels(source_ids: list[int] | None = None) -> int:
     return created
 
 
-def _refresh_and_map(source_id: int, parent: str | None = None) -> Outcome:
-    ok = _load(source_id, True, parent)
-    if ok is Outcome.LOADED:  # an unchanged source has no new channels to map
-        # Mapping writes to the database too, so it takes its turn like a load does.
-        with load_lock:
-            if map_new_channels([source_id]):
-                # The load above only kept programmes for channels mapped at the time.
-                _load(source_id, False, parent)
-    return ok
+def _refresh_and_map(source_id: int, parent: str | None = None, force: bool = False) -> Outcome:
+    """Download and read a source, mapping its new channels as soon as its channel list is read
+    (an unchanged source isn't read, and has no new channels to map, unless `force`)."""
+    return _load(source_id, True, parent, map_channels=lambda: map_new_channels([source_id]), force=force)
 
 
-def job_refresh_source(source_id: int, then_build: bool = True) -> None:
+def job_refresh_source(source_id: int, then_build: bool = True, force: bool = False) -> None:
+    """`force`: download the whole file and read it, changed or not ("Force full refresh")."""
     with source_work():
-        loaded = _refresh_and_map(source_id) is Outcome.LOADED
+        loaded = _refresh_and_map(source_id, force=force) is Outcome.LOADED
     if loaded and then_build:
         request_build(changed=False)  # its save is counted
 
 
 def job_reload_sources() -> None:
-    """Reload every source from its cached copy (after channel selection or mapping changes)."""
+    """Reload sources from their cached copies after channel selection or mapping changes. Only
+    sources that should now keep a channel they weren't read for are read again."""
     ids = _enabled_source_ids()
     with source_work(), progress.track("reload-sources", "Reloading sources"):
         for i, sid in enumerate(ids):
             progress.update(stage="Reloading sources", done=i, total=len(ids), unit="sources", key="reload-sources")
-            _load(sid, False, parent="reload-sources")
+            if reload_needed(sid):
+                _load(sid, False, parent="reload-sources")
         progress.update(done=len(ids), key="reload-sources")
     request_build(delay=0, changed=False)
 
@@ -175,9 +174,9 @@ def parallel_downloads() -> int:
         return 3
 
 
-def job_refresh_all() -> None:
+def job_refresh_all(force: bool = False) -> None:
     """Download several sources at once (the max_parallel_downloads setting); each is read and saved
-    in turn as its download finishes."""
+    in turn as its download finishes. `force`: every source is downloaded whole and read."""
     ids = _enabled_source_ids()
     finished = 0
     count_lock = threading.Lock()
@@ -185,7 +184,7 @@ def job_refresh_all() -> None:
     def one(sid: int) -> Outcome:
         nonlocal finished
         try:
-            outcome = _refresh_and_map(sid, parent="refresh-all")
+            outcome = _refresh_and_map(sid, parent="refresh-all", force=force)
         except Exception:  # noqa: BLE001 - one source must not stop the others
             log.exception("Updating source %s failed", sid)
             outcome = Outcome.FAILED
@@ -194,7 +193,7 @@ def job_refresh_all() -> None:
             progress.update(done=finished, key="refresh-all")
         return outcome
 
-    with source_work(), progress.track("refresh-all", "Updating all sources"):
+    with source_work(), progress.track("refresh-all", "Fully refreshing all sources" if force else "Updating all sources"):
         progress.update(stage="Updating sources", done=0, total=len(ids), unit="sources")
         outcomes: list[Outcome] = []
         if ids:
@@ -228,7 +227,9 @@ def job_import_sources(source_ids: list[int], mapping: str = "unfilled") -> None
     def one(sid: int) -> Outcome:
         nonlocal finished
         try:
-            outcome = _load(sid, True, parent="import-sources")
+            # "unfilled" maps each source as its channel list is read; the pass below catches the rest.
+            fill = (lambda: map_new_channels([sid])) if mapping == "unfilled" else None
+            outcome = _load(sid, True, parent="import-sources", map_channels=fill)
         except Exception:  # noqa: BLE001 - one source must not stop the others
             log.exception("Downloading imported source %s failed", sid)
             outcome = Outcome.FAILED

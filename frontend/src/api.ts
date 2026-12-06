@@ -119,6 +119,7 @@ export type Settings = {
   description_strategy: "priority" | "longest";
   flag_strategy: "any" | "priority";
   live_replaces_new: boolean;
+  premiere_replaces_new: boolean;
   new_film_years: number;
   auto_map_threshold: number;
   public_base_url: string;
