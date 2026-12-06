@@ -209,3 +209,13 @@ def test_a_cut_off_gzip_still_fails_while_reading_ahead(tmp_path):
         read(bad, None)
     import threading
     assert not [t for t in threading.enumerate() if t.name == "xmltv-read-ahead"]
+
+
+def test_user_agents_carry_a_branch_version():
+    """A dev image's version is "dev · 28b0b51"; headers only take ASCII."""
+    import httpx
+
+    assert config.header_version("dev · 28b0b51") == "dev-28b0b51"
+    assert config.header_version("0.2.0-beta.1") == "0.2.0-beta.1"
+    httpx.Request("GET", "http://x", headers={"User-Agent": "epg-alligator/" + config.header_version("dev · 28b0b51")})
+    assert ingest.DEFAULT_UA.isascii()

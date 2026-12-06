@@ -38,7 +38,7 @@ _saves = 0  # sources saved since the app started; a build notes how many it saw
 
 def saves() -> int:
     return _saves
-DEFAULT_UA = "epg-alligator/" + config.APP_VERSION
+DEFAULT_UA = "epg-alligator/" + config.UA_VERSION
 
 
 def cached_path(source_id: int) -> Path:

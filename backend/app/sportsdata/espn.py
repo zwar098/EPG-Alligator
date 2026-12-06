@@ -50,7 +50,7 @@ DAY_TZ = ZoneInfo("America/New_York")  # ESPN files games under the US Eastern d
 # ESPN's firewall refuses any client name containing "aggregator" (the app's old name; and
 # browser-style names from datacenter addresses), so the app uses its short name. If that is ever refused too, retry as
 # curl, which Teamarr and game-thumbs both use for ESPN.
-USER_AGENTS = ("epgagg/" + config.APP_VERSION, "curl/8.7.1")
+USER_AGENTS = ("epgagg/" + config.UA_VERSION, "curl/8.7.1")
 
 # Leagues to look up, by listing text first (more specific than the art league), then by the
 # league code the sports parser found. A target is (ESPN path, extra query parameters).
