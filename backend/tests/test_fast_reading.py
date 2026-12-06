@@ -194,6 +194,18 @@ def test_reloads_read_only_for_gained_channels(source):
     assert reload_needed(sid)
 
 
+def test_an_unchanged_download_still_reads_for_a_channel_mapped_since(source):
+    # The reload a new mapping asks for is skipped while the source is updating: if that update
+    # finds the file unchanged, it reads it anyway for the new channel.
+    sid, path, chans, reads, base = source
+    path.write_text(guide(True, base))
+    assert refresh_source(sid) is Outcome.LOADED and titles(sid) == ["A"]
+    assert refresh_source(sid) is Outcome.UNCHANGED and len(reads) == 1
+    mapper(sid, chans, "b")()
+    assert refresh_source(sid) is Outcome.LOADED and titles(sid) == ["A", "B"]
+    assert refresh_source(sid) is Outcome.UNCHANGED and len(reads) == 2
+
+
 def test_a_cut_off_gzip_still_fails_while_reading_ahead(tmp_path):
     """Unzipping happens on another thread; its errors reach the reader as before."""
     import gzip

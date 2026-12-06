@@ -111,7 +111,9 @@ least one source actually changed. "Force full refresh" (the ▾ beside a source
 validators and reads the file even when its hash matches (`force=true` on both endpoints). `fetch_state.read_for` lists the channels the last read kept
 programmes for. A reload after channel, mapping or ignore changes only reads a source that should
 now keep a channel not in that list (or whose offset or window moved on, as above); channels
-no longer wanted just have their programmes deleted, and other sources are left alone.
+no longer wanted just have their programmes deleted, and other sources are left alone. An
+unchanged download is read anyway when the last read didn't cover a channel mapped since: the
+reload asked for by that mapping is skipped while the source is updating.
 
 ### Downloading and reading
 

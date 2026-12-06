@@ -303,7 +303,7 @@ export default function Formats() {
             </div>
           ) : null}
           {preview.error && <ErrorNote error={preview.error} />}
-          <UpdatingNote what="the samples" />
+          <UpdatingNote what="this preview" />
           {preview.data && preview.data.samples.length === 0 && (
             <p className="muted">
               {preview.data.scanned ? "No upcoming programmes fall into this type." : "No guide built yet. Add sources and channels, then come back."}
@@ -407,9 +407,10 @@ function useCheck(draft: FormatsData | null) {
   return { data };
 }
 
-// Previews remembered per page visit, until the next build: a type already looked at with the
-// same draft shows again at once.
+// Previews remembered per page visit, until the next build or for ten minutes (programmes end, as
+// on the server): a type already looked at with the same draft shows again at once.
 const PREVIEWS_KEPT = 60;
+const PREVIEW_KEEP_MS = 10 * 60 * 1000;
 
 function usePreview(draft: FormatsData | null, typeId: string, builds: number, limit = 8) {
   const [data, setData] = useState<PreviewResponse | null>(null);
@@ -417,7 +418,7 @@ function usePreview(draft: FormatsData | null, typeId: string, builds: number, l
   const [busy, setBusy] = useState(false);
   const formats = draft ? JSON.stringify(draft) : null;
   const body = formats ? JSON.stringify({ formats: draft, type_id: typeId, limit }) : null;
-  const seen = useRef(new Map<string, PreviewResponse>());
+  const seen = useRef(new Map<string, { r: PreviewResponse; at: number }>());
   const lastFormats = useRef<string | null>(null);
   const seenFor = useRef(builds);
   useEffect(() => {
@@ -430,8 +431,8 @@ function usePreview(draft: FormatsData | null, typeId: string, builds: number, l
     const edited = lastFormats.current !== null && lastFormats.current !== formats;
     lastFormats.current = formats;
     const known = seen.current.get(body);
-    if (known) {
-      setData(known);
+    if (known && Date.now() - known.at < PREVIEW_KEEP_MS) {
+      setData(known.r);
       setError(null);
       setBusy(false);
       return;
@@ -442,7 +443,8 @@ function usePreview(draft: FormatsData | null, typeId: string, builds: number, l
       api.post<PreviewResponse>("/api/formats/preview", JSON.parse(body)).then(
         (r) => {
           if (seenFor.current === builds) {
-            seen.current.set(body, r);
+            seen.current.delete(body); // so it counts as the newest
+            seen.current.set(body, { r, at: Date.now() });
             if (seen.current.size > PREVIEWS_KEPT) seen.current.delete(seen.current.keys().next().value!);
           }
           if (cancelled) return;

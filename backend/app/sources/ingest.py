@@ -131,6 +131,12 @@ def _needs_reading(state: dict, offset: int, data_end: int | None, window_end: i
     return cut_off and window_end - state["loaded_until"] >= WINDOW_SLACK_SECONDS
 
 
+def _read_for_all(source_id: int, state: dict) -> bool:
+    """Whether the last read kept programmes for every channel the source is now wanted for."""
+    read_for = state.get("read_for")
+    return read_for is not None and not wanted_channel_ids(source_id) - set(read_for)
+
+
 def wanted_channel_ids(source_id: int) -> set[str]:
     with session_scope() as s:
         rows = s.execute(
@@ -199,9 +205,10 @@ def _refresh(source_id: int, download: bool, map_channels: Callable[[], int] | N
                 fetched = {"hash": _file_hash(tmp)}
                 candidate = tmp
             unchanged = not force and same and (fetched is None or fetched.get("hash") == state.get("hash"))
-            # The same cut-off copy as last time is still cut off: read it again, so it says so.
-            if unchanged and state.get("complete", True) and not _needs_reading(state, offset, data_end,
-                                                                                 guide_window()[1]):
+            # The same cut-off copy as last time is still cut off: read it again, so it says so. And a
+            # channel mapped since the last read needs its programmes: the reload asked for then is
+            # skipped while this source is updating.
+            if unchanged and state.get("complete", True) and _read_for_all(source_id, state)                     and not _needs_reading(state, offset, data_end, guide_window()[1]):
                 return _unchanged(source_id, fetched)
         else:
             if not cache.exists():
