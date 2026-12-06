@@ -18,7 +18,9 @@ router = APIRouter(prefix="/api/activity", dependencies=[Depends(auth.require_us
 
 @router.get("")
 def activity(s: Session = Depends(get_session)):
-    last = s.scalars(select(BuildRun).where(BuildRun.status != "running").order_by(BuildRun.id.desc()).limit(1)).first()
+    # The guide comes from the last build that finished: one a restart stopped doesn't count.
+    last = s.scalars(select(BuildRun).where(BuildRun.status.not_in(("running", "stopped")))
+                     .order_by(BuildRun.id.desc()).limit(1)).first()
     return {
         "now": time.time(),
         **progress.snapshot(),

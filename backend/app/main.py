@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from . import config, db, scheduler
+from . import config, db, pipeline, scheduler
 from .api import activity, backup, channels, espn, formats, guide, sources, system, tmdb
 
 logging.basicConfig(
@@ -24,6 +24,7 @@ logging.getLogger("apscheduler").setLevel(logging.WARNING)
 async def lifespan(_: FastAPI):
     config.ensure_dirs()
     db.init_engine()
+    pipeline.mark_stopped()  # builds a restart cut short
     if os.environ.get("EPGAGG_DISABLE_SCHEDULER") != "1":
         scheduler.start()
     yield

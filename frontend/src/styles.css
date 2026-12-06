@@ -311,6 +311,7 @@ textarea { resize: vertical; }
 .builds-table th:first-child { width: 12rem; }
 .builds-table th:not(:first-child), .builds-table td:not(:first-child) { text-align: center; }
 .builds-table tr.build-error td { color: #ff9b9b; font-size: 12px; padding-top: 0; text-align: left; }
+.builds-table tr.build-stopped td { color: #f2c66d; }
 .espn-table td { vertical-align: top; }
 .espn-row, .espn-group { cursor: pointer; }
 .espn-row:hover td, .espn-group:hover td { background: var(--panel-2); }
