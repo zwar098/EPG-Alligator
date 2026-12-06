@@ -25,7 +25,11 @@ DEFAULTS: dict[str, Any] = {
     # Guide window
     "guide_days": 7,
     "guide_past_hours": 6,
-    "build_interval_minutes": 60,
+    # When the guide rebuilds on its own: a cron expression in the guide's time zone (see cron.py).
+    # Builds also run after source updates and changes; with skip_build_if_recent, a scheduled
+    # one is skipped when a build finished in the last 15 minutes or is running.
+    "build_cron": "0 * * * *",
+    "skip_build_if_recent": True,
     # Sources downloaded at the same time by "Refresh all" (each is still read and saved one at a time)
     "max_parallel_downloads": 3,
     # Merging
@@ -94,7 +98,25 @@ def rename_old_defaults(s: Session) -> None:
         row = s.get(Setting, key)
         if row is not None and row.value == old:
             row.value = DEFAULTS[key]
+    # "Rebuild every N minutes" became a cron schedule.
+    old = s.get(Setting, "build_interval_minutes")
+    if old is not None:
+        if s.get(Setting, "build_cron") is None:
+            s.add(Setting(key="build_cron", value=upgrade_settings({"build_interval_minutes": old.value})["build_cron"]))
+        s.delete(old)
     s.flush()
+
+
+def upgrade_settings(values: dict[str, Any]) -> dict[str, Any]:
+    """Settings saved by an older version (a backup file's), in this version's terms."""
+    if "build_interval_minutes" not in values:
+        return values
+    from .cron import from_minutes
+
+    values = dict(values)
+    minutes = values.pop("build_interval_minutes")
+    values.setdefault("build_cron", from_minutes(minutes))
+    return values
 
 
 def get_all(s: Session) -> dict[str, Any]:

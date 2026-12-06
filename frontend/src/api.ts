@@ -110,7 +110,8 @@ export type Settings = {
   dispatcharr_sync_minutes: number;
   guide_days: number;
   guide_past_hours: number;
-  build_interval_minutes: number;
+  build_cron: string;
+  skip_build_if_recent: boolean;
   max_parallel_downloads: number;
   merge_mode: "priority" | "majority";
   title_similarity: number;

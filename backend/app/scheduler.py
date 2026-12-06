@@ -12,14 +12,14 @@ from datetime import datetime, timedelta
 
 from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.background import BackgroundScheduler
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from . import alerts, pipeline, progress, settings_store
+from . import alerts, cron, pipeline, progress, settings_store
 from .automap import auto_map
 from .db import session_scope
 from .dispatcharr.client import DispatcharrError
 from .dispatcharr.sync import auto_assign, restore_previous, sync_channels
-from .models import Source
+from .models import BuildRun, Source
 from .sources import ingest
 from .sources.ingest import Outcome, load_lock, refresh_source, reload_needed
 
@@ -296,10 +296,6 @@ def _after_build() -> None:
         _schedule_build(FOLLOW_UP_DELAY)
     else:
         _cancel("build-soon")  # asked for during the build, but nothing it didn't already include
-    # "Every N minutes" counts from the last build, so the timer doesn't fire right after one.
-    job = scheduler.get_job("build-interval")
-    if job is not None and job.next_run_time is not None:
-        job.modify(next_run_time=datetime.now(job.next_run_time.tzinfo) + job.trigger.interval)
 
 
 def job_auto_assign() -> None:
@@ -403,6 +399,18 @@ def _job_build_soon() -> None:
 
 
 def _job_build_on_timer() -> None:
+    """The rebuild schedule's time has come. With "Skip a scheduled build right after another" on,
+    a build that finished in the last few minutes (after a source update, say), or one running
+    now, already made this guide."""
+    with session_scope() as s:
+        skip = settings_store.get(s, "skip_build_if_recent")
+        last = s.scalar(select(func.max(BuildRun.finished_at)).where(BuildRun.status == "ok")) if skip else None
+    if skip and pipeline.is_running():
+        log.info("Scheduled rebuild skipped: a build is running")
+        return
+    if skip and last and time.time() - last < cron.RECENT_MINUTES * 60:
+        log.info("Scheduled rebuild skipped: the guide was built %d minutes ago", (time.time() - last) // 60)
+        return
     request_build(delay=0, changed=False)
 
 
@@ -486,8 +494,12 @@ def reschedule() -> None:
     # Checked every few hours, saved once a day (backup.daily).
     scheduler.add_job(job_daily_backup, "interval", hours=3, id="daily-backup",
                       next_run_time=datetime.now() + timedelta(minutes=2))
-    build_minutes = max(int(values.get("build_interval_minutes") or 60), 5)
-    scheduler.add_job(_job_build_on_timer, "interval", minutes=build_minutes, id="build-interval")
+    try:
+        build_times = cron.trigger(values.get("build_cron") or cron.DEFAULT, values.get("timezone"))
+    except cron.CronError as exc:  # saved before it was checked, or by hand: the default will do
+        log.warning("Rebuild schedule %r can't be used (%s); rebuilding on the hour", values.get("build_cron"), exc)
+        build_times = cron.trigger(cron.DEFAULT, values.get("timezone"))
+    scheduler.add_job(_job_build_on_timer, build_times, id="build-interval")
     if values.get("dispatcharr_url"):
         sync_minutes = max(int(values.get("dispatcharr_sync_minutes") or 60), 5)
         scheduler.add_job(job_sync_dispatcharr, "interval", minutes=sync_minutes, id="dispatcharr-sync",

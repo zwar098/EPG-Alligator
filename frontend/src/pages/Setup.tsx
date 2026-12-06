@@ -5,7 +5,7 @@ import ChannelManager from "../components/ChannelManager";
 import DispatcharrForm from "../components/DispatcharrForm";
 import DispatcharrImport from "../components/DispatcharrImport";
 import SourceForm from "../components/SourceForm";
-import { AssignSettings, GuideSettings, MergeSettings } from "../components/SettingsSections";
+import { AssignSettings, GuideSettings, MergeSettings, settingsProblem } from "../components/SettingsSections";
 import { ErrorNote, Field, SourceStatus, Toggle, useAction, useApi } from "../components/ui";
 import Logo from "../components/Logo";
 
@@ -228,7 +228,7 @@ function SettingsStep({ title, text, settings, onSaved, onBack, onNext, render, 
       <ErrorNote error={error} />
       <div className="row gap between">
         <button className="btn" onClick={onBack}>Back</button>
-        <button className="btn primary" disabled={busy} onClick={save}>
+        <button className="btn primary" disabled={busy || settingsProblem(draft) !== null} onClick={save}>
           Save and continue
         </button>
       </div>
