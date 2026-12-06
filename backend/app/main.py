@@ -1,0 +1,75 @@
+"""FastAPI application: API, XMLTV output and the built web UI."""
+
+from __future__ import annotations
+
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response
+
+from . import config, db, scheduler
+from .api import activity, backup, channels, espn, formats, guide, sources, system, tmdb
+
+logging.basicConfig(
+    level=os.environ.get("EPGAGG_LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("apscheduler").setLevel(logging.WARNING)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    config.ensure_dirs()
+    db.init_engine()
+    if os.environ.get("EPGAGG_DISABLE_SCHEDULER") != "1":
+        scheduler.start()
+    yield
+    scheduler.shutdown()
+
+
+app = FastAPI(title="EPG Alligator", version=config.APP_VERSION, lifespan=lifespan)
+for r in (system.router, sources.router, channels.router, guide.router, formats.router, activity.router, tmdb.router, espn.router,
+          backup.router):
+    app.include_router(r)
+
+
+# ------------------------------------------------------------------ XMLTV output (no login: Dispatcharr reads it)
+
+
+def _output(name: str, media_type: str) -> FileResponse:
+    path = config.OUTPUT_DIR / name
+    if not path.exists():
+        raise HTTPException(404, "The guide has not been built yet")
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})
+
+
+@app.api_route("/epg.xml", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/output/epg.xml", methods=["GET", "HEAD"], include_in_schema=False)
+def epg_xml():
+    return _output("epg.xml", "application/xml")
+
+
+@app.api_route("/epg.xml.gz", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/output/epg.xml.gz", methods=["GET", "HEAD"], include_in_schema=False)
+def epg_xml_gz():
+    return _output("epg.xml.gz", "application/gzip")
+
+
+# ------------------------------------------------------------------ web UI (single-page app)
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def spa(path: str):
+    if path.startswith("api/"):
+        raise HTTPException(404, "Not found")
+    static = config.STATIC_DIR.resolve()
+    target = (static / path).resolve()
+    if path and target.is_file() and static in target.parents:
+        return FileResponse(target)
+    index = static / "index.html"
+    if index.exists():
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+    return Response("Web UI not built. Run the frontend build or use the Docker image.", media_type="text/plain")

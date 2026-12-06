@@ -1,0 +1,66 @@
+# EPG Alligator
+
+Combine several XMLTV guide sources into one accurate guide for the
+[Dispatcharr](https://github.com/Dispatcharr/Dispatcharr) channels you choose.
+
+- **Merges sources.** Pick a priority order, or let a majority of sources decide. Without a
+  majority it falls back to priority. Missing details such as episode numbers, subtitles,
+  descriptions and posters are filled in from the other sources.
+- **Survives outages.** Every source keeps a last good copy. When one fails, the others cover
+  it, and its old data is used until it goes stale.
+- **Dispatcharr integration.** Pick channels from your Dispatcharr list. Matching source
+  channels are found automatically, and you can override them. Optionally, the app adds itself
+  as an EPG source in Dispatcharr and links each channel to its guide.
+- **Formats you control.** Programmes are sorted into content types (Sports, Movies, News,
+  Kids, Series, or your own), and each type has templates for its title, subtitle,
+  description and artwork, with a live preview. Sports listings get their league and teams
+  parsed out, and can use [game-thumbs](https://github.com/sethwv/game-thumbs) matchup artwork.
+- **Web UI.** A first-run wizard, dashboard, channel mapping, source health, and a guide grid
+  that shows which source each detail came from.
+
+To try it without a real Dispatcharr, see `dev/docker-compose.yml`. It runs the app next to a
+mock Dispatcharr with sample guide data.
+
+## Run it
+
+```yaml
+services:
+  epg-alligator:
+    build: .
+    ports: ["8080:8080"]
+    volumes: ["./config:/config"]
+    restart: unless-stopped
+```
+
+```sh
+docker compose up -d --build
+```
+
+Open `http://<host>:8080` and follow the setup wizard. The merged guide is served at
+`http://<host>:8080/epg.xml` (and `/epg.xml.gz`).
+
+If Dispatcharr runs in the same Docker network, set **This app's address, as
+Dispatcharr sees it** to something like `http://epg-alligator:8080`.
+
+## Development
+
+```sh
+# API (http://localhost:8080)
+cd backend
+python -m venv .venv && .venv/Scripts/pip install -r requirements.txt pytest   # or .venv/bin/pip
+EPGAGG_DATA_DIR=../config .venv/Scripts/python -m uvicorn app.main:app --reload --port 8080
+
+# Web UI (http://localhost:5173, proxies the API)
+cd frontend
+npm install
+npm run dev
+
+# Tests
+cd backend && .venv/Scripts/python -m pytest
+```
+
+See [docs/DESIGN.md](docs/DESIGN.md) for how merging works and what's planned.
+
+## License
+
+EPG Alligator is free software under the [GNU General Public License v3.0](LICENSE).

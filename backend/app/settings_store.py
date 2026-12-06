@@ -1,0 +1,134 @@
+"""App-wide settings kept in the `settings` table, with defaults."""
+
+import os
+import secrets
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from .models import Setting
+
+DEFAULTS: dict[str, Any] = {
+    # First run
+    "setup_complete": False,
+    # Web UI login (optional)
+    "auth_enabled": False,
+    "auth_username": "",
+    "auth_password_hash": "",
+    # Dispatcharr connection
+    "dispatcharr_url": "",
+    "dispatcharr_auth_mode": "api_key",  # api_key | password
+    "dispatcharr_api_key": "",
+    "dispatcharr_username": "",
+    "dispatcharr_password": "",
+    "dispatcharr_sync_minutes": 60,
+    # Guide window
+    "guide_days": 7,
+    "guide_past_hours": 6,
+    "build_interval_minutes": 60,
+    # Sources downloaded at the same time by "Refresh all" (each is still read and saved one at a time)
+    "max_parallel_downloads": 3,
+    # Merging
+    "merge_mode": "priority",  # priority | majority (majority falls back to priority)
+    "title_similarity": 80,  # 0-100, how alike titles must be to count as the same programme
+    "min_overlap": 0.5,  # share of the shorter programme that must overlap
+    "min_gap_fill_minutes": 5,  # smallest gap a lower-ranked source may fill
+    "description_strategy": "priority",  # priority | longest
+    "flag_strategy": "any",  # any | priority  (new / live / premiere)
+    "live_replaces_new": True,  # a listing marked Live isn't also marked New in the guide
+    "new_film_years": 1,  # a film keeps "Premiere" only if released this many years before its showing, or since
+    # Auto-mapping
+    "auto_map_threshold": 88,
+    # Channels left out entirely (hidden, no guide, never auto-assigned)
+    "ignore_teamarr_created": True,  # event channels Teamarr creates in Dispatcharr (tvg_id teamarr-event-...)
+    "ignore_teamarr_guides": False,  # also channels whose Dispatcharr guide comes from Teamarr
+    # Output + Dispatcharr auto-assign
+    "public_base_url": "",  # how Dispatcharr reaches this app, e.g. http://epg-alligator:8080
+    "auto_assign_enabled": False,
+    "auto_assign_overwrite": False,
+    "dispatcharr_epg_source_name": "EPG Alligator",
+    "dispatcharr_epg_source_id": None,
+    # Output formatting
+    "espn_fill_tba": True,  # fill in "Teams TBA" games from ESPN's schedules
+    "espn_mark_replays": True,  # mark game replays and their original air dates from ESPN's results
+    "sport_naming": "viewer",  # {sport}: viewer (as said where you watch, US: Soccer) | league (where the league plays: Football in England)
+    "rank_style": "hash",  # ranks in {matchup_ranked} and {*_team_ranked}: hash ("#7 Wake Forest") | no ("No. 7 Wake Forest")
+    "matchup_style": "listing",  # {matchup}: listing (as the listing writes it) | sport (home first for soccer, rugby, cricket)
+    "event_note_source": "listing",  # {event_note}: listing (ESPN fills gaps) | espn (the listing fills gaps)
+    "drop_sponsors": True,  # take sponsors out of {event_note} and the sports types' text
+    # Changes to the built-in sponsors to drop: {"removed": [...], "added": [...]} lines (None: none
+    # yet; the old comma-separated "own_sponsors" are then the additions). Edited as text, sponsors_to_drop.
+    "sponsor_changes": None,
+    "own_team_names": "",  # "Short = Full" lines for |fullteams, checked before ESPN's team names
+    "gamethumbs_base_url": "",  # prefix for relative artwork paths in format templates
+    # TMDB (see metadata/enrich.py): off until turned on with a key
+    "tmdb_enabled": False,
+    "tmdb_api_key": "",  # v3 API key or v4 read access token; secret
+    "tmdb_language": "en-US",  # also picks the country for ratings (TV-14, PG-13)
+    "tmdb_types": ["movie", "series", "kids", "other"],  # content types looked up
+    "tmdb_artwork": "poster",  # poster | landscape | none
+    "tmdb_always_artwork": False,  # replace the sources' artwork too, not just fill where there's none
+    "tmdb_prefer_details": False,  # TMDB's plot, episode title, numbers and air date over the sources'
+    "timezone": os.environ.get("TZ") or "UTC",  # for {start|time} and similar in templates
+    "formats": None,  # content types + templates; None = built-in defaults
+    # Alerts when a source stays down (see alerts.py)
+    "notify_urls": "",  # Apprise URLs, one per line; secret
+    "alert_down_hours": 6,  # alert once a source has failed this long
+    "alert_guide_left_hours": 24,  # alert once channels relying on it have less guide than this left
+    "alert_reminder_hours": 24,  # repeat until it recovers or is acknowledged; 0 = no reminders
+}
+
+# Never sent to the browser.
+SECRET_KEYS = {"auth_password_hash", "dispatcharr_api_key", "dispatcharr_password", "session_secret", "notify_urls",
+               "tmdb_api_key"}
+
+
+# Saved values that were the defaults under the app's old name ("EPG Aggregator"): they follow the
+# new one. A name the user chose stays.
+OLD_DEFAULTS = {"dispatcharr_epg_source_name": "EPG Aggregator"}
+
+
+def rename_old_defaults(s: Session) -> None:
+    for key, old in OLD_DEFAULTS.items():
+        row = s.get(Setting, key)
+        if row is not None and row.value == old:
+            row.value = DEFAULTS[key]
+    s.flush()
+
+
+def get_all(s: Session) -> dict[str, Any]:
+    values = dict(DEFAULTS)
+    for row in s.query(Setting).all():
+        values[row.key] = row.value
+    return values
+
+
+def get(s: Session, key: str) -> Any:
+    row = s.get(Setting, key)
+    return row.value if row is not None else DEFAULTS.get(key)
+
+
+def set_many(s: Session, values: dict[str, Any]) -> None:
+    for key, value in values.items():
+        row = s.get(Setting, key)
+        if row is None:
+            s.add(Setting(key=key, value=value))
+        else:
+            row.value = value
+    s.flush()
+
+
+def public_view(values: dict[str, Any]) -> dict[str, Any]:
+    """Settings safe to show in the UI; secrets become a has_<key> flag."""
+    out = {k: v for k, v in values.items() if k not in SECRET_KEYS}
+    for k in SECRET_KEYS:
+        out[f"has_{k}"] = bool(values.get(k))
+    return out
+
+
+def session_secret(s: Session) -> str:
+    value = get(s, "session_secret")
+    if not value:
+        value = secrets.token_urlsafe(48)
+        set_many(s, {"session_secret": value})
+    return value

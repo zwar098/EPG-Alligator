@@ -1,0 +1,19 @@
+# Try the app without a real Dispatcharr:
+#   docker compose -f dev/docker-compose.yml up --build
+# Then open http://localhost:8089 and in the setup wizard use
+#   Dispatcharr URL:  http://mock-dispatcharr:9191   API key: test-key
+#   Sources:          http://mock-dispatcharr:9191/xmltv/a.xml  (also b.xml, c.xml; down.xml always fails)
+#   App address:      http://epg-alligator:8080
+#   Game-thumbs address (Settings): http://localhost:9191/thumbs   (a stand-in that draws placeholder art)
+services:
+  epg-alligator:
+    build: ..
+    ports: ["8089:8080"]
+    volumes: ["./config:/config"]
+  mock-dispatcharr:
+    image: epg-alligator:dev-mock
+    build: ..
+    working_dir: /mock
+    volumes: ["./mock_dispatcharr.py:/mock/mock_dispatcharr.py:ro"]
+    command: uvicorn mock_dispatcharr:app --host 0.0.0.0 --port 9191
+    ports: ["9191:9191"]

@@ -1,0 +1,15 @@
+services:
+  epg-alligator:
+    build: .
+    image: epg-alligator:latest
+    container_name: epg-alligator
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config:/config
+      # Optional: a folder of XMLTV files to use as "file" sources
+      # - /path/to/xmltv:/xmltv:ro
+    environment:
+      - TZ=America/New_York
+      # - EPGAGG_LOG_LEVEL=DEBUG
+    restart: unless-stopped

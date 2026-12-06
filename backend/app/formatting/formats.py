@@ -1,0 +1,658 @@
+"""Content types and per-type output formats.
+
+Each programme is put in the first content type whose rules match (Other catches the
+rest), then that type's templates and options shape what goes into the XMLTV file.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+from datetime import datetime
+from typing import Any
+
+from dataclasses import replace
+
+from . import artwork, notetext, sportsort
+from .teamnames import TeamNames
+from .sports import SPORT_NAMINGS, SPORTS_CATEGORIES, desc_note, is_game, parse_sports
+from .sportsort import CLASSICS, EVENT_REPLAYS, EVENTS, GAME_REPLAYS, GAMES, SHOWS, SPORTS_TYPES, SportsSorter
+from ..sportsdata import espn, thumbs
+
+# game-thumbs artwork: the matchup, or the league's own picture when the teams aren't known.
+THUMB_ICON = "[{thumb_path}/thumb.png?logo=true&fallback=true]"
+# How {matchup} puts the teams (Settings): as the listing does, or one style per sport.
+MATCHUP_STYLES = ("listing", "sport")
+RANK_STYLES = ("hash", "no")  # "#7 Wake Forest", "No. 7 Wake Forest"
+RANK_VARS = ("away_rank", "home_rank", "left_rank", "right_rank", "away_team_ranked", "home_team_ranked", "matchup_ranked")
+# Where {event_note} comes from first (Settings): the listing's own words, or ESPN's note.
+NOTE_SOURCES = ("listing", "espn")
+# Series and Kids subtitles: "S01E05 · The Rains of Castamere". The default before
+# {season_episode} said {se}; saved formats still holding it get the new one.
+SE_SUBTITLE = "[{season_episode} · ]{sub_title}"
+OLD_SE_SUBTITLE = "[{se} · ]{sub_title}"
+# The types with a game-thumbs URL builder (artwork.py) in place of an Artwork URL template.
+ART_TYPES = (GAMES, EVENTS, GAME_REPLAYS, EVENT_REPLAYS, CLASSICS)
+# The default before {thumb_path}: saved formats still holding it get the new one.
+OLD_THUMB_ICON = "[{league}/{away_team|url}/{home_team|url}/thumb.png?logo=true&fallback=true]"
+from .template import RenderContext, parse, render, validate
+
+OPTION_KEYS = {
+    "include_episode_num": "Episode numbers",
+    "include_original_air_date": "Original air date",
+    "include_categories": "Categories",
+    "include_new": "New flag",
+    "include_live": "Live flag",
+    "include_premiere": "Premiere flag",
+    "include_previously_shown": "Repeat flag",
+    "include_credits": "Cast and crew",
+    "include_rating": "Ratings",
+    "include_icon": "Artwork",
+    "icon_fallback": "Use the source's artwork when the template gives none",
+}
+
+ALL_ON = {k: True for k in OPTION_KEYS}
+# Each flag's option. One "include_flags" option used to cover all three: saved formats still
+# holding it get its value for each.
+FLAG_OPTIONS = {"is_new": "include_new", "is_live": "include_live", "is_premiere": "include_premiere"}
+
+# Categories that mean paid programming: the Other type's list, checked before every type.
+AD_CATEGORIES = ["consumer", "shopping", "infomercial", "paid programming"]
+
+DEFAULT_FORMATS: dict[str, Any] = {
+    "types": [
+        # The sports types: a sports listing (a category of any of them, the Games title pattern,
+        # or two teams and a league) is sorted among them by sportsort.py.
+        {
+            "id": GAMES, "name": "Games",
+            "rules": {"categories": [c for c in SPORTS_CATEGORIES if c not in ("sports event", "sports talk")],
+                      "title_pattern": r"\b(NFL|NBA|WNBA|MLB|NHL|MLS|UFC|NCAA|Football|Basketball|Baseball|Hockey|Soccer)\b",
+                      "short_minutes": 60},
+            "templates": {
+                "title": "{title}",
+                "sub_title": "{sub_title}",
+                "desc": "{desc}",
+                "icon": THUMB_ICON,
+            },
+            "art": artwork.default_art(),
+            "options": {**ALL_ON, "include_episode_num": False},
+            "extra_category": "Sports",
+        },
+        {
+            "id": EVENTS, "name": "Events",
+            "rules": {"categories": sportsort.EVENT_CATEGORIES, "words": sportsort.EVENT_WORDS, "short_minutes": 20},
+            "templates": {
+                "title": "{title}",
+                "sub_title": "{sub_title}",
+                "desc": "{desc}",
+                "icon": THUMB_ICON,
+            },
+            "art": artwork.default_art(),
+            "options": {**ALL_ON, "include_episode_num": False},
+            "extra_category": "Sports",
+        },
+        # Games and Events marked Repeat. No rules of their own: the Repeat flag decides. Saved
+        # formats from before them start as a copy of the user's Games and Events (normalize_formats).
+        {
+            "id": GAME_REPLAYS, "name": "Game Replays",
+            "rules": {},
+            "templates": {
+                "title": "{title}",
+                "sub_title": "{sub_title}",
+                "desc": "{desc}",
+                "icon": THUMB_ICON,
+            },
+            "art": artwork.default_art(),
+            "options": {**ALL_ON, "include_episode_num": False},
+            "extra_category": "Sports",
+        },
+        {
+            "id": EVENT_REPLAYS, "name": "Event Replays",
+            "rules": {},
+            "templates": {
+                "title": "{title}",
+                "sub_title": "{sub_title}",
+                "desc": "{desc}",
+                "icon": THUMB_ICON,
+            },
+            "art": artwork.default_art(),
+            "options": {**ALL_ON, "include_episode_num": False},
+            "extra_category": "Sports",
+        },
+        {
+            "id": CLASSICS, "name": "Classics",
+            "rules": {"categories": sportsort.CLASSIC_CATEGORIES, "words": sportsort.CLASSIC_WORDS,
+                      "enabled": True, "seasons": sportsort.CLASSIC_SEASONS},
+            "templates": {
+                "title": "{title}",
+                "sub_title": "{sub_title}",
+                "desc": "{desc}[ (Played {played})]",
+                "icon": THUMB_ICON,
+            },
+            "art": artwork.default_art(),
+            "options": {**ALL_ON, "include_episode_num": False},
+            "extra_category": "Sports",
+        },
+        {
+            "id": SHOWS, "name": "Sports Shows",
+            "rules": {"categories": sportsort.SHOW_CATEGORIES, "words": sportsort.SHOW_WORDS},
+            "templates": {"title": "{title}", "sub_title": "{sub_title}", "desc": "{desc}", "icon": ""},
+            "options": dict(ALL_ON),
+            "extra_category": "Sports",
+        },
+        {
+            "id": "movie", "name": "Movies",
+            "rules": {"categories": ["movie", "movies", "film", "feature film"], "title_pattern": "", "has_episode": False},
+            "templates": {"title": "{title}", "sub_title": "{year}", "desc": "{desc}", "icon": ""},
+            "options": {**ALL_ON, "include_episode_num": False},
+            "extra_category": "Movie",
+        },
+        {
+            "id": "news", "name": "News",
+            "rules": {"categories": ["news", "newsmagazine", "public affairs", "weather", "politics", "bus./financial"],
+                      "title_pattern": "", "has_episode": False},
+            "templates": {"title": "{title}", "sub_title": "{sub_title}", "desc": "{desc}", "icon": ""},
+            "options": {**ALL_ON, "include_episode_num": False, "include_original_air_date": False},
+            "extra_category": "News",
+        },
+        {
+            "id": "kids", "name": "Kids",
+            # Not "animated" (The Simpsons) or "educational" (travel and how-to shows): Gracenote's
+            # children's genre is "Children"; EPGenius's lowercase kind is "(family)".
+            "rules": {"categories": ["children", "kids", "family", "children's"], "title_pattern": "", "has_episode": False},
+            "templates": {"title": "{title}", "sub_title": SE_SUBTITLE, "desc": "{desc}", "icon": ""},
+            "options": dict(ALL_ON),
+            "extra_category": "Children",
+        },
+        {
+            "id": "series", "name": "Series",
+            "rules": {"categories": ["series", "sitcom", "drama", "comedy", "reality", "documentary", "talk", "talk show",
+                                     "game show", "soap", "crime drama", "competition reality", "animated", "animation",
+                                     "educational", "science", "nature", "animals", "pets", "travel", "cooking", "how-to",
+                                     "home improvement", "house/garden", "health", "self improvement", "religious",
+                                     "music", "variety", "interview", "history", "biography", "outdoors", "exercise", "fitness"],
+                      "title_pattern": "", "has_episode": True},
+            "templates": {
+                "title": "{title}",
+                "sub_title": SE_SUBTITLE,
+                "desc": "{desc}[ (First aired {original_air_date|date:%b %d, %Y})]",
+                "icon": "",
+            },
+            "options": dict(ALL_ON),
+            "extra_category": "Series",
+        },
+        {
+            "id": "other", "name": "Other",
+            # Paid programming: these categories send a listing here before any other type.
+            "rules": {"categories": AD_CATEGORIES},
+            "templates": {"title": "{title}", "sub_title": "{sub_title}", "desc": "{desc}", "icon": ""},
+            "options": dict(ALL_ON),
+            "extra_category": "",
+        },
+    ],
+}
+
+# The rules each type uses (anything else a saved format holds is dropped). The sports types are
+# sorted among themselves by sportsort.py: Games' title pattern makes a listing sport, Events,
+# Classics and Sports Shows have words; only Games and Events have a highlights length; Classics
+# can be switched off and has its age in seasons; the replays types have no rules (the Repeat
+# flag decides). Other's categories are
+# paid programming. Every other type, built-in or added, has categories, a title pattern and
+# "has episode information".
+_SPORTS_RULES = {
+    GAMES: ("categories", "title_pattern", "short_minutes"),
+    EVENTS: ("categories", "words", "short_minutes"),
+    GAME_REPLAYS: (),
+    EVENT_REPLAYS: (),
+    CLASSICS: ("categories", "words", "enabled", "seasons"),
+    SHOWS: ("categories", "words"),
+    "other": ("categories",),
+}
+_RULES = ("categories", "title_pattern", "has_episode")
+_RULE_DEFAULTS = {"categories": [], "title_pattern": "", "has_episode": False, "words": [], "enabled": True,
+                  "seasons": sportsort.CLASSIC_SEASONS}
+# The replays types, saved formats from before them start as a copy of these.
+_REPLAYS_FROM = {GAME_REPLAYS: GAMES, EVENT_REPLAYS: EVENTS}
+
+
+def rule_keys(type_id: str) -> tuple[str, ...]:
+    return _SPORTS_RULES.get(type_id, _RULES)
+
+# The template variables, grouped as the Formats page lists them. The artwork ones are URLs, so
+# they're only for the Artwork URL: players show the title, subtitle and description as text.
+VARIABLE_GROUPS: list[tuple[str, dict[str, str]]] = [
+    ("The programme", {
+        "title": "Programme title", "sub_title": "Episode title / subtitle", "desc": "Description",
+        "category": "First category", "categories": "All categories, comma separated",
+        "type": "Content type name, e.g. Movies", "age_rating": "Age rating, e.g. TV-14 or PG-13",
+        "star_rating": "The sources' star rating", "tmdb_rating": "TMDB score out of 10, e.g. 8.4",
+    }),
+    ("Episode and dates", {
+        "season": "Season number", "episode": "Episode number",
+        "season_episode": "S01E05 (or E05 / S01); empty for daily shows numbered by date. {se} for short",
+        "year": "Year (a film's release year)", "original_air_date": "First air date (YYYY-MM-DD; use |date)",
+    }),
+    ("Flags", {
+        "new": "“New” when new", "live": "“Live” when live", "premiere": "“Premiere” when a premiere",
+        "repeat": "“Repeat” when previously shown",
+    }),
+    ("Time", {
+        "start": "Start time (use |time or |date)", "stop": "End time", "duration": "Length in minutes",
+    }),
+    ("Sports", {
+        "sport": "The sport, e.g. Football, Soccer, Tennis (Soccer or Football per Settings › Sport naming)",
+        "league": "League code, e.g. nba", "league_name": "League name, e.g. NBA",
+        "league_sport": "League and sport as guides title games: College Football, Women's College Basketball, NFL Football",
+        "away_team": "Away team", "home_team": "Home team",
+        "matchup": "Both teams, as Settings says: by default as the listing writes them (“Lakers at Celtics”, “Arsenal v Chelsea”)",
+        "matchup_ranked": "{matchup} with college poll ranks: “#7 Wake Forest vs. #6 Miami” (as Settings › Ranks writes them; the same as {matchup} when neither team is ranked)",
+        "away_team_ranked": "Away team with its rank: “#7 Wake Forest”, or just the name when unranked",
+        "home_team_ranked": "Home team with its rank: “#6 Miami”, or just the name when unranked",
+        "away_rank": "Away team's college poll rank: “7” (empty when unranked). Football: the Playoff rankings when out, else AP; basketball: AP",
+        "home_rank": "Home team's college poll rank: “6” (empty when unranked)",
+        "left_rank": "Rank of the team on the artwork's left, the one {matchup} names first: for badges, #{left_rank}@tl",
+        "right_rank": "Rank of the team on the artwork's right, the one {matchup} names second: #{right_rank}@tr",
+        "event_note": "What the game is: “Sun Belt Championship”, “World Series, Game 7”, “2nd Test” (from the listing or ESPN, per Settings › Event notes)",
+        "broadcast_note": "Which broadcast it is: “Prime Vision Alt Cast”, “SkyCast”, “Spanish” (from the listing)",
+        "played": "When the game was played: “Nov 4, 2001”, or “2001” (empty when only the showing's own day is known)",
+    }),
+    ("Artwork (Artwork URL only)", {
+        "icon": "Artwork from the sources (or TMDB's, per Settings)",
+        "poster": "TMDB poster (portrait)", "backdrop": "TMDB backdrop (landscape)",
+        "still": "TMDB picture from the episode (landscape)",
+        "thumb_path": "game-thumbs path: “league/team/team”, the teams in the order {matchup} names them (game-thumbs puts the first on the left), checked with game-thumbs (the right team, else the teams' own league), or just the league when the teams aren't known (Games, Events, Classics)",
+    }),
+]
+VARIABLES: dict[str, str] = {k: v for _, group in VARIABLE_GROUPS for k, v in group.items()}
+ART_VARS = frozenset(VARIABLE_GROUPS[-1][1])
+ALIASES = {"se": "season_episode"}  # short names that work too
+KNOWN_VARS = set(VARIABLES) | set(ALIASES)
+# Variables renamed since: saved templates get the new name.
+RENAMED = {"rating": "age_rating", "team1": "away_team", "team2": "home_team"}
+_RENAMED_RE = re.compile(r"(?<=[{|])(" + "|".join(RENAMED) + r")(?=[}|])")
+# Filters since removed: |nosponsor (Settings › Drop sponsor names covers all sports text now).
+_GONE_FILTERS = re.compile(r"\s*\|\s*nosponsor\s*(?=[}|])")
+
+
+def rename_vars(template: str) -> str:
+    """'{team1|url}' -> '{away_team|url}', '{rating}' -> '{age_rating}', '{desc|nosponsor}' -> '{desc}'."""
+    return _RENAMED_RE.sub(lambda m: RENAMED[m.group(1)], _GONE_FILTERS.sub("", template or ""))
+TEMPLATE_FIELDS = ("title", "sub_title", "desc", "icon")
+_ABSOLUTE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.I)
+
+
+# ------------------------------------------------------------------ config
+
+
+def _split_flags(options: dict) -> dict:
+    """Saved options with the one old flags option get its value for each flag's own option."""
+    options = dict(options)
+    old = options.pop("include_flags", None)
+    if old is not None:
+        for key in FLAG_OPTIONS.values():
+            options.setdefault(key, old)
+    return options
+
+
+def normalize_formats(stored: dict | None) -> dict:
+    """Stored formats merged over the defaults, so new defaults appear after upgrades."""
+    result = copy.deepcopy(DEFAULT_FORMATS)
+    if not stored or not isinstance(stored.get("types"), list):
+        return result
+    defaults = {t["id"]: t for t in result["types"]}
+    types = []
+    for t in stored["types"]:
+        base = copy.deepcopy(defaults.get(t.get("id"), defaults["other"]))
+        merged = {
+            **base, **{k: v for k, v in t.items() if k not in ("rules", "templates", "options")},
+            "rules": {**base["rules"], **(t.get("rules") or {})},
+            "templates": {**base["templates"], **(t.get("templates") or {})},
+            "options": {**base["options"], **_split_flags(t.get("options") or {})},
+        }
+        if merged["id"] == GAMES and merged.get("name") == "Sports":
+            merged["name"] = base["name"]  # the one sports type before the split
+        if merged["templates"].get("icon") == OLD_THUMB_ICON and base["templates"].get("icon") == THUMB_ICON:
+            merged["templates"]["icon"] = THUMB_ICON
+        if merged["templates"].get("sub_title") == OLD_SE_SUBTITLE:
+            merged["templates"]["sub_title"] = SE_SUBTITLE
+        merged["templates"] = {k: rename_vars(v) for k, v in merged["templates"].items()}
+        if merged["id"] in ART_TYPES:
+            # Saved before the URL builder: the default template becomes the builder's default
+            # setup; a template of the user's own stays theirs.
+            if "art" not in t:
+                merged["art"] = artwork.default_art() if merged["templates"].get("icon") == THUMB_ICON else None
+            merged["art"] = artwork.normalize(merged["art"])
+            if art := merged["art"]:
+                for k in artwork.PART_KEYS:
+                    art[k] = rename_vars(art[k])
+                if isinstance(art["params"].get("badge"), str):
+                    art["params"]["badge"] = rename_vars(art["params"]["badge"])
+        else:
+            merged.pop("art", None)
+        rules = merged["rules"]
+        merged["rules"] = {k: rules.get(k, copy.deepcopy(_RULE_DEFAULTS.get(k))) for k in rule_keys(merged["id"])}
+        if "words" in merged["rules"] and not isinstance(merged["rules"]["words"], list):
+            merged["rules"]["words"] = []
+        if merged["id"] == CLASSICS:
+            on, seasons = sportsort.classic_rules(merged["rules"])
+            merged["rules"].update({"enabled": on, "seasons": seasons})
+        if "short_minutes" in base["rules"]:  # Games and Events: highlights are this short or shorter
+            try:
+                merged["rules"]["short_minutes"] = max(0, int(merged["rules"]["short_minutes"]))
+            except (TypeError, ValueError):
+                merged["rules"]["short_minutes"] = base["rules"]["short_minutes"]
+        types.append(merged)
+    ids = {t["id"] for t in types}
+    for d in result["types"]:
+        if d["id"] not in ids and (src := _REPLAYS_FROM.get(d["id"])) in ids:
+            # New replays types start as a copy of the user's Games or Events: templates, artwork
+            # and options (rules aren't theirs: the Repeat flag decides).
+            copy_of = copy.deepcopy(next(t for t in types if t["id"] == src))
+            d = {**copy_of, "id": d["id"], "name": d["name"], "rules": {}}
+        if d["id"] not in ids:
+            sports_at = [i for i, t in enumerate(types) if t["id"] in SPORTS_TYPES]
+            if d["id"] in SPORTS_TYPES and sports_at:
+                types.insert(sports_at[-1] + 1, d)
+            else:
+                types.insert(len(types) - 1 if types and types[-1]["id"] == "other" else len(types), d)
+            ids.add(d["id"])
+    # The sports types are one block where the first of them stands: a sports listing is sorted
+    # among them, so their order among themselves means nothing.
+    at = next((i for i, t in enumerate(types) if t["id"] in SPORTS_TYPES), None)
+    if at is not None:
+        block = sorted((t for t in types if t["id"] in SPORTS_TYPES), key=lambda t: SPORTS_TYPES.index(t["id"]))
+        rest = [t for t in types if t["id"] not in SPORTS_TYPES]
+        types = rest[:at] + block + rest[at:]
+    other = [t for t in types if t["id"] == "other"]
+    result["types"] = [t for t in types if t["id"] != "other"] + (other or [defaults["other"]])
+    return result
+
+
+def format_problems(formats: dict) -> list[dict]:
+    """Every problem in the formats, with the type it's in: `type_id`, `type`, `field` (None for
+    the type itself) and `message`; `text` is the one-line form, "Games › artwork: …"."""
+    problems = []
+    seen = set()
+
+    def add(t: dict, field: str | None, message: str) -> None:
+        name = t.get("name") or t.get("id") or "A type"
+        text = f"{name} › {field}: {message}" if field else f"{name}: {message}"
+        problems.append({"type_id": t.get("id"), "type": name, "field": field, "message": message, "text": text})
+
+    for t in formats.get("types", []):
+        if not t.get("id") or t["id"] in seen:
+            add(t, None, "missing or duplicate id")
+        seen.add(t.get("id"))
+        for f in TEMPLATE_FIELDS:
+            # Artwork variables are URLs: only the Artwork URL can use them.
+            known = KNOWN_VARS if f == "icon" else KNOWN_VARS - ART_VARS
+            for p in validate(t.get("templates", {}).get(f, ""), known):
+                for v in ART_VARS:
+                    if p == f"Unknown variable {{{v}}}":
+                        p = f"{{{v}}} is artwork, for the Artwork URL only"
+                add(t, f.replace("_", " "), p)
+        for p in artwork.problems(t.get("art"), KNOWN_VARS - ART_VARS):
+            add(t, "artwork", p)
+        pat = (t.get("rules") or {}).get("title_pattern")
+        if pat:
+            try:
+                re.compile(pat)
+            except re.error as exc:
+                add(t, "title pattern", str(exc))
+    return problems
+
+
+def validate_formats(formats: dict) -> list[str]:
+    return [p["text"] for p in format_problems(formats)]
+
+
+# ------------------------------------------------------------------ classify + format
+
+
+_LOOSE_ENDS = re.compile(r"^[\s·•|:,;–—-]+|[\s·•|:,;–—-]+$")
+
+
+def _tidy(text: str | None) -> str | None:
+    """Drop separators left dangling by an empty value: 'S01E08 · ' -> 'S01E08'."""
+    return _LOOSE_ENDS.sub("", text) if text else text
+
+
+class Formatter:
+    """Compiled formats, reused for every programme in a build."""
+
+    def __init__(self, formats: dict, tz_name: str = "UTC", art_base_url: str = "", new_film_years: int = 1,
+                 matchup_style: str = "listing", rank_style: str = "hash", sport_naming: str = "viewer", event_note_source: str = "listing",
+                 drop_sponsors: bool = True, sponsor_lines: list[str] | None = None, live_replaces_new: bool = True,
+                 own_team_names: str = ""):
+        from zoneinfo import ZoneInfo
+
+        try:
+            tz = ZoneInfo(tz_name or "UTC")
+        except Exception:  # noqa: BLE001 - bad tz name falls back to UTC
+            tz = ZoneInfo("UTC")
+        # Sponsors come out of {event_note} and the sports types' text, unless Settings keeps them.
+        self.sponsors = notetext.Sponsors(sponsor_lines) if drop_sponsors else None
+        self.ctx = RenderContext(tz=tz)
+        self.art_base = (art_base_url or "").rstrip("/")
+        self.live_replaces_new = live_replaces_new  # a live listing shows only Live, not New too
+        self.team_names = TeamNames(own_team_names)  # for |fullteams
+        try:
+            self.new_film_years = max(0, int(new_film_years))
+        except (TypeError, ValueError):
+            self.new_film_years = 1
+        self.matchup_style = matchup_style if matchup_style in MATCHUP_STYLES else "listing"
+        self.rank_style = rank_style if rank_style in RANK_STYLES else "hash"
+        self.sport_naming = sport_naming if sport_naming in SPORT_NAMINGS else "viewer"
+        self.event_note_source = event_note_source if event_note_source in NOTE_SOURCES else "listing"
+        # Every template and artwork setup as text, for uses().
+        self._all_templates = json.dumps([[t.get("templates"), t.get("art")] for t in formats["types"]])
+        self.types = []
+        for t in formats["types"]:
+            rules = t.get("rules") or {}
+            cats = {c.strip().lower() for c in rules.get("categories") or [] if c.strip()}
+            pat = rules.get("title_pattern") or ""
+            self.types.append({
+                **t,
+                "_cats": cats,
+                "_pat": re.compile(pat, re.I) if pat else None,
+                "_tpl": {f: parse(t["templates"].get(f, "")) for f in TEMPLATE_FIELDS},
+            })
+        self.by_id = {t["id"]: t for t in self.types}
+        self.sorter = SportsSorter(self.by_id, tz)
+
+    def uses(self, variable: str) -> bool:
+        """Whether any format's templates (or artwork setup) use `variable`."""
+        return re.search(r"[{|]" + re.escape(variable) + r"[}|]", self._all_templates) is not None
+
+    def classify(self, d: dict, start: int | None = None, stop: int | None = None) -> dict:
+        return self.classify_why(d, start, stop)[0]
+
+    def _sports(self, d: dict, start: int | None, stop: int | None) -> tuple[dict, str]:
+        tid, why = self.sorter.sort(d, start, stop)
+        return (self.by_id.get(tid) or self.by_id[GAMES]), why
+
+    def is_ad(self, d: dict) -> bool:
+        """Whether a category puts the listing in Other before anything else (paid programming)."""
+        other = self.by_id.get("other")
+        return bool(other and other["_cats"] & {c.lower() for c in d.get("categories") or []})
+
+    def classify_why(self, d: dict, start: int | None = None, stop: int | None = None) -> tuple[dict, str]:
+        """The content type for a programme, and why (shown on the Guide page)."""
+        cats = {c.lower() for c in d.get("categories") or []}
+        other = self.by_id.get("other")
+        if other and cats & other["_cats"]:
+            return other, f"category “{sorted(cats & other['_cats'])[0]}”: paid programming"
+        has_sports = GAMES in self.by_id
+        if has_sports and not self.sorter.is_sports(d, cats) and \
+                is_game(d.get("title"), d.get("sub_title"), d.get("categories"), d.get("_league")):
+            return self._sports(d, start, stop)  # "Boston Bruins vs. Florida Panthers", with no category to say it's sport
+        for t in self.types:
+            if t["id"] == "other":
+                continue
+            if t["id"] in SPORTS_TYPES:
+                if has_sports and self.sorter.is_sports(d, cats):
+                    return self._sports(d, start, stop)
+                continue
+            if t["_cats"] and cats & t["_cats"]:
+                return t, f"category “{sorted(cats & t['_cats'])[0]}”"
+            if t["_pat"] and d.get("title") and t["_pat"].search(d["title"]):
+                return t, "title matches its pattern"
+            if t["rules"].get("has_episode") and (d.get("episode") or d.get("season") or d.get("sub_title")):
+                return t, "has episode information"
+        return self.types[-1], "no other type matched"
+
+    def variables(self, d: dict, t: dict, start: int, stop: int) -> dict:
+        season, episode = d.get("season"), d.get("episode")
+        if season and season >= 1000:
+            se = ""  # daily shows numbered by date (season 2026, episode 1203) read better without it
+        else:
+            se = (f"S{season:02d}" if season else "") + (f"E{episode:02d}" if episode else "")
+        cats = d.get("categories") or []
+        values = {
+            **{k: d.get(k) for k in ("title", "sub_title", "desc", "season", "episode", "year", "original_air_date",
+                                     "star_rating", "icon")},
+            "age_rating": d.get("rating"),
+            "season_episode": se, "se": se, "categories": cats, "category": cats[0] if cats else None,
+            "new": "New" if d.get("is_new") else None, "live": "Live" if d.get("is_live") else None,
+            "premiere": "Premiere" if d.get("is_premiere") else None,
+            "repeat": "Repeat" if d.get("previously_shown") else None,
+            "start": start, "stop": stop,
+            "duration": (stop - start) // 60 if stop and start else None, "type": t.get("name"),
+        }
+        tmdb = d.get("_tmdb") or {}
+        values.update({"poster": tmdb.get("poster"), "backdrop": tmdb.get("backdrop"), "still": tmdb.get("still"),
+                       "tmdb_rating": tmdb.get("rating")})
+        if t["id"] in SPORTS_TYPES or t.get("_cats", set()) & {"sports", "sport"}:
+            info = parse_sports(d.get("title"), d.get("sub_title"), cats, d.get("_league"))
+            info = espn.with_school_names(info)  # "Texas-San Antonio" -> "UTSA"
+            values.update(info.as_vars(self.matchup_style, self.sport_naming))
+            values.update(self.rank_vars(info, d.get("_ranks") or {}))
+            # |fullteams, through the render context (_ctx): not a variable.
+            values["_fullteams"] = self.team_names.replacer(info.home_team, info.away_team, info.league, info.sport)
+            espn_note = notetext.clean(d.get("_espn_note"))  # ESPN's, kept by the build
+            listing_note = values.get("event_note")
+            if not listing_note and values.get("home_team"):
+                listing_note = desc_note(d.get("desc"))  # "Last 16." as the description's first sentence
+            listing_note = notetext.clean(listing_note)
+            note = (espn_note or listing_note) if self.event_note_source == "espn" else (listing_note or espn_note)
+            values["event_note"] = self.sponsors.note(note) if self.sponsors else note
+            if t["id"] == SHOWS:  # "Bills vs. Patriots Postgame" is a show about a game, not the game
+                values.update({k: None for k in ("home_team", "away_team", "matchup", *RANK_VARS)})
+            else:
+                # The teams in the order {matchup} names them: game-thumbs puts the first on the left.
+                first, second = values.get("away_team"), values.get("home_team")
+                if info.home_named_first(self.matchup_style, self.sport_naming):
+                    first, second = second, first
+                values["thumb_path"] = thumbs.art_path(values.get("league"), first, second)
+            values["played"] = sportsort.played_text(d, start, self.ctx.tz)
+        return values
+
+    def rank_vars(self, info, ranks: dict) -> dict:
+        """{away_rank}, {home_rank}, {left_rank} and {right_rank} (as the artwork shows the teams,
+        in {matchup}'s order), the ranked names and {matchup_ranked}, from the build's `_ranks`
+        (sportsdata/ranks.py)."""
+        def named(name: str | None, rank) -> str | None:
+            if not (name and rank):
+                return name
+            return f"#{rank} {name}" if self.rank_style == "hash" else f"No. {rank} {name}"
+
+        a, h = ranks.get("away"), ranks.get("home")
+        ranked = replace(info, away_team=named(info.away_team, a), home_team=named(info.home_team, h))
+        left, right = (h, a) if info.home_named_first(self.matchup_style, self.sport_naming) else (a, h)
+        return {
+            "away_rank": str(a) if a else None, "home_rank": str(h) if h else None,
+            "left_rank": str(left) if left else None, "right_rank": str(right) if right else None,
+            "away_team_ranked": named(info.away_team, a), "home_team_ranked": named(info.home_team, h),
+            "matchup_ranked": ranked.matchup(self.matchup_style, self.sport_naming),
+        }
+
+    def old_film(self, d: dict, start: int) -> bool:
+        """Whether a film is too old to call its showing a premiere. Sources mark a film's first
+        showing on a channel as one (TNT's first "Remember the Titans", from 2000); only a film
+        released within `new_film_years` of the showing's year keeps it. No year: it keeps it."""
+        year = d.get("year") or (d.get("original_air_date") or "")[:4]
+        try:
+            year = int(year)
+        except (TypeError, ValueError):
+            return False
+        shown = datetime.fromtimestamp(start, self.ctx.tz).year
+        return year < shown - self.new_film_years
+
+    def art_link(self, t: dict, values: dict) -> str | None:
+        """The game-thumbs URL a type's URL builder makes for this listing (None without one)."""
+        art = t.get("art")
+        path = artwork.build(art, values, self._ctx(values)) if art else None
+        return self.art_url(path) if path else None
+
+    def _ctx(self, values: dict) -> RenderContext:
+        """The render context for one listing: |fullteams knows its teams."""
+        teams = values.get("_fullteams")
+        return replace(self.ctx, fullteams=teams) if teams else self.ctx
+
+    def art_url(self, value: str) -> str | None:
+        """Relative art paths get the game-thumbs base URL; without one they are unusable."""
+        if not value:
+            return None
+        stripped = value.lstrip("/")
+        if _ABSOLUTE.match(stripped):
+            return stripped
+        if not self.art_base:
+            return None
+        return f"{self.art_base}/{stripped}"
+
+    def format(self, d: dict, start: int, stop: int) -> dict:
+        """The XMLTV-ready programme: rendered fields plus whatever the type's options keep."""
+        t, why = self.classify_why(d, start, stop)
+        values = self.variables(d, t, start, stop)
+        opts = t["options"]
+        out = dict(d)
+        ctx = self._ctx(values)
+        # Sponsors out of a sports listing's text, whatever made it: not other listings, where a
+        # brand can be a name ("Jimmy Kimmel Live!").
+        plain = self.sponsors.text if self.sponsors and t["id"] in SPORTS_TYPES else (lambda x: x)
+        out["title"] = _tidy(plain(render(t["_tpl"]["title"], values, ctx))) or d.get("title") or "To Be Announced"
+        out["sub_title"] = _tidy(plain(render(t["_tpl"]["sub_title"], values, ctx))) or None
+        out["desc"] = plain(render(t["_tpl"]["desc"], values, ctx)) or None
+
+        icon = None
+        if opts.get("include_icon"):
+            if t.get("art"):
+                icon = self.art_link(t, values)
+            else:
+                icon = self.art_url(render(t["_tpl"]["icon"], values, ctx))
+            if not icon and opts.get("icon_fallback"):
+                icon = d.get("icon")
+        out["icon"] = icon
+
+        if not opts.get("include_episode_num"):
+            for k in ("season", "episode", "part", "onscreen", "xmltv_ns", "dd_progid"):
+                out.pop(k, None)
+        if not opts.get("include_original_air_date"):
+            out.pop("original_air_date", None)
+            out.pop("year", None)
+        cats = list(d.get("categories") or []) if opts.get("include_categories") else []
+        extra = (t.get("extra_category") or "").strip()
+        if extra and extra.lower() not in {c.lower() for c in cats}:
+            cats.insert(0, extra)
+        out["categories"] = cats
+        if not opts.get("include_categories"):
+            out.pop("keywords", None)
+        for flag, key in FLAG_OPTIONS.items():
+            if not opts.get(key):
+                out.pop(flag, None)
+        if self.live_replaces_new and out.get("is_live"):
+            out.pop("is_new", None)  # live already means new
+        if t["id"] == "movie" and out.get("is_premiere") and self.old_film(d, start):
+            out.pop("is_premiere")
+        if not opts.get("include_previously_shown"):
+            out.pop("previously_shown", None)
+            out.pop("previously_shown_date", None)
+        if not opts.get("include_credits"):
+            out.pop("credits", None)
+        if not opts.get("include_rating"):
+            for k in ("rating", "rating_system", "star_rating"):
+                out.pop(k, None)
+        out["_type"] = t["id"]
+        out["_why"] = why
+        return {k: v for k, v in out.items() if v not in (None, "", [], {})}

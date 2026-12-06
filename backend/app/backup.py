@@ -1,0 +1,348 @@
+"""Exporting and importing the whole setup, and the automatic backups (`/config/backups`).
+
+An export is one JSON file of what the user set up, keyed so it works on a fresh install too:
+settings (passwords and keys only when asked for), formats, sources (by name), the channels' choices
+and mappings (by Dispatcharr channel id, then uuid, then name; mappings by source name and the
+source's channel id; not channels Dispatcharr no longer has or Settings › Ignored channels hides),
+with the guide Dispatcharr had picked for each before auto-assign (`epg_hint`, which a fresh install
+can't learn: Dispatcharr points at this app by then)
+and TMDB fixes. Downloaded data, caches and history are left out: the app
+rebuilds them.
+
+Importing either replaces the setup (what the file lacks is removed, deselected or reset) or merges
+(only what the file holds is applied). Secrets the file doesn't carry are kept either way, and the
+login comes only with a file exported with its secrets. A preview runs the whole import and rolls
+it back, so it counts exactly what the import would do; before a real import the current setup is
+saved to the backups folder.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from . import config, settings_store
+from .formatting.formats import normalize_formats, validate_formats
+from .models import ChannelMapping, OutputChannel, Source, TmdbTitle
+
+log = logging.getLogger(__name__)
+
+APP = "epg-alligator"
+OLD_APPS = {"epg-aggregator"}  # files from before the app was renamed
+FORMAT = 1
+MODES = ("replace", "merge")
+
+# Settings that belong to this install, not to the setup.
+LOCAL_KEYS = {"setup_complete", "session_secret", "dispatcharr_epg_source_id"}
+LOGIN_KEYS = {"auth_enabled", "auth_username", "auth_password_hash"}
+SECRETS = settings_store.SECRET_KEYS - {"session_secret"}  # the Dispatcharr key/password, TMDB key, alert URLs, login
+SOURCE_FIELDS = ("kind", "location", "enabled", "priority", "refresh_hours", "stale_after_hours",
+                 "time_offset_minutes", "user_agent", "dispatcharr_id", "dispatcharr_url", "dispatcharr_unlinked")
+
+AUTO_KEEP = 7  # daily backups kept
+BEFORE_IMPORT_KEEP = 5  # safety copies kept
+_NAME = re.compile(r"^(auto|before-import)-[\d-]+\.json$")
+
+
+class ImportProblem(ValueError):
+    """The file can't be imported; the message says why."""
+
+
+def _portable_keys() -> set[str]:
+    return set(settings_store.DEFAULTS) - LOCAL_KEYS
+
+
+# ------------------------------------------------------------------ export
+
+
+def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
+    values = settings_store.get_all(s)
+    keep = _portable_keys() - (set() if include_secrets else SECRETS | LOGIN_KEYS)
+    settings = {k: values.get(k) for k in sorted(keep)}
+
+    sources = s.scalars(select(Source).order_by(Source.priority, Source.id)).all()
+    names = {src.id: src.name for src in sources}
+    channels = []
+    for ch in s.scalars(select(OutputChannel).order_by(OutputChannel.number, OutputChannel.name)):
+        if not ch.present or ch.ignored or not (ch.selected or ch.mappings or ch.mapping_edited):
+            continue  # gone from Dispatcharr, hidden by Settings › Ignored channels (Teamarr's), or nothing to keep
+        channels.append({
+            "dispatcharr_id": ch.dispatcharr_id, "uuid": ch.uuid, "name": ch.name, "selected": bool(ch.selected),
+            "manual": bool(ch.mapping_edited),
+            **({"dispatcharr_pick": ch.epg_hint} if ch.epg_hint else {}),
+            "mappings": [{"source": names.get(m.source_id), "xmltv_id": m.xmltv_id, "auto": bool(m.auto)}
+                         for m in ch.mappings if m.source_id in names],
+        })
+    fixes = [{"key": t.key, "title": t.title, "media": t.media, "pin": t.pin}
+             for t in s.scalars(select(TmdbTitle).where(TmdbTitle.pin.is_not(None)).order_by(TmdbTitle.key))]
+    return {
+        "app": APP, "format": FORMAT, "version": config.APP_VERSION,
+        "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "secrets_included": include_secrets,
+        "settings": settings,
+        "sources": [{"name": src.name, **{f: getattr(src, f) for f in SOURCE_FIELDS}} for src in sources],
+        "channels": channels,
+        "tmdb_fixes": fixes,
+    }
+
+
+def file_name(kind: str = "setup") -> str:
+    return f"epg-alligator-{kind}-{datetime.now():%Y-%m-%d}.json"
+
+
+# ------------------------------------------------------------------ reading a file
+
+
+def read(data: Any) -> dict[str, Any]:
+    """The file's contents, checked enough to import: ImportProblem when it isn't an export."""
+    if not isinstance(data, dict) or (data.get("app") != APP and data.get("app") not in OLD_APPS):
+        raise ImportProblem("This isn't an EPG Alligator setup file")
+    if not isinstance(data.get("format"), int) or data["format"] > FORMAT:
+        raise ImportProblem("This file comes from a newer version of EPG Alligator; update this one first")
+    for key, kind in (("settings", dict), ("sources", list), ("channels", list), ("tmdb_fixes", list)):
+        if not isinstance(data.get(key, kind()), kind):
+            raise ImportProblem(f"The file's {key} are damaged")
+    names = [src.get("name") for src in data.get("sources") or [] if isinstance(src, dict)]
+    if len(names) != len(data.get("sources") or []) or not all(isinstance(n, str) and n.strip() for n in names):
+        raise ImportProblem("Every source in the file needs a name")
+    if len(set(names)) != len(names):
+        raise ImportProblem("The file names a source twice")
+    return data
+
+
+def connection(s: Session, data: dict[str, Any]) -> dict[str, Any]:
+    """The settings Dispatcharr would be reached with after importing `data` (for the sync before
+    the channels are matched)."""
+    values = settings_store.get_all(s)
+    file_settings = data.get("settings") or {}
+    for k in ("dispatcharr_url", "dispatcharr_auth_mode", "dispatcharr_username", "dispatcharr_api_key",
+              "dispatcharr_password"):
+        if file_settings.get(k) not in (None, "") and (k not in SECRETS or data.get("secrets_included")):
+            values[k] = file_settings[k]
+    return values
+
+
+def can_reach_dispatcharr(values: dict[str, Any]) -> bool:
+    if not values.get("dispatcharr_url"):
+        return False
+    if (values.get("dispatcharr_auth_mode") or "api_key") == "password":
+        return bool(values.get("dispatcharr_username") and values.get("dispatcharr_password"))
+    return bool(values.get("dispatcharr_api_key"))
+
+
+# ------------------------------------------------------------------ importing
+
+
+def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> dict[str, Any]:
+    """Import `data` into the session (not committed). Returns what changed. `check_settings`
+    validates settings as the Settings page would (api/system.py); it raises on a bad value."""
+    if mode not in MODES:
+        raise ImportProblem("Import as replace or merge")
+    data = read(data)
+    replace = mode == "replace"
+    out: dict[str, Any] = {"mode": mode, "warnings": []}
+
+    # Settings
+    portable = _portable_keys()
+    given = {k: v for k, v in (data.get("settings") or {}).items() if k in portable}
+    unknown = sorted(set(data.get("settings") or {}) - portable - LOCAL_KEYS)
+    if unknown:
+        out["warnings"].append(f"{len(unknown)} setting{'s' if len(unknown) != 1 else ''} this version doesn't know "
+                               f"were skipped ({', '.join(unknown[:5])}{'…' if len(unknown) > 5 else ''})")
+    with_secrets = bool(data.get("secrets_included"))
+    secrets = {k: v for k, v in given.items() if k in SECRETS - LOGIN_KEYS and v not in (None, "")}
+    login = {k: given[k] for k in LOGIN_KEYS if k in given} if with_secrets else {}
+    if login.get("auth_enabled") and not login.get("auth_password_hash"):
+        login = {}  # a login without its password would lock everyone out
+    plain = {k: v for k, v in given.items() if k not in SECRETS | LOGIN_KEYS}
+    formats = plain.pop("formats", None)
+    sponsor_changes = plain.pop("sponsor_changes", None)
+    if sponsor_changes is not None and not (isinstance(sponsor_changes, dict)
+                                            and all(isinstance(sponsor_changes.get(k, []), list) for k in ("removed", "added"))):
+        raise ImportProblem("The file's sponsor list is damaged")
+    if check_settings:
+        try:
+            plain = check_settings(plain)
+        except Exception as exc:  # HTTPException from the Settings page's checks
+            raise ImportProblem(f"A setting in the file can't be used: {getattr(exc, 'detail', exc)}") from exc
+    if formats is not None:
+        problems = validate_formats(normalize_formats(formats))
+        if problems:
+            raise ImportProblem(f"The file's formats have a problem: {problems[0]}")
+    new = {**plain, **secrets, **login}
+    if "sponsor_changes" in given:
+        new["sponsor_changes"] = sponsor_changes
+    if formats is not None or replace:
+        new["formats"] = formats
+    if replace:  # what the file lacks goes back to its default (secrets and the login stay)
+        for k in portable - SECRETS - LOGIN_KEYS:
+            new.setdefault(k, settings_store.DEFAULTS[k])
+    before = settings_store.get_all(s)
+    changed = {k for k, v in new.items() if before.get(k) != v}
+    settings_store.set_many(s, {k: new[k] for k in changed})
+    out["settings"] = {"changed": len(changed - SECRETS - LOGIN_KEYS - {"formats"}),
+                       "formats": "formats" in changed, "secrets": len(set(secrets) & changed),
+                       "login": bool(login) and bool(set(login) & changed)}
+
+    # Sources, by name
+    existing = {src.name: src for src in s.scalars(select(Source))}
+    added, updated, removed = [], [], []
+    for item in data.get("sources") or []:
+        fields = {f: item[f] for f in SOURCE_FIELDS if f in item}
+        src = existing.get(item["name"])
+        if src is None:
+            src = Source(name=item["name"], **fields)
+            s.add(src)
+            added.append(item["name"])
+        elif any(getattr(src, f) != v for f, v in fields.items()):
+            for f, v in fields.items():
+                setattr(src, f, v)
+            updated.append(item["name"])
+    if replace:
+        wanted = {item["name"] for item in data.get("sources") or []}
+        removed = [name for name in existing if name not in wanted]
+        gone = [existing[n].id for n in removed]
+        if gone:  # their mappings first, so no loaded channel still holds one
+            s.execute(delete(ChannelMapping).where(ChannelMapping.source_id.in_(gone)))
+            for n in removed:
+                s.delete(existing[n])
+    s.flush()
+    s.expire_all()
+    out["sources"] = {"added": added, "updated": updated, "removed": removed}
+    out["removed_source_ids"] = [existing[n].id for n in removed]
+    source_ids = {src.name: src.id for src in s.scalars(select(Source))}
+
+    # Channels: Dispatcharr id, then uuid, then a name only one channel has
+    channels = list(s.scalars(select(OutputChannel)))
+    by_id = {c.dispatcharr_id: c for c in channels}
+    by_uuid = {c.uuid: c for c in channels if c.uuid}
+    by_name: dict[str, list[OutputChannel]] = {}
+    for c in channels:
+        by_name.setdefault(c.name.strip().lower(), []).append(c)
+    matched, unmatched, missing_sources = set(), [], set()
+    selected = mappings = 0
+    for item in data.get("channels") or []:
+        if not isinstance(item, dict):
+            continue
+        ch = by_id.get(item.get("dispatcharr_id")) or by_uuid.get(item.get("uuid"))
+        if ch is None:
+            same = by_name.get(str(item.get("name") or "").strip().lower()) or []
+            ch = same[0] if len(same) == 1 else None
+        if ch is None or ch.id in matched:
+            unmatched.append(str(item.get("name") or item.get("dispatcharr_id")))
+            continue
+        matched.add(ch.id)
+        ch.selected = bool(item.get("selected"))
+        ch.mapping_edited = bool(item.get("manual"))
+        pick = item.get("dispatcharr_pick")
+        if not ch.epg_hint and isinstance(pick, dict) and isinstance(pick.get("tvg_id"), str) and pick["tvg_id"]:
+            # Only where Dispatcharr hasn't told this install one: a current pick is newer.
+            ch.epg_hint = {k: pick.get(k) for k in ("tvg_id", "name", "source_url", "source_name")}
+        selected += ch.selected
+        for m in list(ch.mappings):
+            ch.mappings.remove(m)
+        s.flush()
+        seen = set()
+        for m in item.get("mappings") or []:
+            sid = source_ids.get(m.get("source"))
+            if sid is None:
+                missing_sources.add(str(m.get("source")))
+                continue
+            if sid in seen or not m.get("xmltv_id"):
+                continue
+            seen.add(sid)
+            ch.mappings.append(ChannelMapping(source_id=sid, xmltv_id=str(m["xmltv_id"]), rank=len(ch.mappings),
+                                              auto=bool(m.get("auto"))))
+            mappings += 1
+    cleared = 0
+    if replace:
+        for ch in channels:
+            if ch.id not in matched and ch.present and not ch.ignored and (ch.selected or ch.mappings or ch.mapping_edited):
+                ch.selected, ch.mapping_edited = False, False
+                for m in list(ch.mappings):
+                    ch.mappings.remove(m)
+                cleared += 1
+    s.flush()
+    out["channels"] = {"matched": len(matched), "selected": selected, "mappings": mappings, "unmatched": unmatched,
+                       "cleared": cleared, "in_app": len(channels)}
+    if missing_sources:
+        out["warnings"].append("Mappings to sources the file doesn't have were skipped: " + ", ".join(sorted(missing_sources)))
+
+    # TMDB fixes
+    fixes = {f["key"]: f for f in data.get("tmdb_fixes") or [] if isinstance(f, dict) and f.get("key") and f.get("pin")}
+    rows = {t.key: t for t in s.scalars(select(TmdbTitle).where(
+        (TmdbTitle.key.in_(list(fixes))) | TmdbTitle.pin.is_not(None)))}
+    pinned = unpinned = 0
+    for key, f in fixes.items():
+        row = rows.get(key)
+        if row is None:
+            s.add(TmdbTitle(key=key, title=str(f.get("title") or key), media=str(f.get("media") or "tv"),
+                            status="pending", pin=f["pin"]))
+            pinned += 1
+        elif row.pin != f["pin"]:
+            row.pin = f["pin"]
+            pinned += 1
+    if replace:
+        for key, row in rows.items():
+            if key not in fixes and row.pin is not None:
+                row.pin = None
+                unpinned += 1
+    settings_store.rename_old_defaults(s)  # a file from before the rename brings the old guide name
+    s.flush()
+    out["tmdb"] = {"fixes": len(fixes), "changed": pinned, "cleared": unpinned}
+    return out
+
+
+# ------------------------------------------------------------------ backups folder
+
+
+def folder() -> Path:
+    path = config.DATA_DIR / "backups"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def save(s: Session, kind: str) -> str:
+    """Save the current setup (no secrets) to the backups folder; returns the file's name."""
+    stamp = datetime.now().strftime("%Y-%m-%d" if kind == "auto" else "%Y-%m-%d-%H%M%S")
+    name = f"{kind}-{stamp}.json"
+    path = folder() / name
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(export(s, include_secrets=False), indent=1), encoding="utf-8")
+    tmp.replace(path)
+    keep = AUTO_KEEP if kind == "auto" else BEFORE_IMPORT_KEEP
+    for old in sorted(folder().glob(f"{kind}-*.json"), reverse=True)[keep:]:
+        old.unlink(missing_ok=True)
+    return name
+
+
+def daily(s: Session) -> str | None:
+    """Today's automatic backup, unless there is one already."""
+    if (folder() / f"auto-{datetime.now():%Y-%m-%d}.json").exists():
+        return None
+    return save(s, "auto")
+
+
+def files() -> list[dict[str, Any]]:
+    out = []
+    for path in sorted(folder().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if _NAME.match(path.name):
+            st = path.stat()
+            out.append({"name": path.name, "kind": path.name.split("-")[0] if path.name.startswith("auto") else "before-import",
+                        "size": st.st_size, "created": int(st.st_mtime)})
+    return out
+
+
+def path_of(name: str) -> Path | None:
+    """A backup's path, for a name `files` lists; None for anything else."""
+    if not _NAME.match(name or ""):
+        return None
+    path = folder() / name
+    return path if path.is_file() else None

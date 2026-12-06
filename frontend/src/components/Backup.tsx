@@ -1,0 +1,276 @@
+import { ReactNode, useEffect, useRef, useState } from "react";
+import { api } from "../api";
+import { ErrorNote, Toggle, fmtDateTime, useAction, useApi } from "./ui";
+
+export type ImportMode = "replace" | "merge";
+
+export type ImportSummary = {
+  mode: ImportMode;
+  warnings: string[];
+  settings: { changed: number; formats: boolean; secrets: number; login: boolean };
+  sources: { added: string[]; updated: string[]; removed: string[] };
+  channels: { matched: number; selected: number; mappings: number; unmatched: string[]; cleared: number; in_app: number };
+  tmdb: { fixes: number; changed: number; cleared: number };
+};
+
+export type ImportPreview = ImportSummary & {
+  dispatcharr: { reachable: boolean; url: string; auth_mode: "api_key" | "password"; username: string };
+  secrets_included: boolean;
+  exported_at: string | null;
+  from_version: string | null;
+};
+
+type BackupFile = { name: string; kind: "auto" | "before-import"; size: number; created: number };
+type Loaded = { label: string; data: Record<string, unknown> };
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const names = (list: string[]) => (list.length > 4 ? `${list.slice(0, 4).join(", ")} and ${list.length - 4} more` : list.join(", "));
+
+/** Settings › Backup: export, import a file, and the automatic backups. */
+export function BackupSection() {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  return (
+    <div className="stack-lg">
+      <BackupExport />
+      <div className="stack">
+        <h4>Import</h4>
+        <BackupImport loaded={loaded} onLoaded={setLoaded} />
+      </div>
+      <BackupFiles onRestore={setLoaded} />
+    </div>
+  );
+}
+
+function BackupExport() {
+  const [secrets, setSecrets] = useState(false);
+  return (
+    <div className="stack">
+      <h4>Export</h4>
+      <p className="muted small">
+        One file with everything you've set up: settings, formats, sources, which channels get a guide and their mappings, and TMDB fixes. Downloaded guide data and caches
+        aren't included; they're rebuilt.
+      </p>
+      <Toggle
+        checked={secrets}
+        onChange={setSecrets}
+        label="Include passwords and keys"
+        hint="The Dispatcharr API key or password, the TMDB key, notification URLs and the login. Without them, an import keeps whatever is already set."
+      />
+      {secrets && <div className="note">This file will hold your passwords and keys. Keep it somewhere private.</div>}
+      <div className="row end">
+        <a className="btn primary" href={`/api/backup/export${secrets ? "?secrets=true" : ""}`} download>
+          Export setup
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function BackupFiles({ onRestore }: { onRestore: (l: Loaded) => void }) {
+  const files = useApi<BackupFile[]>("/api/backup/files");
+  const { error, run } = useAction();
+  const restore = (f: BackupFile) =>
+    run(async () => {
+      const data = await api.get<Record<string, unknown>>(`/api/backup/files/${encodeURIComponent(f.name)}`);
+      onRestore({ label: `${f.kind === "auto" ? "Daily backup" : "Before an import"}, ${fmtDateTime(f.created)}`, data });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  const list = files.data ?? [];
+  return (
+    <div className="stack">
+      <h4>Automatic backups</h4>
+      <p className="muted small">
+        Saved to the backups folder in /config once a day (the last 7), and before every import (the last 5). They leave out passwords and keys, so restoring one keeps the
+        ones set now.
+      </p>
+      <ErrorNote error={error || files.error} />
+      {list.length === 0 ? (
+        <p className="muted small">None yet. The first is saved a few minutes after setup is finished.</p>
+      ) : (
+        <table className="table compact">
+          <tbody>
+            {list.map((f) => (
+              <tr key={f.name}>
+                <td>{f.kind === "auto" ? "Daily" : "Before an import"}</td>
+                <td className="muted">{fmtDateTime(f.created)}</td>
+                <td className="muted small">{Math.max(1, Math.round(f.size / 1024))} KB</td>
+                <td className="row gap end">
+                  <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
+                    Download
+                  </a>
+                  <button className="btn small" onClick={() => restore(f)}>
+                    Restore…
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/** Pick a setup file, see what importing it would do, then import it. With `fixedMode` (the
+ * first-run restore) there's no choice of mode. `extra` shows under the preview, e.g. a Dispatcharr
+ * form when the file can't be matched without one; `refresh` changes to preview again. */
+export function BackupImport({
+  loaded: given,
+  onLoaded,
+  fixedMode,
+  finishSetup,
+  onImported,
+  extra,
+  refresh,
+}: {
+  loaded?: Loaded | null;
+  onLoaded?: (l: Loaded | null) => void;
+  fixedMode?: ImportMode;
+  finishSetup?: boolean;
+  onImported?: (r: ImportSummary) => void;
+  extra?: (p: ImportPreview) => ReactNode;
+  refresh?: number;
+}) {
+  const [own, setOwn] = useState<Loaded | null>(null);
+  const loaded = given !== undefined ? given : own;
+  const setLoaded = onLoaded ?? setOwn;
+  const [mode, setMode] = useState<ImportMode>(fixedMode ?? "replace");
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [done, setDone] = useState<(ImportSummary & { safety_copy: string }) | null>(null);
+  const check = useAction();
+  const importing = useAction();
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setPreview(null);
+    if (!loaded) return;
+    setDone(null);
+    check.run(async () => setPreview(await api.post<ImportPreview>("/api/backup/preview", { data: loaded.data, mode })));
+  }, [loaded, mode, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    file.text().then(
+      (text) => {
+        try {
+          setLoaded({ label: file.name, data: JSON.parse(text) });
+        } catch {
+          check.setError("That file isn't a setup export (it isn't JSON).");
+        }
+      },
+      () => check.setError("Couldn't read that file."),
+    );
+  };
+
+  const submit = () =>
+    importing.run(async () => {
+      const r = await api.post<ImportSummary & { safety_copy: string }>("/api/backup/import", { data: loaded!.data, mode, finish_setup: !!finishSetup });
+      setDone(r);
+      setLoaded(null);
+      if (input.current) input.current.value = "";
+      onImported?.(r);
+    });
+
+  return (
+    <div className="stack">
+      <div className="row gap wrap">
+        <input ref={input} type="file" accept=".json,application/json" onChange={(e) => pick(e.target.files?.[0])} />
+        {loaded && <span className="muted small">{loaded.label}</span>}
+      </div>
+      {!fixedMode && loaded && (
+        <div className="seg">
+          <button type="button" className={`seg-btn${mode === "replace" ? " active" : ""}`} onClick={() => setMode("replace")} title="The file becomes the setup">
+            Replace
+          </button>
+          <button type="button" className={`seg-btn${mode === "merge" ? " active" : ""}`} onClick={() => setMode("merge")} title="Only what the file holds is applied">
+            Merge
+          </button>
+        </div>
+      )}
+      {!fixedMode && loaded && (
+        <p className="muted small">
+          {mode === "replace"
+            ? "Replace: the file becomes the setup. Sources it doesn't have are removed, channels it doesn't list are deselected, and settings it lacks go back to their defaults."
+            : "Merge: everything in the file is applied; sources, channels and settings it doesn't mention stay as they are."}
+        </p>
+      )}
+      <ErrorNote error={check.error} />
+      {check.busy && <p className="muted small">Checking the file…</p>}
+      {preview && loaded && (
+        <>
+          <PreviewSummary p={preview} />
+          {extra?.(preview)}
+          <ErrorNote error={importing.error} />
+          <div className="row gap end">
+            <button className="btn" onClick={() => setLoaded(null)}>
+              Cancel
+            </button>
+            <button className="btn primary" disabled={importing.busy} onClick={submit}>
+              {importing.busy ? "Importing…" : mode === "replace" ? "Replace the setup" : "Merge into the setup"}
+            </button>
+          </div>
+        </>
+      )}
+      {done && (
+        <div className="note note-ok">
+          Imported. {plural(done.channels.matched, "channel")} and {plural(done.sources.added.length + done.sources.updated.length, "source")} set; the sources are refreshing
+          and the guide will rebuild. The setup from before is saved as {done.safety_copy}.
+          {done.channels.unmatched.length > 0 && <> Not found in Dispatcharr: {names(done.channels.unmatched)}.</>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PreviewSummary({ p }: { p: ImportPreview }) {
+  const s = p.sources;
+  const c = p.channels;
+  const lines: ReactNode[] = [];
+  const setting = [
+    p.settings.changed ? plural(p.settings.changed, "setting") + " change" : "no setting changes",
+    p.settings.formats && "the formats change",
+    p.settings.secrets > 0 && plural(p.settings.secrets, "password or key") + " set",
+    p.settings.login && "the login is replaced",
+  ].filter(Boolean);
+  lines.push(<>Settings: {setting.join(", ")}.</>);
+  const src = [
+    s.added.length > 0 && `${s.added.length} added (${names(s.added)})`,
+    s.updated.length > 0 && `${s.updated.length} updated`,
+    s.removed.length > 0 && `${s.removed.length} removed (${names(s.removed)})`,
+  ].filter(Boolean);
+  lines.push(<>Sources: {src.length ? src.join(", ") : "no changes"}.</>);
+  lines.push(
+    <>
+      Channels: {plural(c.matched, "channel")} matched ({c.selected} with a guide), {plural(c.mappings, "mapping")}
+      {c.cleared > 0 && <>; {plural(c.cleared, "other channel")} deselected</>}.
+    </>,
+  );
+  if (p.tmdb.fixes || p.tmdb.cleared) lines.push(<>TMDB: {plural(p.tmdb.fixes, "fix")}{p.tmdb.cleared > 0 && <>, {p.tmdb.cleared} cleared</>}.</>);
+  return (
+    <div className="panel stack-sm">
+      <span className="muted small">
+        {p.exported_at ? `Exported ${new Date(p.exported_at).toLocaleString()}` : "Setup file"}
+        {p.from_version && ` from version ${p.from_version}`}
+        {p.secrets_included ? " · with passwords and keys" : " · without passwords and keys (the ones set here are kept)"}
+      </span>
+      <ul className="plain-list">
+        {lines.map((l, i) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ul>
+      {c.unmatched.length > 0 && (
+        <div className="note">
+          {plural(c.unmatched.length, "channel")} in the file {c.unmatched.length === 1 ? "isn't" : "aren't"} in this app's channel list yet: {names(c.unmatched)}.{" "}
+          {p.dispatcharr.reachable
+            ? "The import asks Dispatcharr for its channels first, so they're matched if Dispatcharr has them."
+            : "Dispatcharr isn't connected, so they can't be matched."}
+        </div>
+      )}
+      {p.warnings.map((w) => (
+        <div key={w} className="note">
+          {w}
+        </div>
+      ))}
+    </div>
+  );
+}

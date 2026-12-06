@@ -1,0 +1,628 @@
+"""ESPN's public scoreboard API: which games are on a given day, with teams and networks.
+
+The API is unofficial (no key, no documented guarantees), so everything here fails soft: an
+error or an unexpected shape just means no data, and the guide builds without it. Days are
+fetched one at a time (date ranges are refused) and cached for a while.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import gzip
+import json
+import logging
+import re
+import threading
+import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Callable
+from zoneinfo import ZoneInfo
+
+import httpx
+from rapidfuzz import fuzz
+
+from .. import config
+
+log = logging.getLogger(__name__)
+
+BASE = "https://site.api.espn.com/apis/site/v2/sports"
+CACHE_SECONDS = 30 * 60  # scoreboards from yesterday to tomorrow: times, teams and results change
+LATER_CACHE_SECONDS = 3 * 3600  # scoreboards further ahead
+PAST_CACHE_SECONDS = 24 * 3600  # team lists
+PAST_DAY_CACHE_SECONDS = 7 * 86400  # scoreboards for days before yesterday: those games are over
+SCHEDULE_CACHE_SECONDS = 6 * 3600  # a team's current season
+PAST_SEASON_CACHE_SECONDS = 7 * 86400  # finished seasons don't change
+FAILURE_CACHE_SECONDS = 5 * 60  # don't hammer ESPN while it is down
+# The cache is saved to DATA_DIR after each build, so a restart doesn't start cold. Answers are
+# kept there for a month: past the times above they are refetched, but while ESPN can't be
+# reached the last answer is used instead of none.
+SAVED_FOR_SECONDS = 30 * 86400
+CACHE_FILE_FORMAT = 2  # 2: teams carry their rank
+POLL_CACHE_SECONDS = 6 * 3600  # college polls come out weekly
+POLL_MAX_AGE_DAYS = 45  # an older poll is last season's: no ranks out of season
+TIMEOUT = httpx.Timeout(15)
+PARALLEL_REQUESTS = 6
+DAY_TZ = ZoneInfo("America/New_York")  # ESPN files games under the US Eastern date
+# ESPN's firewall refuses any client name containing "aggregator" (the app's old name; and
+# browser-style names from datacenter addresses), so the app uses its short name. If that is ever refused too, retry as
+# curl, which Teamarr and game-thumbs both use for ESPN.
+USER_AGENTS = ("epgagg/" + config.APP_VERSION, "curl/8.7.1")
+
+# Leagues to look up, by listing text first (more specific than the art league), then by the
+# league code the sports parser found. A target is (ESPN path, extra query parameters).
+Target = tuple[str, tuple[tuple[str, str], ...]]
+_BY_TEXT: list[tuple[re.Pattern, list[Target]]] = [
+    (re.compile(r"women'?s\b.*\bU-?17 World Cup|U-?17 Women'?s World Cup", re.I), [("soccer/fifa.wworld.u17", ())]),
+    (re.compile(r"U-?17 World Cup", re.I), [("soccer/fifa.world.u17", ())]),
+    (re.compile(r"CONCACAF W(?:omen'?s)? Championship", re.I), [("soccer/concacaf.womens.championship", ())]),
+    (re.compile(r"Club World Cup", re.I), [("soccer/fifa.cwc", ())]),
+    (re.compile(r"Conference League", re.I), [("soccer/uefa.europa.conf", ())]),
+]
+# College scoreboards only list a featured subset unless asked for a division.
+_FBS, _FCS = (("groups", "80"),), (("groups", "81"),)
+_D1 = (("groups", "50"),)
+_BY_CODE: dict[str, list[Target]] = {
+    "nfl": [("football/nfl", ())],
+    "ufl": [("football/ufl", ())],
+    "ncaaf": [("football/college-football", _FBS), ("football/college-football", _FCS)],
+    "nba": [("basketball/nba", ())],
+    "wnba": [("basketball/wnba", ())],
+    "ncaam": [("basketball/mens-college-basketball", _D1)],
+    "ncaaw": [("basketball/womens-college-basketball", _D1)],
+    "mlb": [("baseball/mlb", ())],
+    "ncaabb": [("baseball/college-baseball", ())],
+    "nhl": [("hockey/nhl", ())],
+    "ncaah": [("hockey/mens-college-hockey", ())],
+    "ncaawvb": [("volleyball/womens-college-volleyball", ())],
+    "ncaavb": [("volleyball/mens-college-volleyball", ())],
+    "mls": [("soccer/usa.1", ())],
+    "usa.nwsl": [("soccer/usa.nwsl", ())],
+    "epl": [("soccer/eng.1", ())],
+    "championship": [("soccer/eng.2", ())],
+    "league-one": [("soccer/eng.3", ())],
+    "league-two": [("soccer/eng.4", ())],
+    "engfa": [("soccer/eng.fa", ())],
+    "engleaguecup": [("soccer/eng.league_cup", ())],
+    "uefa": [("soccer/uefa.champions", ())],
+    "europa": [("soccer/uefa.europa", ())],
+    "laliga": [("soccer/esp.1", ())],
+    "copadelrey": [("soccer/esp.copa_del_rey", ())],
+    "bundesliga": [("soccer/ger.1", ())],
+    "seriea": [("soccer/ita.1", ())],
+    "ligue1": [("soccer/fra.1", ())],
+    "ned.1": [("soccer/ned.1", ())],
+    "spfl": [("soccer/sco.1", ())],
+    "worldcup": [("soccer/fifa.world", ())],
+    "cfl": [("football/cfl", ())],
+    "aus.1": [("soccer/aus.1", ())],
+    "fifa.world.u17": [("soccer/fifa.world.u17", ())],
+    "fifa.wworld.u17": [("soccer/fifa.wworld.u17", ())],
+    "fifa.world.u20": [("soccer/fifa.world.u20", ())],
+    "fifa.cwc": [("soccer/fifa.cwc", ())],
+    "fifa.wwc": [("soccer/fifa.wwc", ())],
+    # National-team tournaments and their qualifiers (formatting/sports.py's TOURNAMENTS).
+    **{code: [(f"soccer/{code}", ())] for code in (
+        "uefa.euro", "uefa.euroq", "uefa.weuro", "uefa.nations", "concacaf.gold", "concacaf.w.gold",
+        "concacaf.nations.league", "concacaf.nations.league_qual", "concacaf.womens.championship",
+        "conmebol.america", "conmebol.america.femenina", "caf.nations", "caf.nations_qual", "afc.asian.cup",
+        "afc.cupq", "fifa.olympics", "fifa.w.olympics", "fifa.shebelieves", "fifa.wworldq.uefa",
+        *(f"fifa.worldq.{c}" for c in ("uefa", "concacaf", "conmebol", "caf", "afc", "ofc")))},
+}
+
+
+# "EFL 18/19: Leeds Utd v Derby County" doesn't say which division. The sports parser tells it
+# from where both teams play now, and otherwise says Premier League (for game-thumbs' art). An
+# old game or a since-promoted team is then looked for in every division, Championship first.
+_EFL = re.compile(r"\bEFL\b(?!\s*(?:Cup|Trophy))", re.I)
+_EFL_TARGETS: list[Target] = [("soccer/eng.2", ()), ("soccer/eng.3", ()), ("soccer/eng.4", ()), ("soccer/eng.1", ())]
+
+
+def targets_for(text: str, league_code: str | None) -> list[Target]:
+    for rx, targets in _BY_TEXT:
+        if rx.search(text):
+            return targets
+    if league_code == "epl" and _EFL.search(text):
+        return _EFL_TARGETS
+    return _BY_CODE.get(league_code or "", [])
+
+
+# ------------------------------------------------------------------ events
+
+
+def net_key(name: str) -> str:
+    """Comparable network name: "ESPN+" -> "espnplus", "Fox" -> "fox", "USA Net" -> "usanet"."""
+    return re.sub(r"[^a-z0-9]", "", name.lower().replace("+", "plus"))
+
+
+_TBD_NAMES = {"tbd", "tba", "tbc", "to be determined", "to be announced"}
+# Names listings use that ESPN doesn't: listing name -> ESPN name (both normalized).
+_ALIASES = {
+    "man united": "manchester united", "man utd": "manchester united", "man city": "manchester city",
+    "inter": "internazionale", "inter milan": "internazionale", "spurs": "tottenham hotspur",
+    "wolves": "wolverhampton wanderers", "psg": "paris saint germain", "paris st germain": "paris saint germain",
+    "sheff utd": "sheffield united", "sheff wed": "sheffield wednesday", "qpr": "queens park rangers",
+    "nottm forest": "nottingham forest", "leipzig": "rb leipzig", "uconn": "connecticut",
+    # Sky's short forms in archive listings ("PL Greatest: Newc/Leics '97").
+    "man u": "manchester united", "lpool": "liverpool", "whu": "west ham united", "leics": "leicester city",
+    "newc": "newcastle united", "bmouth": "afc bournemouth", "mboro": "middlesbrough", "soton": "southampton",
+    "pmouth": "portsmouth", "c palace": "crystal palace", "n forest": "nottingham forest",
+    "wba": "west bromwich albion", "sheff weds": "sheffield wednesday",
+    # Sky's live listings: "Sheff Utd v West Ham Utd", "Burnley v Preston NE", "B'ham".
+    "sheff united": "sheffield united", "man united": "manchester united", "preston ne": "preston north end",
+    "bham": "birmingham city",
+}
+
+
+def norm_name(name: str) -> str:
+    """Comparable team name: lower case, no accents or punctuation ("Bodø/Glimt" -> "bodoglimt")."""
+    text = unicodedata.normalize("NFKD", (name or "").replace("ø", "o").replace("Ø", "O"))
+    text = "".join(c for c in text if not unicodedata.combining(c)).lower().replace("&", "")
+    text = re.sub(r"[^a-z0-9 ]", "", text.replace("-", " "))
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r" st$", " state", text)  # "Ohio St." is Ohio State ("St. John's" keeps its Saint)
+    text = re.sub(r" utd$", " united", text)  # "West Ham Utd", "Peterborough Utd"
+    return _ALIASES.get(text, text)
+
+
+MATCH_SCORE = 90
+_CAMPUS = re.compile(r"^([A-Za-z][A-Za-z.' ]*?)\s*-\s*([A-Za-z][A-Za-z.' ]*)$")
+
+
+def campus_forms(name: str) -> set[str]:
+    """How ESPN may name a college's campus that a listing writes "State-Campus": the initials with
+    "U" first ("Texas-San Antonio" UTSA, "Alabama-Birmingham" UAB), or for a state of two words
+    or more, "U" after its initials ("Southern Illinois-Edwardsville" SIUE, "SIU Edwardsville").
+    Normalized; empty for any other name."""
+    m = _CAMPUS.match((name or "").strip())
+    if not m:
+        return set()
+    state, campus = m[1].split(), m[2].split()
+    a, b = "".join(w[0] for w in state), "".join(w[0] for w in campus)
+    forms = {f"u{a}{b}"}
+    if len(state) > 1:  # "SIU": not for one word, where "AUB" (Alabama-Birmingham) would be Auburn
+        forms |= {f"{a}u{b}", f"{a}u {' '.join(campus)}"}
+    return {norm_name(f) for f in forms}
+_YOUTH = re.compile(r"\s+U-?(?:17|19|20|21|23)$", re.I)  # "Mali U17": the listing already says U-17
+
+
+@dataclass
+class Team:
+    display: str
+    location: str = ""
+    short: str = ""
+    nickname: str = ""
+    abbreviation: str = ""
+    tbd: bool = False
+    id: str = ""
+    rank: int | None = None  # in a college poll: at the game (scoreboards) or now (polls)
+
+    def names(self) -> list[str]:
+        return [n for n in (self.display, self.location, self.short, self.nickname, self.abbreviation) if n]
+
+    def score(self, name: str) -> int:
+        """How surely a listing's team name means this team, 0-100. Stricter than a loose fuzzy
+        match: "Texas" must not pass for "Texas A&M", but "Iowa State" is "Iowa State Cyclones"."""
+        n = norm_name(name)
+        if len(n) < 3 or self.tbd:
+            return 0
+        names = {norm_name(x) for x in self.names()} - {""}
+        if n in names:
+            return 100
+        if names & campus_forms(name):
+            return 98  # "Texas-San Antonio" is UTSA
+        # One word more or less: "Shakhtar" / "Shakhtar Donetsk", "Lens" / "RC Lens". Not two, or
+        # "Texas" would be "Texas A&M Aggies".
+        full = norm_name(self.display)
+        longer, shorter = (full, n) if len(full) > len(n) else (n, full)
+        extra = longer.removeprefix(shorter + " ") if longer.startswith(shorter + " ") else \
+            longer.removesuffix(" " + shorter) if longer.endswith(" " + shorter) else None
+        if extra is not None and len(shorter) >= 4 and " " not in extra:
+            return 95
+        return int(max(fuzz.ratio(n, x) for x in names if len(x) >= 3)) if names else 0
+
+    def is_named(self, name: str) -> bool:
+        return self.score(name) >= MATCH_SCORE
+
+    def label(self, path: str) -> str:
+        """How a listing would name the team: "Northern Arizona" for colleges, the full name otherwise."""
+        name = self.location if "college" in path and self.location else self.display
+        return _YOUTH.sub("", name)
+
+
+@dataclass
+class Event:
+    id: str
+    path: str
+    start: int
+    home: Team
+    away: Team
+    networks: set[str] = field(default_factory=set)
+    note: str = ""
+    venue: str = ""
+    time_valid: bool = True  # False while ESPN shows a placeholder time (kickoff not set yet)
+    postseason: bool = False
+    called_off: bool = False  # postponed or canceled: ESPN keeps the entry beside the rescheduled game
+
+    @property
+    def soccer(self) -> bool:
+        return self.path.startswith("soccer/")
+
+    def has(self, a: str, b: str) -> bool:
+        """Whether these two teams (either way round) are the ones playing."""
+        return (self.home.is_named(a) and self.away.is_named(b)) or (self.home.is_named(b) and self.away.is_named(a))
+
+
+def game_ranks(game: Event) -> dict:
+    """What a listing keeps of ESPN's game for its teams' ranks at the time (`ranks.Ranker`)."""
+    return {"home_id": game.home.id, "away_id": game.away.id, "home_rank": game.home.rank, "away_rank": game.away.rank}
+
+
+def _clean(value) -> str:
+    """ESPN's older MLB seasons pad names: "New York             Yankees"."""
+    return " ".join(str(value or "").split())
+
+
+def _rank(value) -> int | None:
+    """A poll position; ESPN gives unranked teams 99."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if 1 <= n <= 50 else None
+
+
+def _team(competitor: dict) -> Team:
+    t = competitor.get("team") or {}
+    display = _clean(t.get("displayName") or t.get("name"))
+    return Team(
+        display=display,
+        location=_clean(t.get("location")),
+        short=_clean(t.get("shortDisplayName")),
+        nickname=_clean(t.get("name")),
+        abbreviation=_clean(t.get("abbreviation")),
+        tbd=not display or display.lower() in _TBD_NAMES or str(t.get("id", "")).startswith("-"),
+        id=str(t.get("id") or ""),
+        rank=_rank((competitor.get("curatedRank") or {}).get("current")),
+    )
+
+
+_CALLED_OFF = {"STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_CANCELLED", "STATUS_SUSPENDED"}
+
+
+def parse_events(payload: dict, path: str) -> list[Event]:
+    events = []
+    for e in payload.get("events") or []:
+        try:
+            comp = e["competitions"][0]
+            sides = {c.get("homeAway"): _team(c) for c in comp.get("competitors") or []}
+            if "home" not in sides or "away" not in sides:
+                continue
+            start = int(datetime.fromisoformat(e["date"].replace("Z", "+00:00")).timestamp())
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        networks = {net_key(n) for b in comp.get("broadcasts") or [] for n in b.get("names") or [] if n}
+        networks |= {net_key(m) for b in comp.get("geoBroadcasts") or []
+                     for m in [((b.get("media") or {}).get("shortName"))] if m}
+        note = "; ".join(n.get("headline", "") for n in comp.get("notes") or [] if n.get("headline"))
+        venue = ((comp.get("venue") or {}).get("fullName") or "").strip()
+        # Schedules give "seasonType", scoreboards "season"; type 3 is the postseason.
+        season_type = (e.get("seasonType") or {}).get("type") or (e.get("season") or {}).get("type")
+        events.append(Event(str(e.get("id")), path, start, sides["home"], sides["away"], networks, note, venue,
+                            comp.get("timeValid") is not False, str(season_type) == "3",
+                            ((comp.get("status") or {}).get("type") or {}).get("name") in _CALLED_OFF))
+    return events
+
+
+# ------------------------------------------------------------------ fetching
+
+_cache: dict[tuple, tuple[float, float, object]] = {}  # key -> (fetched at, keep for, value)
+_cache_lock = threading.Lock()
+_key_locks: dict[tuple, threading.Lock] = {}
+_retry_at: dict[tuple, float] = {}  # stale answers in use while ESPN is unreachable: when to try again
+_loaded = False  # the saved cache has been read
+_changed = False  # something new to save
+
+
+def _cached(key: tuple, keep: float, load: Callable[[], object]):
+    """`load()` once per `keep` seconds; a None (ESPN unreachable) is retried after a few minutes,
+    meanwhile using the last answer if there is one. Threads asking for the same thing at once
+    wait for one request instead of each making it."""
+    global _changed
+    _load_saved()
+    with _cache_lock:
+        key_lock = _key_locks.setdefault(key, threading.Lock())
+    with key_lock:
+        now = time.time()
+        with _cache_lock:
+            hit = _cache.get(key)
+            if hit and (now - hit[0] < hit[1] or _retry_at.get(key, 0) > now):
+                return hit[2]
+        value = load()
+        with _cache_lock:
+            if value is not None:
+                _cache[key] = (now, keep, value)
+                _retry_at.pop(key, None)
+                _changed = True
+            elif hit and hit[2] is not None:
+                _retry_at[key] = now + FAILURE_CACHE_SECONDS
+                log.info("ESPN unreachable for %s; using the answer from %s", key[:2],
+                         datetime.fromtimestamp(hit[0]).strftime("%Y-%m-%d %H:%M"))
+                return hit[2]
+            else:
+                _cache[key] = (now, FAILURE_CACHE_SECONDS, None)
+        return value
+
+
+# ------------------------------------------------------------------ the saved cache
+
+
+def _cache_path():
+    return config.DATA_DIR / "espn_cache.json.gz"
+
+
+def _key_out(key):
+    return [_key_out(k) for k in key] if isinstance(key, tuple) else key
+
+
+def _key_in(key):
+    return tuple(_key_in(k) for k in key) if isinstance(key, list) else key
+
+
+def _value_out(value: list) -> dict:
+    if value and isinstance(value[0], Team):
+        return {"teams": [dataclasses.asdict(t) for t in value]}
+    return {"events": [{**dataclasses.asdict(e), "networks": sorted(e.networks)} for e in value]}
+
+
+def _value_in(saved: dict) -> list:
+    if "teams" in saved:
+        return [Team(**t) for t in saved["teams"]]
+    return [Event(**{**e, "home": Team(**e["home"]), "away": Team(**e["away"]), "networks": set(e["networks"])})
+            for e in saved["events"]]
+
+
+def _load_saved() -> None:
+    """Read the saved cache, once. A missing, old-format or damaged file just means starting cold."""
+    global _loaded
+    if _loaded:
+        return
+    with _cache_lock:
+        if _loaded:
+            return
+        _loaded = True
+        path = _cache_path()
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                saved = json.load(f)
+            if saved.get("format") != CACHE_FILE_FORMAT:
+                return
+            since = time.time() - SAVED_FOR_SECONDS
+            for key, fetched, keep, value in saved["entries"]:
+                if fetched >= since:
+                    _cache.setdefault(_key_in(key), (fetched, keep, _value_in(value)))
+            log.info("ESPN cache: %d saved answers loaded", len(saved["entries"]))
+        except FileNotFoundError:
+            pass
+        except Exception:  # noqa: BLE001
+            log.warning("Couldn't read the saved ESPN cache %s; starting without it", path, exc_info=True)
+
+
+def save_cache() -> None:
+    """Save the cache (answers from the last month) if anything new was fetched since the last save."""
+    global _changed
+    _load_saved()
+    since = time.time() - SAVED_FOR_SECONDS
+    with _cache_lock:
+        if not _changed:
+            return
+        entries = [[_key_out(k), fetched, keep, _value_out(v)] for k, (fetched, keep, v) in _cache.items()
+                   if v is not None and fetched >= since]
+        _changed = False
+    path = _cache_path()
+    tmp = path.with_name(path.name + ".tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=6) as f:
+        json.dump({"format": CACHE_FILE_FORMAT, "entries": entries}, f, separators=(",", ":"))
+    tmp.replace(path)
+    log.info("ESPN cache: %d answers saved", len(entries))
+
+
+def espn_day(ts: int) -> str:
+    return datetime.fromtimestamp(ts, DAY_TZ).strftime("%Y%m%d")
+
+
+def espn_days(start: int, end: int) -> list[str]:
+    """The ESPN days (YYYYMMDD, US Eastern) from `start` to `end`."""
+    first = datetime.fromtimestamp(start, DAY_TZ).date()
+    last = datetime.fromtimestamp(max(start, end), DAY_TZ).date()
+    return [(first + timedelta(days=i)).strftime("%Y%m%d") for i in range((last - first).days + 1)]
+
+
+def fetch_day(path: str, params: tuple[tuple[str, str], ...], day: str) -> list[Event] | None:
+    """Games for one ESPN scoreboard day (YYYYMMDD, US Eastern). None if ESPN couldn't be read."""
+    now = int(time.time())
+    if day < espn_day(now - 86400):
+        keep = PAST_DAY_CACHE_SECONDS  # results before yesterday won't change
+    elif day > espn_day(now + 86400):
+        keep = LATER_CACHE_SECONDS
+    else:
+        keep = CACHE_SECONDS
+
+    def load():
+        payload = get_json(f"{BASE}/{path}/scoreboard", {"dates": day, **dict(params)})
+        return parse_events(payload, path) if payload is not None else None
+
+    return _cached(("day", path, params, day), keep, load)
+
+
+def teams(path: str) -> list[Team] | None:
+    """Every team in a league, as ESPN lists them."""
+    def load():
+        payload = get_json(f"{BASE}/{path}/teams", {"limit": 1000})
+        if payload is None:
+            return None
+        return [_team(t) for sp in payload.get("sports") or [] for lg in sp.get("leagues") or []
+                for t in lg.get("teams") or []]
+
+    return _cached(("teams", path), PAST_CACHE_SECONDS, load)
+
+
+def choose_poll(payload: dict, now: float) -> list[Team]:
+    """The ranked teams of the one poll a sport's ranks come from, so no two teams share a rank:
+    football's Playoff rankings when they're out, else the AP poll; for a sport with neither, its
+    only poll (USCHO for hockey, Inside Lacrosse). Never a coaches' poll or tournament seedings,
+    and nothing older than POLL_MAX_AGE_DAYS (out of season: no ranks)."""
+    def age_days(r: dict) -> float:
+        try:
+            when = datetime.fromisoformat(str(r.get("date") or r.get("lastUpdated")).replace("Z", "+00:00"))
+        except ValueError:
+            return float("inf")
+        return (now - when.timestamp()) / 86400
+
+    polls = [r for r in payload.get("rankings") or []
+             if str(r.get("type") or "").lower() not in ("tournament", "usa")
+             and "coach" not in str(r.get("name") or "").lower() and age_days(r) <= POLL_MAX_AGE_DAYS]
+    chosen = next((r for kind in ("cfp", "ap") for r in polls if str(r.get("type") or "").lower() == kind), None)
+    if chosen is None and len(polls) == 1:
+        chosen = polls[0]
+    if chosen is None:
+        return []
+    return [Team(**{**dataclasses.asdict(_team(r)), "rank": _rank(r.get("current"))})
+            for r in chosen.get("ranks") or [] if _rank(r.get("current"))]
+
+
+def poll(path: str) -> list[Team] | None:
+    """The ranked teams a college sport's ranks come from now (see `choose_poll`); None if ESPN
+    couldn't be read."""
+    def load():
+        payload = get_json(f"{BASE}/{path}/rankings")
+        return choose_poll(payload, time.time()) if payload is not None else None
+
+    return _cached(("poll", path), POLL_CACHE_SECONDS, load)
+
+
+def team_list_path(league_code: str) -> str | None:
+    """The ESPN path whose team list holds a league's teams ("ncaaf" -> "football/college-football")."""
+    targets = _BY_CODE.get(league_code)
+    return targets[0][0] if targets else None
+
+
+def find_team(path: str, name: str) -> Team | None:
+    """The league's team a listing names, if exactly one fits best."""
+    scored = sorted(((t.score(name), t) for t in teams(path) or []), key=lambda x: -x[0])
+    if not scored or scored[0][0] < MATCH_SCORE:
+        return None
+    if len(scored) > 1 and scored[1][0] == scored[0][0]:
+        return None  # two teams fit equally well
+    return scored[0][1]
+
+
+_schools: dict[tuple[str, str], str | None] = {}
+
+
+def school_name(league: str | None, name: str | None) -> str | None:
+    """ESPN's everyday name for a college team a listing names ("Texas-San Antonio" -> "UTSA",
+    "Alabama-Birmingham" -> "UAB"), when exactly one team fits and ESPN's name is no longer than
+    the listing's ("Pitt" stays Pitt, not "Pittsburgh"). None otherwise, or when ESPN can't be read."""
+    path = team_list_path(league) if league and name else None
+    if not (path and "college" in path):
+        return None
+    key = (path, norm_name(name))
+    if key not in _schools:
+        if teams(path) is None:
+            return None  # ESPN unreachable: ask again next time
+        found = find_team(path, name)
+        school = found.location if found else ""
+        _schools[key] = school if school and len(school) <= len(name) and norm_name(school) != key[1] else None
+    return _schools[key]
+
+
+def with_school_names(info):
+    """A parsed listing (`formatting.sports.SportsInfo`) with its college teams named as ESPN
+    names them (`school_name`); anything else as it was."""
+    try:
+        away, home = school_name(info.league, info.away_team), school_name(info.league, info.home_team)
+    except Exception:  # noqa: BLE001 - a failed lookup keeps the listing's names
+        log.debug("ESPN school name lookup failed", exc_info=True)
+        return info
+    if not (away or home):
+        return info
+    return dataclasses.replace(info, away_team=away or info.away_team, home_team=home or info.home_team)
+
+
+# Team lists to look a soccer team up in when the competition's own list doesn't have it: a cup's
+# list only holds this season's entrants, but ESPN uses the same team id in every competition.
+_SOCCER_TEAM_LISTS = ("eng.1", "eng.2", "eng.3", "eng.4", "sco.1", "sco.2", "esp.1", "ger.1", "ita.1", "fra.1",
+                      "ned.1", "por.1", "usa.1", "uefa.champions", "uefa.europa")
+
+
+def find_team_anywhere(path: str, name: str) -> Team | None:
+    """Like find_team, but a soccer team missing from the competition's list is looked for in the
+    main leagues' lists (Manchester United for an old FA Cup tie, Livingston after relegation)."""
+    team = find_team(path, name)
+    if team or not path.startswith("soccer/"):
+        return team
+    found: dict[str, tuple[int, Team]] = {}
+    for league in _SOCCER_TEAM_LISTS:
+        other = "soccer/" + league
+        if other != path and (t := find_team(other, name)) and t.id:
+            found.setdefault(t.id, (t.score(name), t))
+    # The best fit wins: "QPR" is Queens Park Rangers exactly, Scotland's Queen's Park only nearly.
+    best = max((score for score, _ in found.values()), default=0)
+    top = [t for score, t in found.values() if score == best]
+    return top[0] if len(top) == 1 else None
+
+
+def schedule(path: str, team_id: str, season: int | None = None, postseason: bool = False) -> list[Event] | None:
+    """A team's games for a season (ESPN's current one when `season` is None): the regular season,
+    or with `postseason` the playoffs, which ESPN keeps apart. For soccer this is its results;
+    for other sports the whole season, played or not."""
+    def load():
+        params = {**({"season": season} if season else {}), **({"seasontype": 3} if postseason else {})}
+        payload = get_json(f"{BASE}/{path}/teams/{team_id}/schedule", params or None)
+        if payload is None:
+            return None
+        events = parse_events(payload, path)
+        for e in events:
+            e.postseason = e.postseason or postseason
+        return events
+
+    keep = PAST_SEASON_CACHE_SECONDS if season and season < datetime.now().year - 1 else SCHEDULE_CACHE_SECONDS
+    return _cached(("schedule", path, team_id, season, postseason), keep, load)
+
+
+def fetch_days(jobs: set[tuple[str, tuple[tuple[str, str], ...], str]]) -> None:
+    """Load many scoreboard days at once (path, params, day), so later lookups hit the cache."""
+    if not jobs:
+        return
+    with ThreadPoolExecutor(min(PARALLEL_REQUESTS, len(jobs)), thread_name_prefix="espn") as pool:
+        list(pool.map(lambda job: fetch_day(*job), sorted(jobs)))
+
+
+def get_json(url: str, params: dict | None = None) -> dict | None:
+    """GET an ESPN JSON document, or None (logged) if it can't be had."""
+    for i, agent in enumerate(USER_AGENTS):
+        try:
+            r = httpx.get(url, params=params, timeout=TIMEOUT, headers={"User-Agent": agent})
+            if r.status_code == 403 and i + 1 < len(USER_AGENTS):
+                log.info("ESPN refused User-Agent %r; retrying as %r", agent, USER_AGENTS[i + 1])
+                continue
+            r.raise_for_status()
+            data = r.json()
+            return data if isinstance(data, dict) else None
+        except (httpx.HTTPError, ValueError) as exc:
+            log.warning("ESPN %s %s: %s", url.removeprefix(BASE), params or "", exc)
+            return None
+    return None
+
+
+def clear_cache() -> None:
+    """Forget everything, in memory (the saved file is left alone and not read again)."""
+    global _loaded, _changed
+    with _cache_lock:
+        _cache.clear()
+        _key_locks.clear()
+        _retry_at.clear()
+        _loaded, _changed = True, False

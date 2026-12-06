@@ -1,0 +1,283 @@
+"""Repeat, New and Live flags beyond what each listing's sources say. Runs in the build after TMDB,
+on listings already merged and typed.
+
+- **The same episode elsewhere** (`share_episodes`): a channel whose sources say little (EPGenius
+  gives Tampa's "Jimmy Kimmel Live!" no flags, date or guests) takes what another channel's
+  listing of the same episode has: the episode's subtitle, season and episode, and when it first
+  aired. Its Repeat or New flag is taken only from an airing at the same time (the same broadcast
+  on another station), since a later airing of a new episode is a repeat. Episodes are matched on
+  the Gracenote episode id, or the title with the season and episode, or the title and subtitle.
+  Sports and news are left alone: their subtitles ("Highlights", a matchup) aren't episodes.
+- **Replays of a live show** (`replays_of_live`): a sports show or newscast that already aired Live
+  isn't New when it airs again later not Live (the overnight SportsCenters, a re-aired First Take).
+  Its New flag is dropped; it isn't marked Repeat.
+- **First aired before today** (`repeat_by_date`): an episode whose first-aired date is before the
+  day it airs is a repeat, unless the source calls it New, Live or a Premiere. Not a listing that
+  isn't an episode: a daily show's date can be when the show began.
+- **Live news** (`live_news`): a news listing marked New is live (local newscasts, morning and
+  evening news), except taped news magazines (Nightline, Dateline, 20/20, …).
+
+Games and events (not shows), when the sources give no flag:
+
+- **The same broadcast elsewhere** (`share_simulcasts`): the same title at the same time on
+  another channel marked Live (or New) lends it that (GSOC curling on Sportsnet Pacific).
+- **Dated before today** (`dated_replay`): a game or event the source dates before the day it airs
+  is a repeat (NFL Network's replay of Eagles at Cowboys, played 11-26).
+- **Aired earlier** (`reaired_games`): a game that aired up to 12 hours earlier, on any channel, is
+  a repeat (TSN 2's four airings of one NLL game in a night; the first stays as it is).
+- **Classics** (`classic_repeat`): a game from seasons ago is a repeat.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+
+from .sports import parse_sports
+
+SAME_TIME = 30 * 60  # another channel's airing this close in start time is the same broadcast
+EPISODE_FIELDS = ("sub_title", "season", "episode")
+FLAGS = ("is_new", "is_live", "previously_shown")
+
+# News shows that aren't live even when new: magazines and entertainment news.
+TAPED_NEWS = re.compile(
+    r"\b(?:nightline|dateline|20/20|60 minutes|48 hours|frontline|inside edition|entertainment tonight|"
+    r"access hollywood|extra|tmz|full circle|in depth|primetime|w5|the fifth estate|panorama|"
+    r"unreported world|our world|newsround|documentary)\b", re.I)
+
+
+def _norm(text) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+
+
+def episode_keys(d: dict) -> list[tuple]:
+    """Ways to recognise the episode `d` shows elsewhere; none for a listing that isn't one."""
+    title = _norm(d.get("title"))
+    if not title:
+        return []
+    keys = []
+    progid = d.get("dd_progid") or ""
+    if progid.startswith("EP"):  # Gracenote episode ids; "SH…" ids name the show, not the episode
+        keys.append(("id", progid))
+    if d.get("season") and d.get("episode"):
+        keys.append(("se", title, d["season"], d["episode"]))
+    sub = _norm(d.get("sub_title"))
+    if len(sub) >= 3:
+        keys.append(("sub", title, sub))
+    return keys
+
+
+def _strip_subtitle(desc: str | None, sub: str | None) -> str | None:
+    """A description that starts by repeating the subtitle ("Jason Bateman; David Sedaris; Maggie
+    Rose Actor Jason Bateman; …", from EPGenius) without it."""
+    words = re.findall(r"[A-Za-z0-9]+", sub or "")
+    if not desc or len(words) < 2:
+        return desc
+    lead = re.match(r"^\W*" + r"\W+".join(map(re.escape, words)) + r"\W*\s+(?=[A-Z0-9\"'“])", desc, re.I)
+    return desc[lead.end():] if lead and len(desc) - lead.end() >= 20 else desc
+
+
+def share_episodes(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+    """For each eligible listing (data, start) that another listing of the same episode can add to:
+    its index -> (the new data, the fields that changed)."""
+    index: dict[tuple, list[int]] = defaultdict(list)
+    keys = [episode_keys(d) if ok else [] for (d, _), ok in zip(listings, eligible)]
+    for i, ks in enumerate(keys):
+        for k in ks:
+            index[k].append(i)
+    out = {}
+    for i, ks in enumerate(keys):
+        if not ks:
+            continue
+        others = list(dict.fromkeys(j for k in ks for j in index[k] if j != i))
+        if not others:
+            continue
+        d, start = listings[i]
+        new, changed = dict(d), []
+        for f in EPISODE_FIELDS:
+            if not new.get(f) and (v := next((listings[j][0].get(f) for j in others if listings[j][0].get(f)), None)):
+                new[f] = v
+                changed.append(f)
+        if not new.get("original_air_date"):
+            aired = sorted(a for j in others if (a := listings[j][0].get("original_air_date")) and len(a) >= 10)
+            if aired:
+                new["original_air_date"] = aired[0]
+                changed.append("original_air_date")
+        if not any(new.get(f) for f in FLAGS):
+            same = [listings[j][0] for j in others if abs(listings[j][1] - start) <= SAME_TIME]
+            if any(o.get("is_new") for o in same):
+                new["is_new"] = True
+                changed.append("is_new")
+            elif any(o.get("previously_shown") for o in same):
+                new["previously_shown"] = True
+                changed.append("previously_shown")
+        desc = _strip_subtitle(new.get("desc"), new.get("sub_title"))
+        if desc != new.get("desc"):
+            new["desc"] = desc
+            changed.append("desc")
+        if changed:
+            out[i] = (new, changed)
+    return out
+
+
+def replays_of_live(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+    """Eligible listings (data, start) marked New for an episode that already aired Live at least
+    half an hour earlier: index -> (the data without New, ["is_new"]). Sources call every airing of
+    the day's SportsCenter New, but only the live editions Live; the overnight loop of the midnight
+    show is the same episode, not Live. Only the sources' own Live flags count (run before
+    `live_news`, which would make every re-aired newscast Live)."""
+    first_live: dict[tuple, int] = {}
+    keys = [episode_keys(d) if ok else [] for (d, _), ok in zip(listings, eligible)]
+    for (d, start), ks in zip(listings, keys):
+        if d.get("is_live"):
+            for k in ks:
+                first_live[k] = min(first_live.get(k, start), start)
+    out = {}
+    for i, ((d, start), ks) in enumerate(zip(listings, keys)):
+        if not d.get("is_new") or any(d.get(f) for f in ("is_live", "is_premiere")):
+            continue
+        if any(k in first_live and first_live[k] + SAME_TIME <= start for k in ks):
+            new = dict(d)
+            new.pop("is_new")
+            out[i] = (new, ["is_new"])
+    return out
+
+
+def repeat_by_date(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
+    """`d` marked a repeat when it first aired before `local_day` (the day it airs, "YYYY-MM-DD")
+    and the source doesn't call it New, Live or a Premiere. Only for an episode (a subtitle, season
+    and episode, or an episode id): on a daily show the date can be when the show began
+    (EPGenius dates "Sportsnet Central" 2014-10-08)."""
+    if not episode_keys(d):
+        return None
+    aired = d.get("original_air_date") or ""
+    if len(aired) < 10 or aired[:10] >= local_day:
+        return None
+    if any(d.get(f) for f in ("is_new", "is_live", "is_premiere", "previously_shown")):
+        return None
+    return {**d, "previously_shown": True}, ["previously_shown"]
+
+
+def live_news(d: dict, type_id: str | None) -> tuple[dict, list[str]] | None:
+    """A news listing marked New, not a taped magazine, marked Live."""
+    if type_id != "news" or not d.get("is_new") or d.get("is_live"):
+        return None
+    if TAPED_NEWS.search(d.get("title") or ""):
+        return None
+    return {**d, "is_live": True}, ["is_live"]
+
+
+# ------------------------------------------------------------------ games and events
+
+ANY_FLAG = ("is_live", "is_new", "previously_shown", "is_premiere")
+REAIRED_WITHIN = 12 * 3600  # a game shown again this soon after is a replay of that showing
+SIMULCAST_WITHIN = 15 * 60
+
+
+def _unflagged(d: dict) -> bool:
+    return not any(d.get(f) for f in ANY_FLAG)
+
+
+def _repeat(d: dict) -> tuple[dict, list[str]]:
+    return {**d, "previously_shown": True}, ["previously_shown"]
+
+
+def share_simulcasts(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+    """Eligible listings (data, start) with no flags that another eligible listing with the same
+    title and subtitle, starting within 15 minutes, marks Live (or else New): index -> (the data
+    with Live and New, or New, and the fields that changed). The same broadcast on another channel."""
+    by_title: dict[str, list[int]] = defaultdict(list)
+    for i, ((d, _), ok) in enumerate(zip(listings, eligible)):
+        if ok:
+            by_title[_norm(f"{d.get('title') or ''} {d.get('sub_title') or ''}")].append(i)
+    out = {}
+    for same in by_title.values():
+        for i in same:
+            d, start = listings[i]
+            if not _unflagged(d):
+                continue
+            near = [listings[j][0] for j in same if j != i and abs(listings[j][1] - start) <= SIMULCAST_WITHIN]
+            if any(o.get("is_live") for o in near):
+                out[i] = ({**d, "is_live": True, "is_new": True}, ["is_live", "is_new"])
+            elif any(o.get("is_new") for o in near):
+                out[i] = ({**d, "is_new": True}, ["is_new"])
+    return out
+
+
+def dated_replay(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
+    """A game or event with no flags that its source dates before `local_day` (the day it airs),
+    marked Repeat. The ESPN replay check trusts such a date and leaves the listing alone."""
+    aired = d.get("original_air_date") or ""
+    if not _unflagged(d) or len(aired) < 10 or aired[:10] >= local_day:
+        return None
+    return _repeat(d)
+
+
+def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+    """Eligible games (data, start) with no flags whose two teams had a showing that started half
+    an hour to 12 hours earlier: index -> (the data marked Repeat, the fields that changed). Not
+    the first showing, which nothing says is live or not; and not a game the next day (a series
+    plays the same teams on consecutive days)."""
+    shown: dict[tuple[str, str], list[int]] = defaultdict(list)
+    teams = {}
+    for i, ((d, start), ok) in enumerate(zip(listings, eligible)):
+        if not ok:
+            continue
+        info = parse_sports(d.get("title"), d.get("sub_title"), d.get("categories") or [], d.get("_league"))
+        if info.home_team and info.away_team:
+            teams[i] = (_norm(info.away_team), _norm(info.home_team))
+            shown[teams[i]].append(start)
+    out = {}
+    for i, key in teams.items():
+        d, start = listings[i]
+        if _unflagged(d) and any(start - REAIRED_WITHIN <= t <= start - 30 * 60 for t in shown[key]):
+            out[i] = _repeat(d)
+    return out
+
+
+def classic_repeat(d: dict) -> tuple[dict, list[str]] | None:
+    """A classic (a game or event from seasons ago) not marked Live, New or Repeat, marked Repeat."""
+    return _repeat(d) if _unflagged(d) else None
+
+
+def previous_showings(listings: list[tuple[dict, int, str]]) -> dict[int, str]:
+    """Listings (data, start, the showing's local day) whose original air date is really an
+    earlier showing's: index -> the `_played` date to use instead, or "" when none is known.
+
+    Some sources give a rerun the day of its previous showing as its original air date
+    ("Games of the Year | 2026: Mariners at Angels", shown at 8 PM dated April 4, then at midnight
+    dated the day before). A date is taken for such an echo when it's the day of an earlier
+    showing of the same programme (title, episode and description: last year's "Wisla: Men's
+    HS134" isn't this year's) that isn't live and doesn't give that date itself. The listing then takes the earliest date another showing gives before its own day (or
+    on it, when ESPN dated it), else nothing.
+    """
+    groups: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+    for i, (d, _, _) in enumerate(listings):
+        title, sub = (d.get("title") or "").strip().lower(), (d.get("sub_title") or "").strip().lower()
+        if title and sub and "tba" not in sub:
+            groups[(title, sub, " ".join((d.get("desc") or "").lower().split()))].append(i)
+
+    def aired(i: int) -> str:
+        return (listings[i][0].get("original_air_date") or "")[:10]
+
+    def good(i: int) -> str | None:
+        """A date this showing gives for the game, not its own day."""
+        d, _, day = listings[i]
+        a = aired(i)
+        return a if a and (a < day or (a == day and d.get("_espn_dated"))) else None
+
+    out: dict[int, str] = {}
+    for idx in groups.values():
+        if len(idx) < 2:
+            continue
+        for i in idx:
+            d, start, day = listings[i]
+            a = aired(i)
+            if not a or a >= day or d.get("_espn_dated"):
+                continue
+            echo = any(listings[j][1] < start and listings[j][2] == a and not listings[j][0].get("is_live")
+                       and aired(j) != a for j in idx if j != i)
+            if echo:
+                dates = [g for j in idx if j != i and (g := good(j)) and g != a]
+                out[i] = min(dates) if dates else ""
+    return out

@@ -1,0 +1,356 @@
+import { Fragment, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { EspnGame, EspnListing, Settings } from "../api";
+import { useBuildFinished } from "../components/Activity";
+import { Badge, ErrorNote, PageHeader, fmtShortDate, fmtTime, useApi } from "../components/ui";
+import { ProgrammeModal } from "./Guide";
+
+// What ESPN did in the last build: games it filled in, replays and live games it marked, college games it
+// recognised, and the games it checked but left alone. Read-only: it reflects the last build.
+
+type Filter = "changed" | "teams" | "replay" | "live" | "college" | "unchanged";
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "changed", label: "All changes" },
+  { value: "teams", label: "Teams filled" },
+  { value: "replay", label: "Replays" },
+  { value: "live", label: "Live" },
+  { value: "college", label: "College" },
+  { value: "unchanged", label: "Checked, not changed" },
+];
+const PAGE = 150;
+
+function matches(l: EspnListing, f: Filter): boolean {
+  switch (f) {
+    case "changed":
+      return l.kind !== "unchanged";
+    case "teams":
+      return l.kind === "teams" || l.kind === "encore";
+    case "replay":
+      return l.kind === "replay";
+    case "live":
+      return l.kind === "live" || l.changed.includes("is_live");
+    case "college":
+      return !!l.college;
+    case "unchanged":
+      return l.kind === "unchanged";
+  }
+}
+
+/** A row of the table: one listing, or the airings of one replayed game. */
+type Row = { key: string; listings: EspnListing[] };
+
+export default function Espn() {
+  const settings = useApi<Settings>("/api/settings");
+  const data = useApi<{ listings: EspnListing[] }>("/api/espn/listings");
+  useBuildFinished(data.reload);
+  const [filter, setFilter] = useState<Filter>("changed");
+  const [channel, setChannel] = useState("");
+  const [reason, setReason] = useState("");
+  const [q, setQ] = useState("");
+  const [group, setGroup] = useState(true);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [limit, setLimit] = useState(PAGE);
+  const [detail, setDetail] = useState<number | null>(null);
+
+  const all = data.data?.listings ?? [];
+  const channels = useMemo(() => [...new Set(all.map((l) => l.channel))].sort((a, b) => a.localeCompare(b)), [all]);
+  const reasons = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const l of all) for (const r of l.reasons) if (l.kind === "unchanged") seen.set(r.text, (seen.get(r.text) ?? 0) + 1);
+    return [...seen.entries()].sort((a, b) => b[1] - a[1]);
+  }, [all]);
+
+  const shown = all.filter(
+    (l) =>
+      matches(l, filter) &&
+      (!channel || l.channel === channel) &&
+      (filter !== "unchanged" || !reason || l.reasons.some((r) => r.text === reason)) &&
+      (!q || searchText(l).includes(q.toLowerCase())),
+  );
+  const rows: Row[] = useMemo(() => {
+    const out: Row[] = [];
+    const byGame = new Map<string, Row>();
+    for (const l of shown) {
+      const id = group && l.kind === "replay" && l.game?.id;
+      if (!id) {
+        out.push({ key: `p${l.id}`, listings: [l] });
+        continue;
+      }
+      const row = byGame.get(id);
+      if (row) row.listings.push(l);
+      else {
+        const r = { key: `g${id}`, listings: [l] };
+        byGame.set(id, r);
+        out.push(r);
+      }
+    }
+    return out;
+  }, [shown, group]);
+
+  const count = (f: Filter) => all.filter((l) => matches(l, f)).length;
+  const replays = all.filter((l) => l.kind === "replay");
+  const dated = replays.filter((l) => l.original_air_date).length;
+  const games = new Set(replays.map((l) => l.game?.id).filter(Boolean)).size;
+  const encores = all.filter((l) => l.kind === "encore").length;
+  const pick = (f: Filter) => (setFilter(f), setLimit(PAGE), setReason(""));
+  const toggle = (key: string) =>
+    setOpen((s) => {
+      const n = new Set(s);
+      n.has(key) ? n.delete(key) : n.add(key);
+      return n;
+    });
+
+  const on = settings.data && (settings.data.espn_fill_tba || settings.data.espn_mark_replays);
+  return (
+    <>
+      <PageHeader
+        title="ESPN"
+        subtitle="What ESPN's schedules and results changed in the last guide build: games whose teams it filled in, replays it marked with the day the game was played, live games it marked, and college games it recognised. Click a listing for its details."
+      />
+      <ErrorNote error={data.error} />
+      {settings.data && !on && (
+        <div className="note">
+          ESPN lookups are turned off, so builds don't check games. Turn them on in <Link to="/settings">Settings</Link>.
+        </div>
+      )}
+
+      <div className="cards">
+        <div className="card">
+          <span className="card-label">Teams filled in</span>
+          <span className="card-value">{count("teams")}</span>
+          <span className="muted small">{encores ? `${encores} of them encores of a game filled earlier` : '"Teams TBA" games ESPN placed'}</span>
+        </div>
+        <div className="card">
+          <span className="card-label">Replays marked</span>
+          <span className="card-value">{replays.length}</span>
+          <span className="muted small">
+            {games} game{games === 1 ? "" : "s"}, {dated} airing{dated === 1 ? "" : "s"} with the day it was played
+          </span>
+        </div>
+        <div className="card">
+          <span className="card-label">Live games marked</span>
+          <span className="card-value">{count("live")}</span>
+          <span className="muted small">games ESPN has on at the listing's time, filled-in ones included</span>
+        </div>
+        <div className="card">
+          <span className="card-label">College games</span>
+          <span className="card-value">{count("college")}</span>
+          <span className="muted small">listings that didn't say their league</span>
+        </div>
+        <div className="card">
+          <span className="card-label">Checked, not changed</span>
+          <span className="card-value">{count("unchanged")}</span>
+          <span className="muted small">games ESPN checked and left as the source had them</span>
+        </div>
+      </div>
+
+      <div className="row gap wrap">
+        <div className="seg">
+          {FILTERS.map((f) => (
+            <button key={f.value} className={`seg-btn ${filter === f.value ? "active" : ""}`} onClick={() => pick(f.value)}>
+              {f.label} <span className="muted small">{count(f.value)}</span>
+            </button>
+          ))}
+        </div>
+        <select value={channel} onChange={(e) => (setChannel(e.target.value), setLimit(PAGE))}>
+          <option value="">All channels</option>
+          {channels.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        {filter === "unchanged" && (
+          <select value={reason} onChange={(e) => (setReason(e.target.value), setLimit(PAGE))}>
+            <option value="">Any reason</option>
+            {reasons.map(([r, n]) => (
+              <option key={r} value={r}>
+                {r} ({n})
+              </option>
+            ))}
+          </select>
+        )}
+        <input className="grow" value={q} onChange={(e) => (setQ(e.target.value), setLimit(PAGE))} placeholder="Search listings and teams" />
+        {(filter === "changed" || filter === "replay") && (
+          <label className="row gap-sm small nowrap">
+            <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group replays by game
+          </label>
+        )}
+      </div>
+
+      <div className="table-wrap">
+        <table className="table espn-table">
+          <thead>
+            <tr>
+              <th style={{ width: 160 }}>When</th>
+              <th>Listing</th>
+              {filter !== "unchanged" && <th>ESPN game</th>}
+              <th>{filter === "unchanged" ? "Why nothing changed" : "What changed"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, limit).map((row) =>
+              row.listings.length > 1 ? (
+                <Fragment key={row.key}>
+                  <tr className="espn-group" onClick={() => toggle(row.key)}>
+                    <td>
+                      <button className="link-btn" aria-expanded={open.has(row.key)}>
+                        {open.has(row.key) ? "▾" : "▸"} {row.listings.length} airings
+                      </button>
+                      <GroupSummary listings={row.listings} />
+                    </td>
+                    <td>
+                      <Listing l={row.listings[0]} />
+                    </td>
+                    <td>
+                      <Game game={row.listings[0].game} />
+                    </td>
+                    <td>
+                      <Changes l={row.listings[0]} />
+                    </td>
+                  </tr>
+                  {open.has(row.key) &&
+                    row.listings.map((l) => <ListingRow key={l.id} l={l} sub showGame={filter !== "unchanged"} onOpen={setDetail} />)}
+                </Fragment>
+              ) : (
+                <ListingRow key={row.key} l={row.listings[0]} showGame={filter !== "unchanged"} onOpen={setDetail} />
+              ),
+            )}
+          </tbody>
+        </table>
+        {data.data && rows.length === 0 && (
+          <p className="muted" style={{ padding: 12 }}>
+            {all.length === 0 ? "Nothing from ESPN yet. Listings appear here after a guide build with ESPN lookups turned on." : "No listings match."}
+          </p>
+        )}
+        {rows.length > limit && (
+          <p style={{ padding: 12 }}>
+            <button className="btn small" onClick={() => setLimit((n) => n + PAGE)}>
+              Show more ({rows.length - limit} left)
+            </button>
+          </p>
+        )}
+      </div>
+      <p className="muted small">Game data from ESPN's public scoreboards. Not affiliated with or endorsed by ESPN.</p>
+
+      {detail !== null && <ProgrammeModal id={detail} onClose={() => setDetail(null)} />}
+    </>
+  );
+}
+
+function GroupSummary({ listings }: { listings: EspnListing[] }) {
+  const first = fmtShortDate(listings[0].start);
+  const last = fmtShortDate(listings[listings.length - 1].start);
+  const channels = [...new Set(listings.map((l) => l.channel))];
+  return (
+    <div className="muted small">
+      {first === last ? first : `${first} – ${last}`}
+      <div>{channels.length === 1 ? channels[0] : `${channels.length} channels`}</div>
+    </div>
+  );
+}
+
+function searchText(l: EspnListing): string {
+  const g = l.game;
+  return [l.title, l.sub_title, l.before?.sub_title, l.before?.title, l.channel, g?.home, g?.away, g?.league, g?.note, l.college]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function ListingRow({ l, sub, showGame, onOpen }: { l: EspnListing; sub?: boolean; showGame: boolean; onOpen: (id: number) => void }) {
+  return (
+    <tr className={`espn-row ${sub ? "espn-sub" : ""}`} onClick={() => onOpen(l.id)} title="Show the listing's details">
+      <td>
+        <span className="nowrap">
+          {fmtShortDate(l.start)}, {fmtTime(l.start)}
+        </span>
+        <div className="muted small">
+          {l.number && `${l.number} `}
+          {l.channel}
+        </div>
+      </td>
+      <td>{sub ? <span className="muted small">{l.sub_title || l.title}</span> : <Listing l={l} />}</td>
+      {showGame && <td>{!sub && <Game game={l.game} />}</td>}
+      <td>
+        <Changes l={l} brief={sub} />
+      </td>
+    </tr>
+  );
+}
+
+function Listing({ l }: { l: EspnListing }) {
+  if (l.before && l.after) {
+    const field = l.before.sub_title !== l.after.sub_title ? "sub_title" : "title";
+    return (
+      <>
+        <strong>{field === "title" ? l.after.title : l.title}</strong>
+        <div className="small">
+          <s className="muted">{l.before[field]}</s> → {l.after[field]}
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <strong>{l.title}</strong>
+      {l.sub_title && <div className="small">{l.sub_title}</div>}
+    </>
+  );
+}
+
+function Game({ game }: { game: EspnGame | null }) {
+  if (!game) return <span className="muted small">—</span>;
+  const name = `${game.away} at ${game.home}`;
+  return (
+    <>
+      {game.url ? (
+        <a href={game.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+          {name}
+        </a>
+      ) : (
+        name
+      )}
+      <div className="muted small">
+        {[game.league, game.note, game.start ? `${fmtShortDate(game.start)}, ${fmtTime(game.start)}` : null].filter(Boolean).join(" · ")}
+      </div>
+    </>
+  );
+}
+
+function aired(day: string): string {
+  return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+function Changes({ l, brief }: { l: EspnListing; brief?: boolean }) {
+  const live = l.kind === "live" || l.changed.includes("is_live");
+  if (l.kind === "unchanged")
+    return (
+      <span className="small">
+        {l.reasons.map((r) => (
+          <div key={r.check}>
+            {l.reasons.length > 1 && <span className="muted">{r.check === "tba" ? "Teams: " : "Replay: "}</span>}
+            {r.text}
+          </div>
+        ))}
+        {l.college && <Badge tone="muted">College: {l.college}</Badge>}
+      </span>
+    );
+  return (
+    <span className="row gap-sm wrap">
+      {l.kind === "teams" && <Badge tone="ok">Teams</Badge>}
+      {l.kind === "encore" && (
+        <span title={l.encore_of ? `Repeats the airing at ${fmtShortDate(l.encore_of)}, ${fmtTime(l.encore_of)}` : undefined}>
+          <Badge tone="ok">Teams, from the earlier airing</Badge>
+        </span>
+      )}
+      {live && <Badge tone="ok">Live{l.changed.includes("is_new") ? ", New" : ""}</Badge>}
+      {live && l.changed.includes("previously_shown") && <Badge tone="muted">Repeat flag removed</Badge>}
+      {(l.kind === "replay" || (!live && l.changed.includes("previously_shown"))) && <Badge tone="info">Repeat</Badge>}
+      {l.original_air_date ? (
+        <Badge tone="info">First aired {aired(l.original_air_date)}</Badge>
+      ) : (
+        l.kind === "replay" && l.year && <Badge tone="info">From {l.year}</Badge>
+      )}
+      {!brief && l.college && <Badge tone="muted">College: {l.college}</Badge>}
+    </span>
+  );
+}

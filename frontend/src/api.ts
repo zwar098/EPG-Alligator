@@ -1,0 +1,412 @@
+// Thin fetch wrapper plus the shapes the backend returns.
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Requests that never start background work.
+const QUIET_PATHS = ["/api/formats/preview", "/api/formats/check", "/api/backup/preview", "/api/auth/", "/api/dispatcharr/test", "/api/alerts/"];
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method, credentials: "same-origin", headers: {} };
+  if (body instanceof FormData) {
+    init.body = body;
+  } else if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    (init.headers as Record<string, string>)["Content-Type"] = "application/json";
+  }
+  const res = await fetch(path, init);
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const detail = data?.detail;
+    const msg = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : res.statusText;
+    if (res.status === 401 && path !== "/api/auth/login") window.dispatchEvent(new Event("epgagg:unauthorized"));
+    throw new ApiError(res.status, msg || `Request failed (${res.status})`);
+  }
+  // A change may have queued background work; let the activity indicator look right away.
+  if (method !== "GET" && !QUIET_PATHS.some((p) => path.startsWith(p))) window.dispatchEvent(new Event("epgagg:changed"));
+  return data as T;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>("GET", path),
+  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
+  del: <T>(path: string) => request<T>("DELETE", path),
+};
+
+export type Status = { version: string; setup_complete: boolean; auth_enabled: boolean; authenticated: boolean; tmdb_enabled: boolean; espn_enabled: boolean };
+
+export type EspnGame = {
+  id: string;
+  league: string | null;
+  home: string;
+  away: string;
+  start: number | null;
+  note: string | null;
+  url: string | null;
+};
+
+export type EspnListing = {
+  id: number;
+  channel: string;
+  number: string | null;
+  start: number;
+  stop: number;
+  kind: "teams" | "encore" | "replay" | "live" | "college" | "unchanged";
+  college: string | null;
+  title: string | null;
+  sub_title: string | null;
+  before: { title: string | null; sub_title: string | null } | null;
+  after: { title: string | null; sub_title: string | null } | null;
+  changed: string[];
+  original_air_date: string | null;
+  year: string | null;
+  game: EspnGame | null;
+  encore_of: number | null;
+  reasons: { check: "tba" | "replay"; code: string; text: string }[];
+};
+
+export type TmdbTitle = {
+  key: string;
+  title: string;
+  media: "tv" | "movie";
+  status: "matched" | "not_found" | "skipped" | "error" | "pending";
+  pinned: boolean;
+  tmdb_id: number | null;
+  tmdb_name: string | null;
+  tmdb_year: number | null;
+  poster: string | null;
+  url: string | null;
+  listings: number;
+  types: string[];
+  seen_at: number;
+};
+
+export type TmdbResult = {
+  id: number;
+  media: "tv" | "movie";
+  name: string;
+  year: number | null;
+  overview: string;
+  countries: string[];
+  poster: string | null;
+  url: string;
+};
+
+export type Settings = {
+  auth_enabled: boolean;
+  auth_username: string;
+  dispatcharr_url: string;
+  dispatcharr_auth_mode: "api_key" | "password";
+  dispatcharr_username: string;
+  has_dispatcharr_api_key: boolean;
+  has_dispatcharr_password: boolean;
+  dispatcharr_sync_minutes: number;
+  guide_days: number;
+  guide_past_hours: number;
+  build_interval_minutes: number;
+  max_parallel_downloads: number;
+  merge_mode: "priority" | "majority";
+  title_similarity: number;
+  min_overlap: number;
+  min_gap_fill_minutes: number;
+  description_strategy: "priority" | "longest";
+  flag_strategy: "any" | "priority";
+  live_replaces_new: boolean;
+  new_film_years: number;
+  auto_map_threshold: number;
+  public_base_url: string;
+  auto_assign_enabled: boolean;
+  auto_assign_overwrite: boolean;
+  ignore_teamarr_created: boolean;
+  ignore_teamarr_guides: boolean;
+  dispatcharr_epg_source_name: string;
+  auto_assign_last?: AutoAssignResult | null;
+  /** Dispatcharr channel id -> the guide entry it had before auto-assign relinked it. */
+  auto_assign_previous?: Record<string, number | null>;
+  gamethumbs_base_url: string;
+  espn_fill_tba: boolean;
+  espn_mark_replays: boolean;
+  matchup_style: "listing" | "sport";
+  rank_style: "hash" | "no";
+  event_note_source: "listing" | "espn";
+  drop_sponsors: boolean;
+  /** One per line: "Allstate", or "Sky Bet Championship = EFL Championship". */
+  sponsors_to_drop: string;
+  /** The built-in list, for Reset to default (read-only). */
+  sponsors_to_drop_default: string;
+  own_team_names: string;
+  sport_naming: "viewer" | "league";
+  tmdb_enabled: boolean;
+  has_tmdb_api_key: boolean;
+  tmdb_language: string;
+  tmdb_types: string[];
+  tmdb_artwork: "poster" | "landscape" | "none";
+  tmdb_always_artwork: boolean;
+  tmdb_prefer_details: boolean;
+  timezone: string;
+  has_notify_urls: boolean;
+  alert_down_hours: number;
+  alert_guide_left_hours: number;
+  alert_reminder_hours: number;
+  [key: string]: unknown;
+};
+
+export type AlertsInfo = {
+  urls: number;
+  services: string[];
+  last: { at: number; ok: boolean; message: string } | null;
+};
+
+export type AutoAssignResult = {
+  at: number;
+  assigned?: number;
+  already_linked?: number;
+  skipped_existing?: number;
+  not_in_dispatcharr_guide?: number;
+  error?: string;
+};
+
+export type Source = {
+  id: number;
+  name: string;
+  kind: "url" | "file";
+  location: string;
+  enabled: boolean;
+  priority: number;
+  refresh_hours: number;
+  stale_after_hours: number;
+  time_offset_minutes: number;
+  user_agent: string | null;
+  status: string;
+  stale: boolean;
+  last_attempt_at: number | null;
+  last_success_at: number | null;
+  last_error: string | null;
+  channel_count: number;
+  programme_count: number;
+  data_start: number | null;
+  data_end: number | null;
+  content_changed_at: number | null;
+  failing_since: number | null; // the current outage's start
+  fail_count: number;
+  retry_at: number | null; // next early retry after a failure
+  acknowledged: boolean; // the user acknowledged the outage: no reminders
+  // Set when the source is linked to a Dispatcharr EPG source.
+  dispatcharr: { linked: boolean; notice: null | "url_changed" | "gone"; new_url?: string; dispatcharr_name?: string } | null;
+};
+
+export type Mapping = {
+  source_id: number;
+  source_name: string;
+  xmltv_id: string;
+  names: string[];
+  rank: number;
+  auto: boolean;
+};
+
+export type Channel = {
+  id: number;
+  dispatcharr_id: number;
+  name: string;
+  number: number | null;
+  group: string | null;
+  tvg_id: string | null;
+  epg_data_id: number | null;
+  selected: boolean;
+  output_id: string;
+  ignored: string | null;
+  /** Mapped by hand: background auto-mapping and source reordering leave it alone. */
+  manual: boolean;
+  mappings: Mapping[];
+};
+
+export type IgnoredSummary = { count: number; reasons: Record<string, number> };
+
+export type DispatcharrSource = {
+  id: number;
+  name: string;
+  source_type: string;
+  url: string;
+  is_active: boolean;
+  refresh_interval: number;
+  status: string;
+  entries: number | null;
+  file: boolean;
+  importable: boolean;
+  reason: string | null;
+  source_id: number | null;
+};
+
+export type ImportMapping = "manual" | "unfilled" | "all";
+
+export type SourceChannel = { source_id: number; xmltv_id: string; names: string[]; icon: string | null; score: number };
+
+export type Build = {
+  id: number;
+  status: string;
+  started_at: number;
+  finished_at: number | null;
+  channels: number;
+  programmes: number;
+  message: string | null;
+  warnings: string[];
+  /** What ESPN and TMDB filled in; a count is null when that lookup was turned off. */
+  stats: { tba: number | null; college: number | null; replays: number | null; tmdb: number | null } | null;
+};
+
+export type Dashboard = {
+  sources: Pick<Source, "id" | "name" | "enabled" | "status" | "stale" | "last_success_at" | "last_error" | "channel_count" | "failing_since" | "retry_at" | "acknowledged">[];
+  builds: Build[];
+  selected_channels: number;
+  mapped_channels: number;
+  activity: { job: string; since: number }[];
+  output_url: string;
+  auto_assign_enabled: boolean;
+  auto_assign_last: AutoAssignResult | null;
+  dispatcharr_last_sync: number | null;
+  merge_mode: string;
+};
+
+export type FormatType = {
+  id: string;
+  name: string;
+  // Each type has only the rules it uses: sports types categories plus words (Events, Classics,
+  // Sports Shows), a title pattern (Games) and a highlights length (Games, Events); Other only
+  // categories (paid programming); every other type categories, title_pattern and has_episode.
+  // The replays types have no rules; Classics also has its switch and age in seasons.
+  rules: {
+    categories?: string[];
+    title_pattern?: string;
+    has_episode?: boolean;
+    words?: string[];
+    short_minutes?: number;
+    enabled?: boolean;
+    seasons?: number;
+  };
+  templates: { title: string; sub_title: string; desc: string; icon: string };
+  /** Games, Events and Classics: the game-thumbs URL builder's setup; null when the type writes its own Artwork URL. */
+  art?: ArtSetup | null;
+  options: Record<string, boolean>;
+  extra_category: string;
+};
+
+export type ArtImage = "thumb" | "cover" | "logo";
+
+export type ArtSetup = {
+  image: ArtImage;
+  /** League and teams checked with game-thumbs, as {thumb_path}. */
+  auto: boolean;
+  league: string;
+  team1: string;
+  team2: string;
+  /** game-thumbs options; one left out uses game-thumbs' default. */
+  params: Partial<{ aspect: string; style: number; logo: boolean; badge: string; mode: string; size: number; trim: boolean; variant: string; fallback: boolean }>;
+};
+
+export type Formats = { types: FormatType[] };
+
+export type FormatsResponse = {
+  formats: Formats;
+  defaults: Formats;
+  variables: Record<string, string>;
+  /** The variables as the Formats page lists them; `artwork` ones are only for the Artwork URL. */
+  variable_groups: { name: string; variables: string[]; artwork: boolean }[];
+  filters: Record<string, string>;
+  options: Record<string, string>;
+  gamethumbs_base_url: string;
+};
+
+export type PreviewFields = { title?: string | null; sub_title?: string | null; desc?: string | null; icon?: string | null; categories?: string[] | null };
+
+export type PreviewResponse = {
+  counts: Record<string, number>;
+  samples: {
+    channel: string;
+    start: number;
+    stop: number;
+    why?: string;
+    before: PreviewFields;
+    after: PreviewFields;
+    variables: Record<string, unknown>;
+    /** The game-thumbs URL the type's URL builder makes for this listing. */
+    art?: string | null;
+  }[];
+  problems: string[];
+  scanned?: number;
+};
+
+export type GuideProgramme = {
+  id: number;
+  start: number;
+  stop: number;
+  type: string | null;
+  title: string | null;
+  sub_title: string | null;
+  season: number | null;
+  episode: number | null;
+  is_new: boolean | null;
+  is_live: boolean | null;
+  is_premiere: boolean | null;
+  previously_shown: boolean | null;
+  categories: string[] | null;
+};
+
+export type GuideData = {
+  start: number;
+  end: number;
+  channels: { id: number; name: string; number: number | null; group: string | null; programmes: GuideProgramme[] }[];
+};
+
+export type ProgrammeDetail = {
+  id: number;
+  start: number;
+  stop: number;
+  channel: string | null;
+  data: Record<string, unknown>;
+  output: PreviewFields;
+  type: string | null;
+  why?: string | null;
+  provenance: Record<string, string>;
+  sources: string[];
+  method: string | null;
+};
+
+export type ActivityTask = {
+  id: number;
+  key: string;
+  label: string;
+  started_at: number;
+  parent: string | null;
+  stage: string;
+  done: number | null;
+  total: number | null;
+  unit: string;
+  finished_at: number | null;
+  ok: boolean | null;
+  message: string | null;
+  warnings: number;
+};
+
+export type ActivityData = {
+  now: number;
+  running: ActivityTask[];
+  recent: ActivityTask[];
+  pending: { id: string; label: string; at: number | null }[]; // at: null while waiting for source updates
+  next_build_at: number | null;
+  last_build: {
+    id: number;
+    status: string;
+    finished_at: number | null;
+    channels: number;
+    programmes: number;
+    message: string | null;
+    warnings: number;
+  } | null;
+};

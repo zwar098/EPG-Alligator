@@ -1,0 +1,363 @@
+"""Fetch a source, validate it, and load it into the database.
+
+A source's data is only replaced after the new copy downloads AND parses. If either
+step fails, the last good copy (on disk and in the database) stays in use, which is
+what keeps the guide working while a source is down.
+"""
+
+from __future__ import annotations
+
+import email.utils
+import enum
+import hashlib
+import logging
+import shutil
+import threading
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import httpx
+from sqlalchemy import delete, insert, select
+
+from .. import config, progress, settings_store
+from ..db import session_scope
+from ..models import ChannelMapping, OutputChannel, Source, SourceChannel, SourceProgramme
+from .xmltv_parser import fill_missing_stops, parse_file
+
+log = logging.getLogger(__name__)
+
+_locks: dict[int, threading.Lock] = defaultdict(threading.Lock)
+# Downloads can run side by side, but reading and saving happen one source at a time: SQLite has a
+# single writer, and parsing a large file is CPU and memory heavy. Re-entrant so a caller can hold
+# it around a load plus follow-up work (see scheduler._refresh_and_map).
+load_lock = threading.RLock()
+_saves = 0  # sources saved since the app started; a build notes how many it saw
+
+
+def saves() -> int:
+    return _saves
+DEFAULT_UA = "epg-alligator/" + config.APP_VERSION
+
+
+def cached_path(source_id: int) -> Path:
+    return config.SOURCES_DIR / f"{source_id}.xmltv"
+
+
+class Outcome(enum.Enum):
+    """How a refresh went. Truthy unless it failed, so callers can keep using it as a bool."""
+
+    LOADED = "loaded"  # new data was read and saved
+    UNCHANGED = "unchanged"  # the source hasn't changed; nothing was read
+    BUSY = "busy"  # already being updated or reloaded; this request was skipped
+    FAILED = "failed"
+
+    def __bool__(self) -> bool:
+        return self is not Outcome.FAILED
+
+
+class CutOff(ValueError):
+    """A download that stopped partway, while the last complete copy is still current: kept."""
+
+
+def _size(n: int) -> str:
+    return f"{n / 1e9:.2f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB" if n >= 1e6 else f"{n / 1e3:.0f} KB"
+
+
+def _download(url: str, dest: Path, user_agent: str | None, validators: dict) -> dict | None:
+    """Download to `dest`. With `validators` (etag / last_modified from the last download), the
+    server may answer "not modified": then nothing is written and None is returned. Otherwise
+    returns the new validators plus a hash of the bytes."""
+    headers = {"User-Agent": user_agent or DEFAULT_UA, "Accept-Encoding": "gzip"}
+    if validators.get("etag"):
+        headers["If-None-Match"] = validators["etag"]
+    if validators.get("last_modified"):
+        headers["If-Modified-Since"] = validators["last_modified"]
+    progress.update(stage="Checking for changes")
+    with httpx.stream("GET", url, headers=headers, follow_redirects=True, timeout=httpx.Timeout(60, read=300)) as r:
+        if r.status_code == 304:
+            return None
+        r.raise_for_status()
+        total = int(r.headers.get("content-length") or 0) or None
+        got = 0
+        digest = hashlib.sha256()
+        progress.update(stage="Downloading", done=0, total=total, unit="bytes")
+        with open(dest, "wb") as f:
+            # iter_raw keeps gzip files compressed on disk; the parser detects gzip itself.
+            for chunk in r.iter_raw(1 << 20):
+                f.write(chunk)
+                digest.update(chunk)
+                got += len(chunk)
+                progress.update(done=got)
+        info = {"etag": r.headers.get("etag"), "last_modified": r.headers.get("last-modified"),
+                "hash": digest.hexdigest()}
+        if total and got < total:
+            info["short"] = True  # less arrived than the server said it was sending
+    if dest.stat().st_size == 0:
+        raise ValueError("Source returned an empty file")
+    return info
+
+
+def _changed_at(last_modified: str | None) -> int:
+    """When the content changed: the server's Last-Modified if it gives a sane one, else now."""
+    now = int(time.time())
+    try:
+        when = int(email.utils.parsedate_to_datetime(last_modified).timestamp()) if last_modified else now
+    except (TypeError, ValueError):
+        return now
+    return when if when <= now else now
+
+
+def _file_hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# How far the guide window may move past the last read before an unchanged source is read again.
+# Missing a few hours at the far end of the guide is harmless; re-reading a big file isn't free.
+WINDOW_SLACK_SECONDS = 6 * 3600
+
+
+def _needs_reading(state: dict, offset: int, data_end: int | None, window_end: int) -> bool:
+    """Whether an unchanged source must still be read again: its time offset changed, or the
+    guide window has moved well past where the last read cut its programmes off."""
+    if not state.get("loaded_until") or state.get("offset") != offset:
+        return True
+    cut_off = data_end is not None and data_end > state["loaded_until"]
+    return cut_off and window_end - state["loaded_until"] >= WINDOW_SLACK_SECONDS
+
+
+def wanted_channel_ids(source_id: int) -> set[str]:
+    with session_scope() as s:
+        rows = s.execute(
+            select(ChannelMapping.xmltv_id)
+            .join(OutputChannel, OutputChannel.id == ChannelMapping.channel_id)
+            .where(ChannelMapping.source_id == source_id, OutputChannel.selected.is_(True),
+                   OutputChannel.ignored.is_(None))
+        ).scalars()
+        return set(rows)
+
+
+def guide_window() -> tuple[int, int]:
+    with session_scope() as s:
+        days = float(settings_store.get(s, "guide_days") or 7)
+        past = float(settings_store.get(s, "guide_past_hours") or 6)
+    now = int(time.time())
+    return now - int(past * 3600), now + int(days * 86400)
+
+
+def refresh_source(source_id: int, download: bool = True) -> Outcome:
+    """Fetch (optional) and load a source. A download that turns out unchanged skips reading."""
+    lock = _locks[source_id]
+    if not lock.acquire(blocking=False):
+        log.info("Source %s is already refreshing", source_id)
+        progress.set_result(message="Already being updated")
+        return Outcome.BUSY
+    try:
+        return _refresh(source_id, download)
+    finally:
+        lock.release()
+
+
+def _refresh(source_id: int, download: bool) -> Outcome:
+    with session_scope() as s:
+        src = s.get(Source, source_id)
+        if src is None:
+            return Outcome.FAILED
+        kind, location, ua, offset = src.kind, src.location, src.user_agent, src.time_offset_minutes
+        data_end = src.data_end
+        state = dict(src.fetch_state or {})
+        if download:
+            src.status = "fetching"
+            src.last_attempt_at = int(time.time())
+
+    cache = cached_path(source_id)
+    tmp = cache.with_suffix(".download")
+    # Validators and the hash only describe the cached copy, and only for the same location.
+    same = cache.exists() and state.get("url") == location
+    fetched: dict | None = {}
+    candidate: Path
+    try:
+        if download:
+            if kind == "url":
+                fetched = _download(location, tmp, ua, state if same else {})
+                candidate = tmp if fetched is not None else cache
+            else:
+                p = Path(location)
+                if not p.is_file():
+                    raise FileNotFoundError(f"File not found: {location}")
+                shutil.copyfile(p, tmp)
+                fetched = {"hash": _file_hash(tmp)}
+                candidate = tmp
+            unchanged = same and (fetched is None or fetched.get("hash") == state.get("hash"))
+            # The same cut-off copy as last time is still cut off: read it again, so it says so.
+            if unchanged and state.get("complete", True) and not _needs_reading(state, offset, data_end,
+                                                                                 guide_window()[1]):
+                return _unchanged(source_id, fetched)
+        else:
+            if not cache.exists():
+                raise FileNotFoundError("No cached copy yet; fetch the source first")
+            candidate = cache
+
+        if not load_lock.acquire(blocking=False):
+            progress.update(stage="Waiting to read")
+            load_lock.acquire()
+        try:
+            # After "not modified" the cached copy is what gets read, so its hash on file still applies.
+            info = {"url": location, **(fetched if fetched is not None else {"hash": state.get("hash")})}
+            _load(source_id, download, candidate, tmp, offset, info if download else None)
+            global _saves
+            _saves += 1
+            return Outcome.LOADED
+        finally:
+            load_lock.release()
+    except Exception as exc:  # noqa: BLE001 - any failure keeps the last good copy
+        _failed(source_id, download, exc)
+        return Outcome.FAILED
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+
+
+def _unchanged(source_id: int, fetched: dict | None) -> Outcome:
+    """The source is the same as last time: record a successful check without reading anything."""
+    with session_scope() as s:
+        src = s.get(Source, source_id)
+        src.status = "ok"
+        src.last_error = None
+        src.last_success_at = int(time.time())
+        src.failing_since, src.fail_count = None, 0
+        if fetched:  # a full download with the same bytes may still bring new validators
+            src.fetch_state = {**(src.fetch_state or {}), **{k: v for k, v in fetched.items() if v}}
+    log.info("Source %s unchanged since the last download", source_id)
+    progress.set_result(message="No changes since the last download")
+    return Outcome.UNCHANGED
+
+
+def _failed(source_id: int, download: bool, exc: Exception) -> None:
+    log.warning("Source %s failed: %s", source_id, exc)
+    progress.set_result(ok=False, message=describe_error(exc))
+    with session_scope() as s:
+        src = s.get(Source, source_id)
+        if src is not None and download:
+            src.status = "error"
+            src.last_error = describe_error(exc)[:2000]
+            if src.failing_since is None:
+                src.failing_since = int(time.time())
+            src.fail_count = (src.fail_count or 0) + 1
+
+
+def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: int, fetched: dict | None) -> None:
+    """Parse the downloaded (or cached) copy and replace the source's data. Call with load_lock held.
+    `fetched` describes a new download (url, validators, hash); None for a reload of the cached copy."""
+    cache = cached_path(source_id)
+    wanted = wanted_channel_ids(source_id)
+    window = guide_window()
+    per_channel: dict[str, list[tuple[int, int, dict]]] = defaultdict(list)
+    progress.update(stage="Reading", done=0, total=candidate.stat().st_size, unit="bytes")
+    result = parse_file(
+        candidate,
+        wanted,
+        lambda cid, start, stop, data: per_channel[cid].append((start, stop, data)),
+        offset_minutes=offset,
+        window=window,
+        on_progress=lambda pos, size: progress.update(done=pos, total=size),
+    )
+    if not result.channels and result.programmes == 0:
+        raise ValueError("Source contains no channels or programmes")
+    now = int(time.time())
+    cut_off = None  # what to say about a download that stopped partway
+    if fetched is not None and (not result.complete or fetched.get("short")):
+        cut_off = (f"The download was cut off after {_size(candidate.stat().st_size)} (programmes for "
+                   f"{len(result.scheduled):,} of {len(result.channels):,} channels).")
+        with session_scope() as s:
+            src = s.get(Source, source_id)
+            state = src.fetch_state or {}
+            complete_at = state.get("complete_at") or src.last_success_at  # copies from before this count as complete
+            current = complete_at is not None and now - complete_at < src.stale_after_hours * 3600
+            keep = cache.exists() and candidate is not cache and state.get("complete", True) and current
+        if keep:
+            raise CutOff(f"{cut_off} Still using the last complete copy.")
+        cut_off += " Using what arrived, since there's no recent complete copy."
+
+    progress.update(stage="Saving")
+    rows = []
+    for cid, progs in per_channel.items():
+        for start, stop, data in fill_missing_stops(progs):
+            if stop > window[0] and start < window[1]:
+                rows.append({"source_id": source_id, "xmltv_id": cid, "start": start, "stop": stop, "data": data})
+
+    with session_scope() as s:
+        s.execute(delete(SourceChannel).where(SourceChannel.source_id == source_id))
+        seen: set[str] = set()
+        ch_rows = []
+        for ch in result.channels:
+            if ch.xmltv_id in seen:
+                continue
+            seen.add(ch.xmltv_id)
+            ch_rows.append({"source_id": source_id, "xmltv_id": ch.xmltv_id, "names": ch.names, "icon": ch.icon})
+        if ch_rows:
+            s.execute(insert(SourceChannel), ch_rows)
+        s.execute(delete(SourceProgramme).where(SourceProgramme.source_id == source_id))
+        for i in range(0, len(rows), 5000):
+            s.execute(insert(SourceProgramme), rows[i : i + 5000])
+        src = s.get(Source, source_id)
+        if download:
+            # A reload from the cached copy says nothing about the source's health.
+            src.status = "error" if cut_off else "ok"
+            src.last_error = cut_off
+            src.last_success_at = now  # its listings are current, cut off or not: the guide uses them
+            if cut_off:  # retried, and counted toward the down notification, like a failed download
+                src.failing_since = src.failing_since or now
+                src.fail_count = (src.fail_count or 0) + 1
+            else:
+                src.failing_since, src.fail_count = None, 0
+        src.channel_count = len(ch_rows)
+        src.programme_count = result.programmes
+        src.data_start, src.data_end = result.data_start, result.data_end
+        state = dict(src.fetch_state or {})
+        if fetched is not None:
+            if fetched.get("hash") != state.get("hash") or fetched.get("url") != state.get("url"):
+                state["changed_at"] = _changed_at(fetched.get("last_modified"))
+            # A 304 brings no validators or hash; the ones on file still describe the cached copy.
+            state.update({k: v for k, v in fetched.items() if v is not None and k != "short"})
+            state["complete"] = cut_off is None
+            if cut_off is None:
+                state["complete_at"] = now
+        src.fetch_state = {**state, "offset": offset, "loaded_until": window[1]}
+
+    if candidate is tmp:
+        tmp.replace(cache)
+    log.info(
+        "Source %s loaded: %d channels, %d programmes (%d kept)",
+        source_id, len(result.channels), result.programmes, len(rows),
+    )
+    progress.set_result(message=f"{len(result.channels):,} channels, {result.programmes:,} programmes read, "
+                                f"{len(rows):,} kept")
+
+
+def describe_error(exc: Exception) -> str:
+    """A short, readable reason for the UI."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        r = exc.response
+        return f"The server answered HTTP {r.status_code} {r.reason_phrase}".strip()
+    if isinstance(exc, httpx.TimeoutException):
+        return "The download timed out"
+    if isinstance(exc, httpx.ConnectError):
+        return f"Could not connect: {exc}"
+    if isinstance(exc, EOFError):  # gzip: the compressed file stops partway
+        return "The download was cut off (the compressed file is incomplete). Still using the last copy."
+    if isinstance(exc, (ValueError, FileNotFoundError)):
+        return str(exc)
+    return f"{type(exc).__name__}: {exc}"
+
+
+def is_stale(src: Source, now: int | None = None) -> bool:
+    """A source is stale when its last good fetch is older than its threshold."""
+    if src.last_success_at is None:
+        return True
+    now = now or int(time.time())
+    return now - src.last_success_at > src.stale_after_hours * 3600

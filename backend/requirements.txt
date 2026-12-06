@@ -1,0 +1,11 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+sqlalchemy==2.0.40
+lxml==5.4.0
+httpx==0.28.1
+apscheduler==3.11.0
+rapidfuzz==3.13.0
+itsdangerous==2.2.0
+python-multipart==0.0.20
+tzdata==2025.2
+apprise==2.3.0

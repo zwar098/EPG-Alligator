@@ -1,0 +1,184 @@
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api";
+
+// ------------------------------------------------------------------ data hooks
+
+export function useApi<T>(path: string | null, pollMs?: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const pathRef = useRef(path);
+  pathRef.current = path;
+
+  const reload = useCallback(async () => {
+    if (!pathRef.current) return;
+    try {
+      const result = await api.get<T>(pathRef.current);
+      setData(result);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    reload();
+    if (!pollMs) return;
+    const t = window.setInterval(reload, pollMs);
+    return () => window.clearInterval(t);
+  }, [path, pollMs, reload]);
+
+  return { data, error, loading, reload, setData };
+}
+
+/** The value, once it has stopped changing for `ms` (for search boxes). */
+export function useDebounced<T>(value: T, ms = 250): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = window.setTimeout(() => setV(value), ms);
+    return () => window.clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+/** Runs an async action, tracking busy state and the last error. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    setBusy(true);
+    setError(null);
+    try {
+      return await fn();
+    } catch (e) {
+      setError((e as Error).message);
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  return { busy, error, setError, run };
+}
+
+// ------------------------------------------------------------------ formatting
+
+export function fmtDateTime(epoch: number | null | undefined): string {
+  if (!epoch) return "never";
+  return new Date(epoch * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+export function fmtShortDate(epoch: number): string {
+  return new Date(epoch * 1000).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
+export function fmtTime(epoch: number): string {
+  return new Date(epoch * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+export function timeAgo(epoch: number | null | undefined): string {
+  if (!epoch) return "never";
+  const s = Math.round(Date.now() / 1000 - epoch);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+
+export function episodeLabel(season?: number | null, episode?: number | null): string {
+  if (!season && !episode) return "";
+  return `${season ? `S${String(season).padStart(2, "0")}` : ""}${episode ? `E${String(episode).padStart(2, "0")}` : ""}`;
+}
+
+// ------------------------------------------------------------------ components
+
+export function Badge({ tone, children }: { tone: "ok" | "warn" | "error" | "muted" | "info"; children: ReactNode }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>;
+}
+
+export function SourceStatus({ status, stale, enabled }: { status: string; stale: boolean; enabled: boolean }) {
+  if (!enabled) return <Badge tone="muted">Disabled</Badge>;
+  if (status === "fetching") return <Badge tone="info">Fetching</Badge>;
+  if (status === "new") return <Badge tone="muted">Not fetched</Badge>;
+  if (status === "error") return <Badge tone="error">{stale ? "Down, stale" : "Down, using last copy"}</Badge>;
+  if (stale) return <Badge tone="warn">Stale</Badge>;
+  return <Badge tone="ok">Healthy</Badge>;
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+export function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: ReactNode }) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="toggle-track" aria-hidden />
+      <span>
+        <span className="toggle-label">{label}</span>
+        {hint && <span className="field-hint">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+export function Choice<T extends string>({ value, onChange, options }: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; hint?: string }[];
+}) {
+  return (
+    <div className="choices">
+      {options.map((o) => (
+        <button type="button" key={o.value} className={`choice ${value === o.value ? "active" : ""}`} onClick={() => onChange(o.value)}>
+          <strong>{o.label}</strong>
+          {o.hint && <span>{o.hint}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ErrorNote({ error }: { error: string | null | undefined }) {
+  if (!error) return null;
+  return <div className="note note-error">{error}</div>;
+}
+
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="page-header">
+      <div>
+        <h1>{title}</h1>
+        {subtitle && <p className="muted">{subtitle}</p>}
+      </div>
+      {actions && <div className="row gap">{actions}</div>}
+    </header>
+  );
+}
