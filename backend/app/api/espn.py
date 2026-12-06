@@ -35,7 +35,7 @@ REASONS = {
         "no_meeting": "ESPN has no earlier meeting of these teams",
         "other_ground": "Their recent meetings were at the other team's ground: an older game",
         "source_said": "The source already marks it a repeat",
-        "source_dated": "The source already gives an earlier air date",
+        "source_dated": "The source already marks it a repeat, with the day it first aired",
         "espn_down": "Couldn't reach ESPN",
     },
 }
