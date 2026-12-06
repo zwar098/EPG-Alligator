@@ -138,7 +138,7 @@ function RebuildSchedule({ s, set }: Props) {
           {checked && checked.next.length > 0 && <> · Next: {checked.next.map(fmtRun).join(", ")}</>}
         </span>
       )}
-      <div className="row wrap gap">
+      <div className="row wrap gap schedule-presets">
         {SCHEDULE_PRESETS.map(([label, value]) => (
           <button key={value} type="button" className={`btn small${tidy === value ? " active" : ""}`} onClick={() => set({ build_cron: value })}>
             {label}

@@ -96,6 +96,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 .btn.danger { color: #ffb4b4; }
 .btn.danger:hover:not(:disabled) { background: #4a2326; border-color: var(--error); }
 .btn.small { padding: 4px 9px; font-size: 12px; }
+.schedule-presets { margin: 6px 0; }
 .btn.active { border-color: var(--accent); color: var(--accent); } /* the chosen preset */
 .split-btn { display: inline-flex; }
 .split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
