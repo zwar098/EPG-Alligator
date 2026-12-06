@@ -1,5 +1,5 @@
-# ---- web UI
-FROM node:22-alpine AS ui
+# ---- web UI: built once, on the build machine's own platform (the files are the same for every one)
+FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
@@ -8,7 +8,10 @@ RUN npm run build
 
 # ---- app
 FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 \
+# The version the app shows: a release's ("0.1.0"), or "main · abc1234" for a build of main.
+ARG VERSION=0.1.0
+ENV EPGAGG_VERSION=$VERSION \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     EPGAGG_DATA_DIR=/config \
     EPGAGG_STATIC_DIR=/app/static \

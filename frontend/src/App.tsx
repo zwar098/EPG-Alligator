@@ -84,7 +84,8 @@ export default function App() {
               Log out
             </button>
           )}
-          <span className="muted small">v{status.version}</span>
+          {/* "v0.1.0" for a release; a build of main says "main · abc1234" */}
+          <span className="muted small">{/^\d/.test(status.version) ? `v${status.version}` : status.version}</span>
         </div>
       </nav>
       <main className="content">

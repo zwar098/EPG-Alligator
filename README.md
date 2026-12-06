@@ -26,15 +26,28 @@ mock Dispatcharr with sample guide data.
 ```yaml
 services:
   epg-alligator:
-    build: .
+    image: ghcr.io/zwar098/epg-alligator:latest
+    container_name: epg-alligator
     ports: ["8080:8080"]
     volumes: ["./config:/config"]
+    environment:
+      - TZ=America/New_York  # your time zone
     restart: unless-stopped
 ```
 
 ```sh
-docker compose up -d --build
+docker compose up -d
 ```
+
+To update: `docker compose pull && docker compose up -d`.
+
+Images are built for Intel/AMD (amd64) and ARM (arm64, e.g. Raspberry Pi 4/5). Tags:
+
+- `latest`: the newest release.
+- `0.1.0`, `0.1`: a specific release, if you'd rather update by hand.
+- `main`: the latest code on the main branch, for trying changes before a release.
+
+To build it yourself instead, clone this repository and run `docker compose up -d --build`.
 
 Open `http://<host>:8080` and follow the setup wizard. The merged guide is served at
 `http://<host>:8080/epg.xml` (and `/epg.xml.gz`).

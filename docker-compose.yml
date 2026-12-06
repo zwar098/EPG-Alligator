@@ -1,7 +1,7 @@
 services:
   epg-alligator:
-    build: .
-    image: epg-alligator:latest
+    build: .  # docker compose up -d --build builds it here; docker compose pull gets the published one
+    image: ghcr.io/zwar098/epg-alligator:latest
     container_name: epg-alligator
     ports:
       - "8080:8080"

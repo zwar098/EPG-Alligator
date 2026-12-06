@@ -1122,6 +1122,24 @@ Replace and finishes setup in the same request (`finish_setup`). When the file c
 Dispatcharr (exported without secrets) and lists channels, the wizard asks for the Dispatcharr
 connection first, with the file's address, sign-in kind and username filled in, then previews again.
 
+## Releases and images (`.github/workflows/docker.yml`)
+
+Every push and pull request runs the backend tests on GitHub Actions; only when they pass is an
+image built, for linux/amd64 and linux/arm64, and pushed to `ghcr.io/zwar098/epg-alligator`:
+
+- A version tag `v0.2.0` publishes `0.2.0`, `0.2` and `latest`, so `latest` is always a release.
+- A push to `main` publishes `main`.
+- Pull requests only run the tests.
+
+The web UI stage builds on the runner's own platform (`--platform=$BUILDPLATFORM`): its files are
+the same everywhere, and building it under ARM emulation would be slow. The version the app shows
+comes from the `VERSION` build argument: the tag without its "v", or "main · <short commit>" (the
+sidebar puts "v" only before a number). The repo's `docker-compose.yml` names the published image
+and keeps `build: .`, so `docker compose pull` fetches a release and `docker compose up -d --build`
+builds the checkout.
+
+To release: `git tag v0.2.0 && git push origin v0.2.0`.
+
 ## Roadmap
 
 1. **Done (MVP):** sources with last-good caching, Dispatcharr channel picker, auto-mapping
