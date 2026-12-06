@@ -199,7 +199,6 @@ export default function Espn() {
                       <Listing l={row.listings[0]} />
                     </td>
                     <td>
-                      <When l={row.listings[0]} />
                       <Airings listings={row.listings} open={open.has(row.key)} />
                     </td>
                     <td>
@@ -250,17 +249,18 @@ function When({ l }: { l: EspnListing }) {
   );
 }
 
-/** Under a game's first airing: how many there are, to open the rest. */
+/** A game's airings: the first one's day (and its time and channel when they're all on one
+ * channel), then how many there are, to open the rest. */
 function Airings({ listings, open }: { listings: EspnListing[]; open: boolean }) {
-  const first = fmtShortDate(listings[0].start);
-  const last = fmtShortDate(listings[listings.length - 1].start);
   const channels = new Set(listings.map((l) => l.channel)).size;
   return (
-    <button type="button" className="link-btn small espn-airings" aria-expanded={open}>
-      {open ? "▾" : "▸"} {listings.length} airings
-      {last !== first && `, through ${last}`}
-      {channels > 1 && ` · ${channels} channels`}
-    </button>
+    <>
+      {channels > 1 ? <span className="nowrap">{fmtShortDate(listings[0].start)}</span> : <When l={listings[0]} />}
+      <button type="button" className="link-btn small espn-airings" aria-expanded={open}>
+        {open ? "▾" : "▸"} {listings.length} airings
+        {channels > 1 && ` · ${channels} channels`}
+      </button>
+    </>
   );
 }
 
