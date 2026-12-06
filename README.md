@@ -45,7 +45,8 @@ Images are built for Intel/AMD (amd64) and ARM (arm64, e.g. Raspberry Pi 4/5). T
 
 - `latest`: the newest release.
 - `0.1.0`, `0.1`: a specific release, if you'd rather update by hand.
-- `main`: the latest code on the main branch, for trying changes before a release.
+- `main`: the main branch, ready for the next release.
+- `dev`: work in progress, for trying changes early. It may break.
 
 To build it yourself instead, clone this repository and run `docker compose up -d --build`.
 

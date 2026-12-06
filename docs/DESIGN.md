@@ -1128,12 +1128,16 @@ Every push and pull request runs the backend tests on GitHub Actions; only when 
 image built, for linux/amd64 and linux/arm64, and pushed to `ghcr.io/zwar098/epg-alligator`:
 
 - A version tag `v0.2.0` publishes `0.2.0`, `0.2` and `latest`, so `latest` is always a release.
-- A push to `main` publishes `main`.
+- A push to `main` or `dev` publishes `main` or `dev`.
 - Pull requests only run the tests.
+
+Work happens on `dev` and reaches `main` through a pull request: `main` is protected, so it only
+changes by a pull request whose tests passed (no approval needed, admins included, no force
+pushes). Releases are tagged on `main`.
 
 The web UI stage builds on the runner's own platform (`--platform=$BUILDPLATFORM`): its files are
 the same everywhere, and building it under ARM emulation would be slow. The version the app shows
-comes from the `VERSION` build argument: the tag without its "v", or "main · <short commit>" (the
+comes from the `VERSION` build argument: the tag without its "v", or "<branch> · <short commit>" (the
 sidebar puts "v" only before a number). The repo's `docker-compose.yml` names the published image
 and keeps `build: .`, so `docker compose pull` fetches a release and `docker compose up -d --build`
 builds the checkout.
