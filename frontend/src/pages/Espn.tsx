@@ -36,7 +36,7 @@ function matches(l: EspnListing, f: Filter): boolean {
   }
 }
 
-/** A row of the table: one listing, or the airings of one replayed game. */
+/** A row of the table: one listing, or the airings of one ESPN game (in order, the first airing first). */
 type Row = { key: string; listings: EspnListing[] };
 
 export default function Espn() {
@@ -71,7 +71,8 @@ export default function Espn() {
     const out: Row[] = [];
     const byGame = new Map<string, Row>();
     for (const l of shown) {
-      const id = group && l.kind === "replay" && l.game?.id;
+      // Listings come in airing order, so a game's row sits where its first airing would.
+      const id = group && l.game?.id;
       if (!id) {
         out.push({ key: `p${l.id}`, listings: [l] });
         continue;
@@ -169,9 +170,9 @@ export default function Espn() {
           </select>
         )}
         <input className="grow" value={q} onChange={(e) => (setQ(e.target.value), setLimit(PAGE))} placeholder="Search listings and teams" />
-        {(filter === "changed" || filter === "replay") && (
+        {filter !== "unchanged" && (
           <label className="row gap-sm small nowrap">
-            <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group replays by game
+            <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group by ESPN game
           </label>
         )}
       </div>
@@ -180,9 +181,9 @@ export default function Espn() {
         <table className="table espn-table">
           <thead>
             <tr>
-              <th style={{ width: 160 }}>When</th>
-              <th>Listing</th>
               {filter !== "unchanged" && <th>ESPN game</th>}
+              <th>Listing</th>
+              <th style={{ width: 210 }}>When</th>
               <th>{filter === "unchanged" ? "Why nothing changed" : "What changed"}</th>
             </tr>
           </thead>
@@ -190,21 +191,19 @@ export default function Espn() {
             {rows.slice(0, limit).map((row) =>
               row.listings.length > 1 ? (
                 <Fragment key={row.key}>
-                  <tr className="espn-group" onClick={() => toggle(row.key)}>
+                  <tr className="espn-group" onClick={() => toggle(row.key)} title="Show or hide each airing">
                     <td>
-                      <button className="link-btn" aria-expanded={open.has(row.key)}>
-                        {open.has(row.key) ? "▾" : "▸"} {row.listings.length} airings
-                      </button>
-                      <GroupSummary listings={row.listings} />
+                      <Game game={row.listings[0].game} />
                     </td>
                     <td>
                       <Listing l={row.listings[0]} />
                     </td>
                     <td>
-                      <Game game={row.listings[0].game} />
+                      <When l={row.listings[0]} />
+                      <Airings listings={row.listings} open={open.has(row.key)} />
                     </td>
                     <td>
-                      <Changes l={row.listings[0]} />
+                      <ChangeBadges badges={unique(row.listings.flatMap((l) => changeBadges(l)))} />
                     </td>
                   </tr>
                   {open.has(row.key) &&
@@ -236,15 +235,32 @@ export default function Espn() {
   );
 }
 
-function GroupSummary({ listings }: { listings: EspnListing[] }) {
+/** When a listing airs, and where: the same two lines for every row. */
+function When({ l }: { l: EspnListing }) {
+  return (
+    <>
+      <span className="nowrap">
+        {fmtShortDate(l.start)}, {fmtTime(l.start)}
+      </span>
+      <div className="muted small">
+        {l.number && `${l.number} `}
+        {l.channel}
+      </div>
+    </>
+  );
+}
+
+/** Under a game's first airing: how many there are, to open the rest. */
+function Airings({ listings, open }: { listings: EspnListing[]; open: boolean }) {
   const first = fmtShortDate(listings[0].start);
   const last = fmtShortDate(listings[listings.length - 1].start);
-  const channels = [...new Set(listings.map((l) => l.channel))];
+  const channels = new Set(listings.map((l) => l.channel)).size;
   return (
-    <div className="muted small">
-      {first === last ? first : `${first} – ${last}`}
-      <div>{channels.length === 1 ? channels[0] : `${channels.length} channels`}</div>
-    </div>
+    <button type="button" className="link-btn small espn-airings" aria-expanded={open}>
+      {open ? "▾" : "▸"} {listings.length} airings
+      {last !== first && `, through ${last}`}
+      {channels > 1 && ` · ${channels} channels`}
+    </button>
   );
 }
 
@@ -259,17 +275,11 @@ function searchText(l: EspnListing): string {
 function ListingRow({ l, sub, showGame, onOpen }: { l: EspnListing; sub?: boolean; showGame: boolean; onOpen: (id: number) => void }) {
   return (
     <tr className={`espn-row ${sub ? "espn-sub" : ""}`} onClick={() => onOpen(l.id)} title="Show the listing's details">
-      <td>
-        <span className="nowrap">
-          {fmtShortDate(l.start)}, {fmtTime(l.start)}
-        </span>
-        <div className="muted small">
-          {l.number && `${l.number} `}
-          {l.channel}
-        </div>
-      </td>
-      <td>{sub ? <span className="muted small">{l.sub_title || l.title}</span> : <Listing l={l} />}</td>
       {showGame && <td>{!sub && <Game game={l.game} />}</td>}
+      <td>{sub ? <span className="muted small">{l.sub_title || l.title}</span> : <Listing l={l} />}</td>
+      <td>
+        <When l={l} />
+      </td>
       <td>
         <Changes l={l} brief={sub} />
       </td>
@@ -320,8 +330,51 @@ function aired(day: string): string {
   return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function Changes({ l, brief }: { l: EspnListing; brief?: boolean }) {
+type ChangeBadge = { text: string; tone: "ok" | "info" | "muted"; title?: string };
+
+/** What ESPN changed on a listing, as badges. `brief`: without the college one (shown on the game's row). */
+function changeBadges(l: EspnListing, brief = false): ChangeBadge[] {
   const live = l.kind === "live" || l.changed.includes("is_live");
+  const out: ChangeBadge[] = [];
+  if (l.kind === "teams") out.push({ text: "Teams", tone: "ok" });
+  if (l.kind === "encore")
+    out.push({
+      text: "Teams, from the earlier airing",
+      tone: "ok",
+      title: l.encore_of ? `Repeats the airing at ${fmtShortDate(l.encore_of)}, ${fmtTime(l.encore_of)}` : undefined,
+    });
+  if (live) out.push({ text: `Live${l.changed.includes("is_new") ? ", New" : ""}`, tone: "ok" });
+  if (live && l.changed.includes("previously_shown")) out.push({ text: "Repeat flag removed", tone: "muted" });
+  if (l.kind === "replay" || (!live && l.changed.includes("previously_shown"))) out.push({ text: "Repeat", tone: "info" });
+  if (l.original_air_date) out.push({ text: `First aired ${aired(l.original_air_date)}`, tone: "info" });
+  else if (l.kind === "replay" && l.year) out.push({ text: `From ${l.year}`, tone: "info" });
+  if (!brief && l.college) out.push({ text: `College: ${l.college}`, tone: "muted" });
+  return out;
+}
+
+/** Each badge once, in the order first seen: a game's row sums up its airings. */
+function unique(badges: ChangeBadge[]): ChangeBadge[] {
+  const seen = new Set<string>();
+  return badges.filter((b) => !seen.has(b.text) && (seen.add(b.text), true));
+}
+
+function ChangeBadges({ badges }: { badges: ChangeBadge[] }) {
+  return (
+    <span className="row gap-sm wrap">
+      {badges.map((b) =>
+        b.title ? (
+          <span key={b.text} title={b.title}>
+            <Badge tone={b.tone}>{b.text}</Badge>
+          </span>
+        ) : (
+          <Badge key={b.text} tone={b.tone}>{b.text}</Badge>
+        ),
+      )}
+    </span>
+  );
+}
+
+function Changes({ l, brief }: { l: EspnListing; brief?: boolean }) {
   if (l.kind === "unchanged")
     return (
       <span className="small">
@@ -334,23 +387,5 @@ function Changes({ l, brief }: { l: EspnListing; brief?: boolean }) {
         {l.college && <Badge tone="muted">College: {l.college}</Badge>}
       </span>
     );
-  return (
-    <span className="row gap-sm wrap">
-      {l.kind === "teams" && <Badge tone="ok">Teams</Badge>}
-      {l.kind === "encore" && (
-        <span title={l.encore_of ? `Repeats the airing at ${fmtShortDate(l.encore_of)}, ${fmtTime(l.encore_of)}` : undefined}>
-          <Badge tone="ok">Teams, from the earlier airing</Badge>
-        </span>
-      )}
-      {live && <Badge tone="ok">Live{l.changed.includes("is_new") ? ", New" : ""}</Badge>}
-      {live && l.changed.includes("previously_shown") && <Badge tone="muted">Repeat flag removed</Badge>}
-      {(l.kind === "replay" || (!live && l.changed.includes("previously_shown"))) && <Badge tone="info">Repeat</Badge>}
-      {l.original_air_date ? (
-        <Badge tone="info">First aired {aired(l.original_air_date)}</Badge>
-      ) : (
-        l.kind === "replay" && l.year && <Badge tone="info">From {l.year}</Badge>
-      )}
-      {!brief && l.college && <Badge tone="muted">College: {l.college}</Badge>}
-    </span>
-  );
+  return <ChangeBadges badges={changeBadges(l, brief)} />;
 }
