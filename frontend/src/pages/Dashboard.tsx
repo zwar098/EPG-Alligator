@@ -191,22 +191,35 @@ function Builds({ builds }: { builds: Build[] }) {
   );
 }
 
-/** A build's status as a badge. `quiet`: nothing for one that finished fine. */
-function BuildStatus({ status, quiet = false }: { status: string; quiet?: boolean }) {
+/** A build's status as a badge. `quiet`: nothing for one that finished fine. `after`: a caret. */
+function BuildStatus({ status, quiet = false, after }: { status: string; quiet?: boolean; after?: string }) {
+  const tail = after ? ` ${after}` : "";
   if (status === "ok") return quiet ? null : <Badge tone="ok">ok</Badge>;
-  if (status === "error") return <Badge tone="error">failed</Badge>;
-  if (status === "stopped") return <Badge tone="warn">stopped</Badge>;
+  if (status === "error") return <Badge tone="error">failed{tail}</Badge>;
+  if (status === "stopped") return <Badge tone="warn">stopped{tail}</Badge>;
   return <Badge tone="info">{status}</Badge>;
 }
 
 function BuildRow({ b, stats, cols }: { b: Build; stats: typeof STATS; cols: number }) {
   const ok = b.status === "ok";
+  // Why a build failed or stopped, under it: a click on its status shows or hides it. A failure
+  // starts open (something may need fixing); a restart's stop starts closed.
+  const reason = (b.status === "error" || b.status === "stopped") && b.message ? b.message : null;
+  const [open, setOpen] = useState(b.status === "error");
   const count = (n: number | null | undefined) => (n == null ? <span className="muted">—</span> : n.toLocaleString());
   return (
     <>
       <tr>
         <td className="nowrap">{fmtDateTime(b.started_at)}</td>
-        <td><BuildStatus status={b.status} /></td>
+        <td>
+          {reason ? (
+            <button type="button" className="badge-btn" onClick={() => setOpen(!open)} aria-expanded={open} title={reason}>
+              <BuildStatus status={b.status} after={open ? "▾" : "▸"} />
+            </button>
+          ) : (
+            <BuildStatus status={b.status} />
+          )}
+        </td>
         <td className="num">{b.finished_at ? fmtDuration(b.finished_at - b.started_at) : <span className="muted">—</span>}</td>
         <td className="num">{ok ? count(b.channels) : <span className="muted">—</span>}</td>
         <td className="num">{ok ? count(b.programmes) : <span className="muted">—</span>}</td>
@@ -214,9 +227,9 @@ function BuildRow({ b, stats, cols }: { b: Build; stats: typeof STATS; cols: num
           <td key={c.key} className="num">{count(b.stats?.[c.key])}</td>
         ))}
       </tr>
-      {(b.status === "error" || b.status === "stopped") && b.message && (
+      {reason && open && (
         <tr className={b.status === "stopped" ? "build-error build-stopped" : "build-error"}>
-          <td colSpan={cols}>{b.message}</td>
+          <td colSpan={cols}>{reason}</td>
         </tr>
       )}
     </>

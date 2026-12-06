@@ -312,6 +312,10 @@ textarea { resize: vertical; }
 .builds-table th:not(:first-child), .builds-table td:not(:first-child) { text-align: center; }
 .builds-table tr.build-error td { color: #ff9b9b; font-size: 12px; padding-top: 0; text-align: left; }
 .builds-table tr.build-stopped td { color: #f2c66d; }
+/* A status badge that shows or hides why the build failed or stopped. */
+.badge-btn { background: none; border: none; padding: 0; cursor: pointer; font: inherit; border-radius: 999px; }
+.badge-btn:hover .badge { filter: brightness(1.25); }
+.badge-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .espn-table td { vertical-align: top; }
 .espn-row, .espn-group { cursor: pointer; }
 .espn-row:hover td, .espn-group:hover td { background: var(--panel-2); }

@@ -133,7 +133,7 @@ def _tmdb_stage(ready: list, formatter: Formatter, opts: tmdb_enrich.Options, wa
         tmdb.save_cache()
 
 
-STOPPED_MESSAGE = "The app restarted during this build, so it didn't finish. The guide is still the last finished build's."
+STOPPED_MESSAGE = "The app restarted before this build finished. The guide still comes from the last finished build."
 
 
 def mark_stopped() -> int:
