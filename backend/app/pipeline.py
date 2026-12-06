@@ -212,8 +212,10 @@ def _build() -> int:
                             SourceProgramme.start < window[1],
                         )
                     ).all()
-                    # Genres and a date at the end of a description: "… (Crime drama, Action) - 2026-11-28".
-                    per_source.append([Prog(m.source_id, rank, r.start, r.stop, guessing.from_description(r.data))
+                    # Genres and a date at the end of a description: "… (Crime drama, Action) - 2026-11-28";
+                    # a matchup run into its start: "Tottenham Hotspur v ArsenalBitter north London …".
+                    per_source.append([Prog(m.source_id, rank, r.start, r.stop,
+                                            sports.matchup_in_description(guessing.from_description(r.data)))
                                        for r in rows])
                     if icon is None:
                         sc = s.scalar(
@@ -354,7 +356,9 @@ def _build() -> int:
                 return "ad" if formatter.is_ad(d) else "other"
             return "sport" if tid in sportsort.SPORTS_TYPES else "typed"
 
-        for i, (cats, why) in guessing.guess([(ch.id, data) for ch, _, _, data, _ in ready], kind).items():
+        classic_cats = formatter.sorter.cats[sportsort.CLASSICS]  # one airing's, not the title's
+        for i, (cats, why) in guessing.guess([(ch.id, data) for ch, _, _, data, _ in ready], kind,
+                                             classic_cats).items():
             ch, number, mp, data, prov = ready[i]
             ready[i] = (ch, number, mp, {**data, "categories": cats}, {**prov, "categories": f"guess:{why}"})
 

@@ -11,6 +11,9 @@ the first that gets the listing out of Other:
 1. **The same title in another listing** that a type takes (another source, another channel or
    another airing): "Family Feud" is Series, "CBS Evening News" News. A title like "FBI -
    Perdition" also matches its show, "FBI". The most common set wins, if it's at least 60% of them.
+   The Classics categories ("Classic sport event") aren't borrowed: they describe one airing, not
+   the title. Sky's 30-minute "Premier League" replays are classics; its live game, sent bare by
+   another source under the same title, isn't.
 2. **Well-known shows** the US networks air bare: "Jeopardy!" is a game show, "The Young and
    the Restless" a soap, "The Drew Barrymore Show" talk (`KNOWN`).
 3. **Sports channels**: on a channel whose typed listings are nearly all sport (TSN, Sportsnet,
@@ -95,12 +98,14 @@ def is_placeholder(title: str | None) -> bool:
     return bool(PLACEHOLDER.search(title_key(title)))
 
 
-def learn_titles(listings: Iterable[dict]) -> dict[str, list[str]]:
-    """Title (and show) -> the categories most of its categorized listings carry."""
+def learn_titles(listings: Iterable[dict], per_airing: Iterable[str] = ()) -> dict[str, list[str]]:
+    """Title (and show) -> the categories most of its categorized listings carry, leaving out
+    `per_airing` ones (lowercase): those say something about one airing, not the title."""
+    skip = {c.lower() for c in per_airing}
     counts: dict[str, Counter] = defaultdict(Counter)
     first: dict[tuple, list[str]] = {}
     for d in listings:
-        cats = d.get("categories")
+        cats = [c for c in d.get("categories") or [] if c.lower() not in skip]
         if not cats or is_placeholder(d.get("title")):
             continue
         k = tuple(sorted(c.lower() for c in cats))
@@ -118,9 +123,11 @@ def learn_titles(listings: Iterable[dict]) -> dict[str, list[str]]:
 Kind = str  # "sport", "typed" (another type), "other", or "ad" (Other by an ad category)
 
 
-def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind]) -> dict[int, tuple[list[str], str]]:
+def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind],
+          per_airing: Iterable[str] = ()) -> dict[int, tuple[list[str], str]]:
     """Categories for listings among (channel, data) pairs that would fall in Other:
     {index: (all its categories, where from)}. `kind(data)` says how a listing is typed now.
+    `per_airing`: categories not borrowed from the same title elsewhere (the Classics ones).
     A guess is kept only if it gets the listing out of Other, so a guide's own categories that
     no type knows ("Anthology", "Special") don't stop the next clue from being tried."""
     kinds = [kind(d) for _, d in listings]
@@ -136,7 +143,7 @@ def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind]) -> 
         if extra:
             out[i] = (_plus(d, extra), AD_TITLE)
 
-    learned = learn_titles(d for (_, d), k in zip(listings, kinds) if k in ("sport", "typed"))
+    learned = learn_titles((d for (_, d), k in zip(listings, kinds) if k in ("sport", "typed")), per_airing)
 
     def attempt(i: int, d: dict, extra: list[str] | None, why: str) -> bool:
         if extra:

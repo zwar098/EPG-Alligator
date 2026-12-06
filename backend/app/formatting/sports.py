@@ -825,6 +825,39 @@ def set_show_leagues(learned: dict[str, str]) -> None:
     _show_leagues_version += 1
 
 
+# A matchup a source ran into the start of the description, with nothing between: EPGenius's
+# "Tottenham Hotspur v ArsenalBitter north London rivals …", "Chelsea vs LiverpoolPremier League 26/27.".
+_GLUED = re.compile(r"(?<=[a-z0-9)])(?=[A-Z][a-z])")
+_GLUED_SEP = re.compile(r"\s(?:vs?\.?|versus|at|@)\s", re.I)
+GLUED_SPAN = 100  # characters of the description looked at
+
+
+def matchup_in_description(d: dict) -> dict:
+    """The listing with a matchup run into the start of its description moved to its subtitle,
+    when it has no subtitle and its title names no teams: "Premier League", "Tottenham Hotspur v
+    ArsenalBitter north London rivals …" becomes "Premier League", "Tottenham Hotspur v Arsenal",
+    "Bitter north London rivals …". Both teams must be ones ESPN knows, so ordinary text that only
+    looks run together ("Mack Z vs. Abby Lee Abby gives Brynn and JoJo …") is left alone."""
+    desc = d.get("desc")
+    if d.get("sub_title") or not desc or not _GLUED_SEP.search(desc, 0, GLUED_SPAN):
+        return d
+    title = d.get("title")
+    known = parse_sports(title, None, hints=False)
+    if known.away_team and known.home_team:
+        return d
+    for m in _GLUED.finditer(desc, 0, GLUED_SPAN):
+        lead = desc[:m.start()].strip()
+        if re.search(r"[.!?]\s", lead):
+            break  # past the first sentence
+        if not _GLUED_SEP.search(lead):
+            continue
+        info = parse_sports(title, lead, d.get("categories"), hints=False)
+        teams = (info.away_team, info.home_team)
+        if all(teams) and all(teamindex.leagues_for(t) for t in teams):
+            return {**d, "sub_title": lead, "desc": desc[m.start():]}
+    return d
+
+
 def is_game(title: str | None, sub_title: str | None, categories: list[str] | None = None,
             league_code: str | None = None) -> bool:
     """Whether a listing is a game even without a sports category or title word: two teams and a

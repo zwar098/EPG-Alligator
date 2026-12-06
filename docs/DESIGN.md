@@ -410,6 +410,13 @@ lowercase kinds, "(sports)", "(talk)" and "(family)" are used; "(news)" isn't, a
 SportsCentre and Sportsnet Central too. Either way the tags and date are cut from the
 description text, and so is Sky's "(05.12)" (the day it airs).
 
+EPGenius also runs some listings' matchup into the start of the description, with no subtitle
+and nothing between: "Premier League", "Tottenham Hotspur v ArsenalBitter north London rivals …".
+A listing with no subtitle and no teams in its title has that matchup moved to its subtitle
+(`matchup_in_description`), when both teams are ones ESPN knows and it ends before the first
+sentence does. The ESPN check, the sports sorter and the templates then see the game; without it
+the listing had no teams, so no date, and its categories alone decided its type.
+
 **Guesses**, after the merge and ESPN's fills, for listings that would still fall into Other.
 The first that gets a listing out of Other is kept, so categories no type takes ("Special") don't
 stop the next one:
@@ -417,7 +424,9 @@ stop the next one:
 1. **Another source's listing at the same time** (the merge's `_aligned`, above).
 2. **The same title elsewhere** in the guide, typed (another source, channel or airing):
    "Family Feud" Series, "NBC Nightly News With Tom Llamas" News. "FBI - Perdition" also
-   matches the show "FBI". The most common set is used if it's at least 60% of them.
+   matches the show "FBI". The most common set is used if it's at least 60% of them. The
+   Classics categories ("Classic sport event") aren't borrowed, since they describe one airing:
+   Sky's "Premier League" replays are classics, the live game under the same title isn't.
 3. **Well-known shows** the US networks air bare (`KNOWN`): game shows, soaps, talk and court
    shows, entertainment news ("Jeopardy!", "The Young and the Restless", "Extra").
 4. **Sports channels**: a channel at least 85% of whose typed listings are sport (10 or more)
