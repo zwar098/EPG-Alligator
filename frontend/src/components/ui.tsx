@@ -190,7 +190,7 @@ export type MenuItem = { label: string; hint?: string; onClick: () => void };
 export function SplitButton({ label, onClick, items, disabled, small, primary }: {
   label: ReactNode; onClick: () => void; items: MenuItem[]; disabled?: boolean; small?: boolean; primary?: boolean;
 }) {
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const [at, setAt] = useState<{ top: number; left?: number; right?: number } | null>(null);
   const wrap = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!at) return;
@@ -212,7 +212,9 @@ export function SplitButton({ label, onClick, items, disabled, small, primary }:
   const toggle = (e: ReactMouseEvent<HTMLButtonElement>) => {
     if (at) return setAt(null);
     const r = e.currentTarget.getBoundingClientRect();
-    setAt({ top: r.bottom + 4, right: window.innerWidth - r.right });
+    const start = wrap.current?.getBoundingClientRect().left ?? r.left;
+    // Under the button, from its left edge; near the window's right edge, ending at the ▾ instead.
+    setAt(start + 330 <= window.innerWidth ? { top: r.bottom + 4, left: start } : { top: r.bottom + 4, right: window.innerWidth - r.right });
   };
   return (
     <span className="split-btn" ref={wrap}>
@@ -220,7 +222,7 @@ export function SplitButton({ label, onClick, items, disabled, small, primary }:
       <button className={`${cls} split-caret`} disabled={disabled} onClick={toggle} aria-label="More choices"
         aria-haspopup="menu" aria-expanded={!!at}>▾</button>
       {at && (
-        <div className="menu" role="menu" style={{ top: at.top, right: at.right }}>
+        <div className="menu" role="menu" style={at}>
           {items.map((item) => (
             <button key={item.label} className="menu-item" role="menuitem" onClick={() => (setAt(null), item.onClick())}>
               <span>{item.label}</span>

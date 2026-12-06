@@ -43,6 +43,9 @@ export default function Sources() {
         title="Sources"
         subtitle="XMLTV sources to combine. Drag rows to change the order, then save: channels follow it unless you've ordered their sources by hand."
         actions={<>
+          <SplitButton label="Refresh all sources" disabled={action.busy} onClick={() => act(() => api.post("/api/actions/refresh-all"))}
+            items={[{ label: "Force full refresh of all", hint: "Download every source whole and read it, changed or not",
+              onClick: () => act(() => api.post("/api/actions/refresh-all?force=true")) }]} />
           <button className="btn" onClick={() => setImporting(true)}>Import from Dispatcharr</button>
           <button className="btn primary" onClick={() => setEditing("new")}>Add source</button>
         </>}

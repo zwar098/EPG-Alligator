@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, Build, Dashboard as DashboardData } from "../api";
 import { useBuildFinished } from "../components/Activity";
 import Outage from "../components/Outage";
-import { Badge, ErrorNote, PageHeader, SourceStatus, SplitButton, fmtDateTime, timeAgo, useAction, useApi } from "../components/ui";
+import { Badge, ErrorNote, PageHeader, SourceStatus, fmtDateTime, timeAgo, useAction, useApi } from "../components/ui";
 
 export default function Dashboard() {
   const { data, error, reload } = useApi<DashboardData>("/api/dashboard", 4000);
@@ -29,9 +29,6 @@ export default function Dashboard() {
         title="Dashboard"
         actions={
           <>
-            <SplitButton label="Refresh all sources" disabled={action.busy} onClick={() => act("/api/actions/refresh-all")}
-              items={[{ label: "Force full refresh of all", hint: "Download every source whole and read it, changed or not",
-                onClick: () => act("/api/actions/refresh-all?force=true") }]} />
             <button className="btn primary" disabled={action.busy} onClick={() => act("/api/actions/build")}>
               Build now
             </button>
