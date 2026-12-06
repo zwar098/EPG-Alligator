@@ -819,6 +819,8 @@ def learn_show_leagues(listings) -> dict[str, str]:
 
 def set_show_leagues(learned: dict[str, str]) -> None:
     global _show_leagues, _show_leagues_version
+    if learned == _show_leagues:  # the same as the last build: parse_sports' answers still hold
+        return
     _show_leagues = dict(learned)
     _show_leagues_version += 1
 

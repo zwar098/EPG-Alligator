@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FormatType, Formats as FormatsData, FormatsResponse, PreviewResponse, api } from "../api";
 import { Badge, ErrorNote, Field, Modal, PageHeader, Toggle, fmtDateTime, useAction, useApi } from "../components/ui";
@@ -407,21 +407,52 @@ function useCheck(draft: FormatsData | null) {
   return { data };
 }
 
+// Previews remembered per page visit, until the next build: a type already looked at with the
+// same draft shows again at once.
+const PREVIEWS_KEPT = 60;
+
 function usePreview(draft: FormatsData | null, typeId: string, builds: number, limit = 8) {
   const [data, setData] = useState<PreviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const body = draft ? JSON.stringify({ formats: draft, type_id: typeId, limit }) : null;
+  const formats = draft ? JSON.stringify(draft) : null;
+  const body = formats ? JSON.stringify({ formats: draft, type_id: typeId, limit }) : null;
+  const seen = useRef(new Map<string, PreviewResponse>());
+  const lastFormats = useRef<string | null>(null);
+  const seenFor = useRef(builds);
   useEffect(() => {
     if (!body) return;
+    if (seenFor.current !== builds) {
+      seen.current.clear(); // a new guide
+      seenFor.current = builds;
+    }
+    // Only an edit waits for typing to pause; opening the page or picking a type asks at once.
+    const edited = lastFormats.current !== null && lastFormats.current !== formats;
+    lastFormats.current = formats;
+    const known = seen.current.get(body);
+    if (known) {
+      setData(known);
+      setError(null);
+      setBusy(false);
+      return;
+    }
     let cancelled = false;
     setBusy(true);
     const t = window.setTimeout(() => {
       api.post<PreviewResponse>("/api/formats/preview", JSON.parse(body)).then(
-        (r) => !cancelled && (setData(r), setError(null), setBusy(false)),
+        (r) => {
+          if (seenFor.current === builds) {
+            seen.current.set(body, r);
+            if (seen.current.size > PREVIEWS_KEPT) seen.current.delete(seen.current.keys().next().value!);
+          }
+          if (cancelled) return;
+          setData(r);
+          setError(null);
+          setBusy(false);
+        },
         (e) => !cancelled && (setError(e.message), setBusy(false)),
       );
-    }, 350);
+    }, edited ? 350 : 0);
     return () => {
       cancelled = true;
       window.clearTimeout(t);

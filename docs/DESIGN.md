@@ -681,6 +681,16 @@ Templates are checked when you save, and unknown variables or filters are reject
 The Formats page shows a live preview against upcoming programmes, plus the values
 of every variable for each sample.
 
+Classifying the upcoming programmes (up to 4,000 in the next two days) is most of a preview's
+work, and it's the same for every content type, so `preview.py` remembers it per draft: the
+formats, the settings the formatter reads, and the channels' names and ignored state. Up to four
+drafts are kept, each for ten minutes or until the next build saves a new guide. After every build
+the saved formats are classified straight away (`warm`), so opening the page doesn't wait for it.
+Picking a type then only formats that type's samples. The page asks at once when it opens or a
+type is picked, and waits for a pause only while you type. It also remembers the answers it got
+until the next build, so going back to a type you've already viewed with the same draft shows it
+straight away.
+
 The Formats page edits one draft: the type order, and every type's rules, templates and
 artwork. One **Save** sends it all and the guide rebuilds once. **Discard changes** drops every
 unsaved edit. A dot marks each type with unsaved edits, and leaving the page (a link in the app,

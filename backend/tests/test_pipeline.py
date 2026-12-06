@@ -465,7 +465,7 @@ def test_auto_assign_remembers_and_restores_previous_guides(env, monkeypatch):
 
 
 def test_previews_format_what_the_build_formatted():
-    from app.api.formats import _raw
+    from app.preview import raw as _raw
     from app.formatting import sportsort
 
     stored = {"title": "College Basketball", "sub_title": "Arizona vs. St. John's", "original_air_date": "2026-12-05",
