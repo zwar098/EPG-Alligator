@@ -107,17 +107,30 @@ download. Servers that always send the file (Teamarr generates it per request) a
 the hash. Either way an unchanged source is not read again, unless its time offset changed or
 the guide window has moved at least 6 hours past `loaded_until` while the file has programmes
 beyond it. A changed URL starts over without validators. "Refresh all" only rebuilds when at
-least one source actually changed. Reloads from the cache (after mapping or ignore changes)
-always read.
+least one source actually changed. `fetch_state.read_for` lists the channels the last read kept
+programmes for. A reload after channel, mapping or ignore changes only reads a source that should
+now keep a channel not in that list (or whose offset or window moved on, as above); channels
+no longer wanted just have their programmes deleted, and other sources are left alone.
 
 ### Downloading and reading
 
 "Refresh all" downloads up to `max_parallel_downloads` sources at once (default 3, at most
 10). Reading and saving take `ingest.load_lock`, one source at a time: SQLite has a single
-writer and parsing is CPU and memory heavy. Auto-mapping after a load holds the same lock, and
-so does a build while it reads and merges the sources (a few seconds), so it never sees a source
+writer and parsing is CPU and memory heavy. Auto-mapping holds the same lock, and so does a build while it reads and merges the sources (a few seconds), so it never sees a source
 half saved; downloads go on meanwhile. A source asked to update while it's already updating
 skips the request (`Outcome.BUSY`): no retry, no alert check, no build.
+
+Reading (`sources/xmltv_parser.py`): a source's mapped channels are usually a tiny share of its
+file, so UTF-8 files are searched as raw text, 8 MB at a time. Programme start tags give every
+programme's channel and times (for the source's dates and which channels have listings); only the
+programmes of wanted channels are parsed as XML. Unusual quoting falls back to a careful attribute
+scan for that part of the file, and other encodings go through lxml's iterparse. Gzipped copies
+stay compressed on disk and are unzipped as they're read.
+
+A download's new channels are mapped as soon as its channel list is read (`parse_file`'s
+`on_channels`; XMLTV lists channels first), so the same read keeps the new mappings' programmes.
+A file that lists channels after its programmes is read a second time when that mapping made
+anything. Importing sources with "unfilled" mapping does the same per source.
 
 ### The build queue (`backend/app/scheduler.py`)
 

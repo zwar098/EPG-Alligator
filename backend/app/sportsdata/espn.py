@@ -8,6 +8,7 @@ fetched one at a time (date ranges are refused) and cached for a while.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import gzip
 import json
 import logging
@@ -156,6 +157,8 @@ _ALIASES = {
 }
 
 
+# Remembered: a build compares the same few thousand names millions of times.
+@functools.lru_cache(maxsize=1 << 16)
 def norm_name(name: str) -> str:
     """Comparable team name: lower case, no accents or punctuation ("Bodø/Glimt" -> "bodoglimt")."""
     text = unicodedata.normalize("NFKD", (name or "").replace("ø", "o").replace("Ø", "O"))

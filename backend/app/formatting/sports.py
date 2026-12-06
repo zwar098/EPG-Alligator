@@ -10,6 +10,7 @@ first, the usual convention for soccer listings.
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass
 
@@ -375,6 +376,7 @@ def _split_matchup(text: str) -> tuple[str, str] | None:
     return None
 
 
+@functools.lru_cache(maxsize=1 << 16)  # ~200 patterns per call, for the same titles again and again
 def _find_league(*texts: str | None) -> tuple[str, str, re.Pattern] | None:
     blob = " | ".join(t for t in texts if t)
     for code, name, rx in _LEAGUE_RES:

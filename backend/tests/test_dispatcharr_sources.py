@@ -191,7 +191,7 @@ def test_mapping_after_import(env, monkeypatch):
         auto.mappings.append(ChannelMapping(source_id=teamarr.id, xmltv_id="fs1.old", auto=True))
         new_id = s.query(Source).filter_by(name="New").one().id
     calls = []
-    monkeypatch.setattr(scheduler, "_load", lambda sid, download, parent=None: Outcome.LOADED)
+    monkeypatch.setattr(scheduler, "_load", lambda sid, download, parent=None, map_channels=None: Outcome.LOADED)
     monkeypatch.setattr(scheduler, "auto_map", lambda s, t, **kw: calls.append(kw) or {"created": 2})
     reloads = []
     monkeypatch.setattr(scheduler, "request_reload", lambda delay=10: reloads.append(delay))

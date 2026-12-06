@@ -15,6 +15,7 @@ import shutil
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -23,7 +24,7 @@ from sqlalchemy import delete, insert, select
 from .. import config, progress, settings_store
 from ..db import session_scope
 from ..models import ChannelMapping, OutputChannel, Source, SourceChannel, SourceProgramme
-from .xmltv_parser import fill_missing_stops, parse_file
+from .xmltv_parser import ParsedChannel, fill_missing_stops, parse_file
 
 log = logging.getLogger(__name__)
 
@@ -149,20 +150,22 @@ def guide_window() -> tuple[int, int]:
     return now - int(past * 3600), now + int(days * 86400)
 
 
-def refresh_source(source_id: int, download: bool = True) -> Outcome:
-    """Fetch (optional) and load a source. A download that turns out unchanged skips reading."""
+def refresh_source(source_id: int, download: bool = True, map_channels: Callable[[], int] | None = None) -> Outcome:
+    """Fetch (optional) and load a source. A download that turns out unchanged skips reading.
+    `map_channels`: maps the source's new channels, returning how many mappings it made. It runs
+    once the file's channel list is read, so the same read keeps the new mappings' programmes."""
     lock = _locks[source_id]
     if not lock.acquire(blocking=False):
         log.info("Source %s is already refreshing", source_id)
         progress.set_result(message="Already being updated")
         return Outcome.BUSY
     try:
-        return _refresh(source_id, download)
+        return _refresh(source_id, download, map_channels)
     finally:
         lock.release()
 
 
-def _refresh(source_id: int, download: bool) -> Outcome:
+def _refresh(source_id: int, download: bool, map_channels: Callable[[], int] | None) -> Outcome:
     with session_scope() as s:
         src = s.get(Source, source_id)
         if src is None:
@@ -208,7 +211,9 @@ def _refresh(source_id: int, download: bool) -> Outcome:
         try:
             # After "not modified" the cached copy is what gets read, so its hash on file still applies.
             info = {"url": location, **(fetched if fetched is not None else {"hash": state.get("hash")})}
-            _load(source_id, download, candidate, tmp, offset, info if download else None)
+            late = _load(source_id, download, candidate, tmp, offset, info if download else None, map_channels)
+            if late and map_channels():  # channels listed after programmes: read again for the new ones
+                _load(source_id, False, cache, tmp, offset, None)
             global _saves
             _saves += 1
             return Outcome.LOADED
@@ -250,13 +255,43 @@ def _failed(source_id: int, download: bool, exc: Exception) -> None:
             src.fail_count = (src.fail_count or 0) + 1
 
 
-def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: int, fetched: dict | None) -> None:
+def _save_channels(s, source_id: int, channels: list[ParsedChannel]) -> int:
+    """Replace the source's channel list; returns how many channels it has."""
+    s.execute(delete(SourceChannel).where(SourceChannel.source_id == source_id))
+    seen: set[str] = set()
+    rows = []
+    for ch in channels:
+        if ch.xmltv_id not in seen:
+            seen.add(ch.xmltv_id)
+            rows.append({"source_id": source_id, "xmltv_id": ch.xmltv_id, "names": ch.names, "icon": ch.icon})
+    if rows:
+        s.execute(insert(SourceChannel), rows)
+    return len(rows)
+
+
+def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: int, fetched: dict | None,
+          map_channels: Callable[[], int] | None = None) -> bool:
     """Parse the downloaded (or cached) copy and replace the source's data. Call with load_lock held.
-    `fetched` describes a new download (url, validators, hash); None for a reload of the cached copy."""
+    `fetched` describes a new download (url, validators, hash); None for a reload of the cached copy.
+    Returns whether the file listed channels after its programmes, too late for `map_channels`."""
     cache = cached_path(source_id)
     wanted = wanted_channel_ids(source_id)
     window = guide_window()
     per_channel: dict[str, list[tuple[int, int, dict]]] = defaultdict(list)
+
+    def channels_read(channels: list[ParsedChannel]) -> set[str] | None:
+        """Map the new channels before any programme is read, so this one read keeps theirs."""
+        nonlocal wanted
+        progress.update(stage="Mapping channels")
+        with session_scope() as s:
+            _save_channels(s, source_id, channels)
+        if not map_channels():
+            progress.update(stage="Reading")
+            return None
+        wanted = wanted_channel_ids(source_id)
+        progress.update(stage="Reading")
+        return wanted
+
     progress.update(stage="Reading", done=0, total=candidate.stat().st_size, unit="bytes")
     result = parse_file(
         candidate,
@@ -265,6 +300,7 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
         offset_minutes=offset,
         window=window,
         on_progress=lambda pos, size: progress.update(done=pos, total=size),
+        on_channels=channels_read if map_channels else None,
     )
     if not result.channels and result.programmes == 0:
         raise ValueError("Source contains no channels or programmes")
@@ -291,16 +327,7 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
                 rows.append({"source_id": source_id, "xmltv_id": cid, "start": start, "stop": stop, "data": data})
 
     with session_scope() as s:
-        s.execute(delete(SourceChannel).where(SourceChannel.source_id == source_id))
-        seen: set[str] = set()
-        ch_rows = []
-        for ch in result.channels:
-            if ch.xmltv_id in seen:
-                continue
-            seen.add(ch.xmltv_id)
-            ch_rows.append({"source_id": source_id, "xmltv_id": ch.xmltv_id, "names": ch.names, "icon": ch.icon})
-        if ch_rows:
-            s.execute(insert(SourceChannel), ch_rows)
+        channel_count = _save_channels(s, source_id, result.channels)
         s.execute(delete(SourceProgramme).where(SourceProgramme.source_id == source_id))
         for i in range(0, len(rows), 5000):
             s.execute(insert(SourceProgramme), rows[i : i + 5000])
@@ -315,7 +342,7 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
                 src.fail_count = (src.fail_count or 0) + 1
             else:
                 src.failing_since, src.fail_count = None, 0
-        src.channel_count = len(ch_rows)
+        src.channel_count = channel_count
         src.programme_count = result.programmes
         src.data_start, src.data_end = result.data_start, result.data_end
         state = dict(src.fetch_state or {})
@@ -327,7 +354,8 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
             state["complete"] = cut_off is None
             if cut_off is None:
                 state["complete_at"] = now
-        src.fetch_state = {**state, "offset": offset, "loaded_until": window[1]}
+        # read_for: the channels this read kept programmes for (see reload_needed)
+        src.fetch_state = {**state, "offset": offset, "loaded_until": window[1], "read_for": sorted(wanted)}
 
     if candidate is tmp:
         tmp.replace(cache)
@@ -337,6 +365,31 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
     )
     progress.set_result(message=f"{len(result.channels):,} channels, {result.programmes:,} programmes read, "
                                 f"{len(rows):,} kept")
+    return result.late_channels and map_channels is not None
+
+
+def reload_needed(source_id: int) -> bool:
+    """After a channel or mapping change, whether the source's file must be read again: only if it
+    should now keep programmes for a channel it wasn't read for (or its time offset changed, or the
+    guide window moved well past the last read). Channels no longer wanted just lose their programmes."""
+    wanted = wanted_channel_ids(source_id)
+    with load_lock, session_scope() as s:
+        src = s.get(Source, source_id)
+        if src is None:
+            return False
+        state = src.fetch_state or {}
+        read_for = state.get("read_for")
+        if read_for is None or not cached_path(source_id).exists():
+            return True
+        if wanted - set(read_for) or _needs_reading(state, src.time_offset_minutes, src.data_end, guide_window()[1]):
+            return True
+        gone = set(read_for) - wanted
+        if gone:
+            s.execute(delete(SourceProgramme).where(SourceProgramme.source_id == source_id,
+                                                    SourceProgramme.xmltv_id.in_(gone)))
+            src.fetch_state = {**state, "read_for": sorted(wanted)}
+            log.info("Source %s: dropped %d channel(s) without reading it again", source_id, len(gone))
+    return False
 
 
 def describe_error(exc: Exception) -> str:

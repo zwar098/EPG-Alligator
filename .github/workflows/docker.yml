@@ -1,4 +1,6 @@
-# Tests every push and pull request; publishes the Docker image when they pass.
+# Tests pull requests and pushes to main and tags, then publishes the Docker image when they pass.
+# Pushes to dev skip the tests (they're run locally before pushing) and publish straight away;
+# pull requests from dev into main are tested here.
 #   A version tag (v0.2.0) -> ghcr.io/zwar098/epg-alligator:0.2.0, :0.2 and :latest, then a GitHub Release
 #                             (a pre-release tag such as v0.2.0-beta.1: only :0.2.0-beta.1, and a pre-release)
 #   A push to main or dev  -> :main or :dev
@@ -19,6 +21,7 @@ env:
 
 jobs:
   test:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/dev'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +38,8 @@ jobs:
 
   publish:
     needs: test
-    if: github.event_name == 'push'
+    # Runs when the tests passed, or were skipped for a dev push.
+    if: github.event_name == 'push' && !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read
