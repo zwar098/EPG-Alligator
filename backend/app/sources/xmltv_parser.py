@@ -15,12 +15,16 @@ A normalized programme is a plain dict:
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import html
 import io
+import queue
 import re
+import threading
+import zlib
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -275,6 +279,93 @@ def open_maybe_gzip(path: Path) -> io.BufferedIOBase:
     return open(path, "rb")
 
 
+class _ReadAhead:
+    """Reads (and unzips) the next pieces of a file on another thread while the current one is
+    being scanned: zlib and file reads let other Python threads run, so this uses a second core."""
+
+    PIECES = 2  # read ahead at most this many CHUNKs
+
+    def __init__(self, pieces: Iterator[bytes]):
+        self.source = pieces
+        self.pieces: queue.Queue = queue.Queue(self.PIECES)
+        self.stop = threading.Event()
+        self.buf = b""
+        self.done = False
+        self.thread = threading.Thread(target=self._run, name="xmltv-read-ahead", daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        try:
+            for data in self.source:
+                if self.stop.is_set():
+                    return
+                self._put(data)
+            self._put(b"")
+        except BaseException as exc:  # noqa: BLE001 - handed to the reader, e.g. a cut-off gzip's EOFError
+            self._put(exc)
+
+    def _put(self, item) -> None:
+        while not self.stop.is_set():
+            try:
+                self.pieces.put(item, timeout=0.5)
+                return
+            except queue.Full:
+                continue
+
+    def read(self, n: int = -1) -> bytes:
+        while not self.buf and not self.done:
+            item = self.pieces.get()
+            if isinstance(item, BaseException):
+                self.done = True
+                raise item
+            if not item:
+                self.done = True
+            self.buf = item
+        if n < 0 or n >= len(self.buf):
+            out, self.buf = self.buf, b""
+        else:
+            out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def close(self) -> None:
+        self.stop.set()
+        self.thread.join()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+
+def _file_pieces(f) -> Iterator[bytes]:
+    while data := f.read(CHUNK):
+        yield data
+
+
+def _gunzip_pieces(f) -> Iterator[bytes]:
+    """A gzip file unzipped in big steps (gzip.open works in 128 KB ones, each needing Python's
+    lock, which the scanner holds through long searches). Several gzip members follow on."""
+    d = zlib.decompressobj(31)
+    pending = b""
+    while True:
+        if not pending:
+            pending = f.read(4 << 20)
+            if not pending:
+                if not d.eof:
+                    raise EOFError("Compressed file ended before the end-of-stream marker was reached")
+                return
+        if d.eof:  # the next member, unless what follows is padding
+            if not pending.strip(b"\x00"):
+                pending = b""
+                continue
+            d = zlib.decompressobj(31)
+        out = d.decompress(pending, CHUNK)
+        pending = d.unconsumed_tail or d.unused_data
+        if out:
+            yield out
+
+
 class _TailReader:
     """A file being read, remembering how it ends: a download cut off partway stops mid-programme
     instead of with </tv>, and lxml's recover mode reads it without complaint."""
@@ -412,14 +503,17 @@ def parse_file(
     """
     reading = _Reading(wanted_ids, on_programme, offset_minutes, window, on_channels)
     size = path.stat().st_size
-    with open_maybe_gzip(path) as fh:
-        raw = getattr(fh, "fileobj", fh)  # the file on disk, also under gzip, so progress is by file size
+    with contextlib.ExitStack() as stack:
+        raw = stack.enter_context(open(path, "rb"))  # progress is by the file on disk, also when gzipped
+        gzipped = raw.read(2) == b"\x1f\x8b"
+        raw.seek(0)
 
         def progress() -> None:
             if on_progress:
                 on_progress(raw.tell(), size)
 
-        reader = _TailReader(fh)
+        ahead = stack.enter_context(_ReadAhead(_gunzip_pieces(raw) if gzipped else _file_pieces(raw)))
+        reader = _TailReader(ahead)
         head = reader.read(CHUNK)
         root = _root_tag(head)
         while root is None and (more := reader.read(CHUNK)):  # a long prolog (comments, DOCTYPE)
@@ -481,7 +575,8 @@ def _scan(reader, head: bytes, reading: _Reading, progress: Callable[[], None]) 
     buf, data = head, head
     while True:
         if data:  # cut after the last complete element, and keep the rest for the next round
-            cut = max(buf.rfind(_END), buf.rfind(b"</channel>"))
+            cut = buf.rfind(_END)
+            cut = max(cut, buf.rfind(b"</channel>", max(cut, 0)))  # only after it: the whole buffer is slow
             if cut < 0:
                 data = reader.read(CHUNK)
                 buf += data

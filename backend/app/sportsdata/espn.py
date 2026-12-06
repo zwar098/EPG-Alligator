@@ -208,6 +208,14 @@ class Team:
     def score(self, name: str) -> int:
         """How surely a listing's team name means this team, 0-100. Stricter than a loose fuzzy
         match: "Texas" must not pass for "Texas A&M", but "Iowa State" is "Iowa State Cyclones"."""
+        # Remembered per team (a build matches the same names against the same teams again and
+        # again); kept outside the dataclass fields, so it isn't saved with the team.
+        scores = self.__dict__.setdefault("_scores", {})
+        if (known := scores.get(name)) is None:
+            known = scores[name] = self._score(name)
+        return known
+
+    def _score(self, name: str) -> int:
         n = norm_name(name)
         if len(n) < 3 or self.tbd:
             return 0

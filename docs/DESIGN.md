@@ -125,7 +125,12 @@ file, so UTF-8 files are searched as raw text, 8 MB at a time. Programme start t
 programme's channel and times (for the source's dates and which channels have listings); only the
 programmes of wanted channels are parsed as XML. Unusual quoting falls back to a careful attribute
 scan for that part of the file, and other encodings go through lxml's iterparse. Gzipped copies
-stay compressed on disk and are unzipped as they're read.
+stay compressed on disk and are unzipped as they're read, by a read-ahead thread (`_ReadAhead`)
+that unzips the next pieces with zlib in big steps while the scanner works on the current one.
+
+During a build, `parse_sports` remembers its answers while the leagues learned from shows and
+the team index stay the same (each has a version counter), and each ESPN `Team` remembers how
+well listing names matched it: a build asks the same questions about a listing many times.
 
 A download's new channels are mapped as soon as its channel list is read (`parse_file`'s
 `on_channels`; XMLTV lists channels first), so the same read keeps the new mappings' programmes.

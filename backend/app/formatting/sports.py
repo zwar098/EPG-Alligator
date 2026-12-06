@@ -10,6 +10,7 @@ first, the usual convention for soccer listings.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import re
 from dataclasses import dataclass
@@ -447,10 +448,36 @@ def _strip_league(team: str, rx: re.Pattern | None) -> str:
     return team[m.end():].strip(" -–:,.") if m and m.end() < len(team) else team
 
 
+# parse_sports' answers, while the leagues learned from shows and the team index stay the same:
+# a build asks about each listing several times (sorting, notes, replays, college games...).
+_parsed: dict[tuple, SportsInfo] = {}
+_parsed_for: tuple[int, int] = (-1, -1)
+PARSED_LIMIT = 100_000
+
+
 def parse_sports(title: str | None, sub_title: str | None, categories: list[str] | None = None,
                  league_code: str | None = None, hints: bool = True) -> SportsInfo:
     """`league_code`: the league ESPN found these teams playing in at the listing's time (college
-    games whose listing doesn't say). `hints`: use the leagues learned from the show's other listings."""
+    games whose listing doesn't say). `hints`: use the leagues learned from the show's other listings.
+    Each call gets its own copy, which the caller may change."""
+    global _parsed, _parsed_for
+    state = (_show_leagues_version, teamindex.version())
+    if state != _parsed_for or len(_parsed) >= PARSED_LIMIT:
+        _parsed, _parsed_for = {}, state
+    try:
+        key = (title, sub_title, tuple(categories) if categories else None, league_code, hints)
+        info = _parsed.get(key)
+    except TypeError:  # something unhashable: just work it out
+        return _parse_sports(title, sub_title, categories, league_code, hints)
+    if info is None:
+        info = _parse_sports(title, sub_title, categories, league_code, hints)
+        if state == (_show_leagues_version, teamindex.version()):  # unless the index loaded meanwhile
+            _parsed[key] = info
+    return dataclasses.replace(info)
+
+
+def _parse_sports(title: str | None, sub_title: str | None, categories: list[str] | None,
+                  league_code: str | None, hints: bool) -> SportsInfo:
     info = SportsInfo()
     league = _find_league(title, sub_title, *(categories or []))
     if league:
@@ -739,6 +766,7 @@ def _efl_division(away: str, home: str) -> str:
 # league in some listings' categories, or uses full team names in others ("New York Yankees at
 # Arizona Diamondbacks"); its "Giants at Angels" listing says neither, but is the same show.
 _show_leagues: dict[str, str] = {}
+_show_leagues_version = 0
 SHOW_MIN_LISTINGS = 2  # listings of a show that must agree on its league
 SHOW_MIN_SHARE = 0.8  # and the share of its game listings with a league that name that one
 _SHOW_SEP = re.compile(r"\s+[-–|]\s+|:\s+")
@@ -790,8 +818,9 @@ def learn_show_leagues(listings) -> dict[str, str]:
 
 
 def set_show_leagues(learned: dict[str, str]) -> None:
-    global _show_leagues
+    global _show_leagues, _show_leagues_version
     _show_leagues = dict(learned)
+    _show_leagues_version += 1
 
 
 def is_game(title: str | None, sub_title: str | None, categories: list[str] | None = None,

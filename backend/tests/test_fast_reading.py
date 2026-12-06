@@ -192,3 +192,20 @@ def test_reloads_read_only_for_gained_channels(source):
         src = s.get(Source, sid)
         src.fetch_state = {k: v for k, v in src.fetch_state.items() if k != "read_for"}
     assert reload_needed(sid)
+
+
+def test_a_cut_off_gzip_still_fails_while_reading_ahead(tmp_path):
+    """Unzipping happens on another thread; its errors reach the reader as before."""
+    import gzip
+
+    f = tmp_path / "cut.xml.gz"
+    whole = gzip.compress(AWKWARD.encode() * 1)
+    f.write_bytes(whole[: len(whole) // 2])
+    with pytest.raises(EOFError):
+        read(f, {"single.us"})
+    bad = tmp_path / "bad.xml"
+    bad.write_text("<html/>")
+    with pytest.raises(ValueError):  # stopping early leaves no thread behind
+        read(bad, None)
+    import threading
+    assert not [t for t in threading.enumerate() if t.name == "xmltv-read-ahead"]
