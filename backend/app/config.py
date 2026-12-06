@@ -12,7 +12,7 @@ DB_PATH = DATA_DIR / "epg-alligator.db"
 # Built frontend (copied into the image by the Dockerfile).
 STATIC_DIR = Path(os.environ.get("EPGAGG_STATIC_DIR", Path(__file__).resolve().parent.parent / "static"))
 
-APP_VERSION = os.environ.get("EPGAGG_VERSION", "0.1.0")
+APP_VERSION = os.environ.get("EPGAGG_VERSION", "0.2.0")
 
 
 def header_version(version: str) -> str:
