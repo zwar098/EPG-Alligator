@@ -151,8 +151,9 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> d
 
     # Settings
     portable = _portable_keys()
-    given = {k: v for k, v in (data.get("settings") or {}).items() if k in portable}
-    unknown = sorted(set(data.get("settings") or {}) - portable - LOCAL_KEYS)
+    from_file = settings_store.upgrade_settings(data.get("settings") or {})  # an older version's names
+    given = {k: v for k, v in from_file.items() if k in portable}
+    unknown = sorted(set(from_file) - portable - LOCAL_KEYS)
     if unknown:
         out["warnings"].append(f"{len(unknown)} setting{'s' if len(unknown) != 1 else ''} this version doesn't know "
                                f"were skipped ({', '.join(unknown[:5])}{'…' if len(unknown) > 5 else ''})")

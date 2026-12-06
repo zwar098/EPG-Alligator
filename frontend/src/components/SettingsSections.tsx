@@ -1,20 +1,20 @@
 // Controlled setting groups shared by the first-run wizard and the Settings page.
-import { Settings } from "../api";
-import { Choice, Field, Toggle } from "./ui";
+import { useEffect, useState } from "react";
+import cronstrue from "cronstrue";
+import { Settings, api } from "../api";
+import { Choice, Field, Toggle, fmtShortDate, fmtTime } from "./ui";
 
 type Props = { s: Settings; set: (patch: Partial<Settings>) => void; advanced?: boolean };
 
 export function GuideSettings({ s, set, advanced }: Props) {
   return (
+    <div className="stack">
     <div className="grid-2">
       <Field label="Days of guide data" hint="How far ahead the output reaches (1–21).">
         <input type="number" min={1} max={21} value={s.guide_days} onChange={(e) => set({ guide_days: Number(e.target.value) })} />
       </Field>
       <Field label="Hours of past programmes to keep" hint="Lets players show what is already on.">
         <input type="number" min={0} max={48} value={s.guide_past_hours} onChange={(e) => set({ guide_past_hours: Number(e.target.value) })} />
-      </Field>
-      <Field label="Rebuild the guide every (minutes)" hint="Builds also run after each source refresh.">
-        <input type="number" min={5} value={s.build_interval_minutes} onChange={(e) => set({ build_interval_minutes: Number(e.target.value) })} />
       </Field>
       <Field label="Sync Dispatcharr channels every (minutes)">
         <input type="number" min={5} value={s.dispatcharr_sync_minutes} onChange={(e) => set({ dispatcharr_sync_minutes: Number(e.target.value) })} />
@@ -27,6 +27,130 @@ export function GuideSettings({ s, set, advanced }: Props) {
           <input type="number" min={1} max={10} value={s.max_parallel_downloads} onChange={(e) => set({ max_parallel_downloads: Number(e.target.value) })} />
         </Field>
       )}
+    </div>
+    <RebuildSchedule s={s} set={set} />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ rebuild schedule
+
+const SCHEDULE_PRESETS: [string, string][] = [
+  ["Every hour", "0 * * * *"],
+  ["Every 2 hours", "0 */2 * * *"],
+  ["Every 4 hours", "0 */4 * * *"],
+  ["Every 6 hours", "0 */6 * * *"],
+  ["Daily at midnight", "0 0 * * *"],
+  ["Daily at 6 AM", "0 6 * * *"],
+];
+const MIN_GAP_MINUTES = 5; // as the server (cron.py)
+
+const cronParts = (expr: string) => expr.trim().split(/\s+/).filter(Boolean);
+
+/** The values a cron field allows ("*\/15", "1-5", "0,30"), or null if it can't be read. */
+function expand(field: string, low: number, high: number): number[] | null {
+  const out = new Set<number>();
+  for (const part of field.split(",")) {
+    const m = /^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/.exec(part);
+    if (!m) return null;
+    const step = Number(m[2] ?? 1);
+    let [a, b] = m[1] === "*" ? [low, high] : m[1].split("-").map(Number);
+    if (b === undefined) b = m[2] ? high : a;
+    if (step < 1 || a < low || b > high || a > b) return null;
+    for (let v = a; v <= b; v += step) out.add(v);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+
+/** The shortest time between two runs within a day, in minutes (null: can't tell here). */
+function shortestGap(parts: string[]): number | null {
+  const minutes = expand(parts[0], 0, 59);
+  const hours = expand(parts[1], 0, 23);
+  if (!minutes || !hours) return null;
+  const times = hours.flatMap((h) => minutes.map((m) => h * 60 + m));
+  let gap = Infinity;
+  for (let i = 1; i < times.length; i++) gap = Math.min(gap, times[i] - times[i - 1]);
+  if (parts.slice(2).every((p) => p === "*")) gap = Math.min(gap, 1440 - times[times.length - 1] + times[0]); // into the next day
+  return gap;
+}
+
+/** What's wrong with a rebuild schedule, as far as the page can tell (the server checks it too). */
+export function cronProblem(expr: string): string | null {
+  const parts = cronParts(expr);
+  if (parts.length !== 5) return "A cron expression has five parts: minute, hour, day of the month, month and day of the week, such as “0 * * * *”";
+  try {
+    cronstrue.toString(expr, { throwExceptionOnParseError: true });
+  } catch (e) {
+    return String(e).replace(/^Error:\s*/, "");
+  }
+  if (!["*", "?"].includes(parts[2]) && !["*", "?"].includes(parts[4])) return "Set the day of the month or the day of the week, not both";
+  const gap = shortestGap(parts);
+  if (gap !== null && gap < MIN_GAP_MINUTES) return `Rebuilding more often than every ${MIN_GAP_MINUTES} minutes isn't allowed`;
+  return null;
+}
+
+/** What keeps these settings from being saved, if anything (Save is greyed out with it). */
+export function settingsProblem(s: Settings): string | null {
+  return s.build_cron !== undefined ? cronProblem(s.build_cron) : null;
+}
+
+function fmtRun(epoch: number): string {
+  const sameDay = new Date(epoch * 1000).toDateString() === new Date().toDateString();
+  return sameDay ? fmtTime(epoch) : `${fmtShortDate(epoch)}, ${fmtTime(epoch)}`;
+}
+
+function RebuildSchedule({ s, set }: Props) {
+  const expr = s.build_cron ?? "";
+  const local = cronProblem(expr);
+  const [server, setServer] = useState<{ expr: string; error: string | null; next: number[] } | null>(null);
+  useEffect(() => {
+    if (local) return;
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      const q = `expr=${encodeURIComponent(expr)}&tz=${encodeURIComponent(s.timezone || "")}`;
+      api.get<{ ok: boolean; error: string | null; next: number[] }>(`/api/settings/cron?${q}`).then(
+        (r) => !cancelled && setServer({ expr, error: r.error, next: r.next }),
+        () => undefined,
+      );
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [expr, s.timezone, local]);
+  const checked = server && server.expr === expr ? server : null;
+  const problem = local ?? checked?.error ?? null;
+  const words = local ? null : cronstrue.toString(expr, { verbose: true });
+  const tidy = cronParts(expr).join(" ");
+  return (
+    <div className="stack-sm">
+      <Field
+        label="Rebuild schedule (cron)"
+        hint={`Minute, hour, day of the month, month, day of the week, in the guide's time zone (${s.timezone || "UTC"}). Builds also run after source updates.`}
+      >
+        <input className="mono" value={expr} spellCheck={false} onChange={(e) => set({ build_cron: e.target.value })} />
+      </Field>
+      {problem ? (
+        <span className="error-text small">{problem}</span>
+      ) : (
+        <span className="muted small">
+          {words}
+          {checked && checked.next.length > 0 && <> · Next: {checked.next.map(fmtRun).join(", ")}</>}
+        </span>
+      )}
+      <div className="row wrap gap schedule-presets">
+        {SCHEDULE_PRESETS.map(([label, value]) => (
+          <button key={value} type="button" className={`btn small${tidy === value ? " active" : ""}`} onClick={() => set({ build_cron: value })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <Toggle
+        checked={s.skip_build_if_recent}
+        onChange={(v) => set({ skip_build_if_recent: v })}
+        label="Skip a scheduled build right after another"
+        hint="When a build finished in the last 15 minutes (after a source update, say) or is running, the scheduled one is skipped. Off: it always builds on schedule."
+      />
     </div>
   );
 }

@@ -309,7 +309,9 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
         lambda cid, start, stop, data: per_channel[cid].append((start, stop, data)),
         offset_minutes=offset,
         window=window,
-        on_progress=lambda pos, size: progress.update(done=pos, total=size),
+        # With the unit each time: mapping new channels is a stage of its own, and "Reading" again
+        # starts without one.
+        on_progress=lambda pos, size: progress.update(done=pos, total=size, unit="bytes"),
         on_channels=channels_read if map_channels else None,
     )
     if not result.channels and result.programmes == 0:

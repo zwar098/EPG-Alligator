@@ -143,7 +143,7 @@ anything. Importing sources with "unfilled" mapping does the same per source.
 ### The build queue (`backend/app/scheduler.py`)
 
 Every build goes through `request_build`: saved formats and source options, Build now, the
-"every N minutes" timer, the end of an update or reload, and the startup build. Requests within
+rebuild schedule, the end of an update or reload, and the startup build. Requests within
 the delay collapse into one `build-soon` job. Work that downloads, saves or reloads sources runs
 inside `source_work()`; a build that comes due while any is going on waits, and runs once when
 the last one finishes (the activity panel shows it queued, "waits for the source updates").
@@ -151,8 +151,20 @@ the last one finishes (the activity panel shows it queued, "waits for the source
 While a build runs, requests are dropped, except that one more build follows it when something
 changed that it didn't see: a source saved after it read the sources (`ingest.saves()` against
 the count the build noted) or settings and formats saved after it started
-(`request_build(changed=True)` against `pipeline.inputs()["settings_at"]`). The timer counts
-from the last build, so it doesn't fire right after one a source update started.
+(`request_build(changed=True)` against `pipeline.inputs()["settings_at"]`).
+
+The rebuild schedule (`build_cron`, `backend/app/cron.py`) is a five-part cron expression run in
+the guide's time zone (default `0 * * * *`, on the hour). Cron's meaning is kept where
+APScheduler's differs: days of the week count from Sunday (0 or 7) and are passed as names, and
+setting both the day of the month and the day of the week is refused (cron runs when either
+matches; APScheduler would need both). A schedule that runs more often than every 5 minutes is
+refused, by the Settings page as it's typed and by `PUT /api/settings`; `GET /api/settings/cron`
+gives the next three runs. The old "rebuild every N minutes" setting turns into the nearest
+schedule when the database or a backup file is read (`settings_store.upgrade_settings`: 30 →
+`*/30 * * * *`, 120 → `0 */2 * * *`). The schedule keeps to the clock rather than counting from
+the last build, so with "Skip a scheduled build right after another" (`skip_build_if_recent`, on
+by default) a scheduled build is skipped when one finished in the last 15 minutes (after a source
+update, say) or is running.
 
 ### Progress (`backend/app/progress.py`, `GET /api/activity`)
 

@@ -6,7 +6,7 @@ import { BackupSection } from "../components/Backup";
 import DispatcharrForm from "../components/DispatcharrForm";
 import NotificationSettings from "../components/NotificationSettings";
 import TmdbSettings from "../components/TmdbSettings";
-import { AssignSettings, GuideSettings, IgnoreSettings, MergeSettings } from "../components/SettingsSections";
+import { AssignSettings, GuideSettings, IgnoreSettings, MergeSettings, settingsProblem } from "../components/SettingsSections";
 import { ErrorNote, Field, PageHeader, Toggle, timeAgo, useAction, useApi } from "../components/ui";
 
 export default function Settings() {
@@ -191,7 +191,7 @@ function DraftSection({ title, settings, onSaved, render, extra }: {
         <div className="row gap end">
           {extra}
           {saved && <span className="muted small">Saved</span>}
-          <button className="btn primary" disabled={!dirty || busy} onClick={save}>
+          <button className="btn primary" disabled={!dirty || busy || settingsProblem(draft) !== null} onClick={save}>
             Save
           </button>
         </div>

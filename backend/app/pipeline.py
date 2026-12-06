@@ -133,6 +133,21 @@ def _tmdb_stage(ready: list, formatter: Formatter, opts: tmdb_enrich.Options, wa
         tmdb.save_cache()
 
 
+STOPPED_MESSAGE = "The app restarted before this build finished. The guide still comes from the last finished build."
+
+
+def mark_stopped() -> int:
+    """At startup: builds still "running" were cut short by a restart or crash. Returns how many."""
+    with session_scope() as s:
+        runs = s.scalars(select(BuildRun).where(BuildRun.status == "running")).all()
+        for run in runs:
+            run.status = "stopped"
+            run.message = STOPPED_MESSAGE
+    if runs:
+        log.info("Marked %d build(s) interrupted by a restart as stopped", len(runs))
+    return len(runs)
+
+
 def build() -> int | None:
     """Run a build. Returns the BuildRun id, or None if a build is already running."""
     if not _build_lock.acquire(blocking=False):

@@ -206,6 +206,28 @@ def test_an_unchanged_download_still_reads_for_a_channel_mapped_since(source):
     assert refresh_source(sid) is Outcome.UNCHANGED and len(reads) == 2
 
 
+def test_reading_keeps_its_unit_after_mapping_channels(source, monkeypatch):
+    # Mapping new channels is a stage of its own; "Reading" again must still count in bytes
+    # (the activity panel showed "311723209 of 311723209" without it).
+    from app import progress
+    sid, path, chans, reads, base = source
+    monkeypatch.setattr(xmltv_parser, "CHUNK", 64)  # progress after every few elements
+    path.write_text(guide(True, base))
+    seen = []
+    real = progress.update
+
+    def update(*a, **kw):
+        real(*a, **kw)
+        task = next((t for t in progress.snapshot()["running"] if t["key"] == "refresh"), None)
+        if task and task["stage"] == "Reading" and task["done"]:
+            seen.append(task["unit"])
+    monkeypatch.setattr(progress, "update", update)
+    progress.reset()
+    with progress.track("refresh", "Updating"):
+        assert refresh_source(sid, map_channels=mapper(sid, chans, "b")) is Outcome.LOADED
+    assert seen and set(seen) == {"bytes"}
+
+
 def test_a_cut_off_gzip_still_fails_while_reading_ahead(tmp_path):
     """Unzipping happens on another thread; its errors reach the reader as before."""
     import gzip

@@ -11,8 +11,8 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import alerts, auth, config, ignore, pipeline, scheduler, settings_store
-from ..db import get_session
+from .. import alerts, auth, config, cron, ignore, pipeline, scheduler, settings_store
+from ..db import get_session, session_scope
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
 from ..dispatcharr.sync import sync_channels
 from ..formatting import notetext
@@ -189,6 +189,13 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
         if not 0 <= years <= 100:
             raise HTTPException(400, "Years a film counts as new must be between 0 and 100")
         values["new_film_years"] = years
+    if "build_cron" in values:
+        try:
+            values["build_cron"] = cron.check(values["build_cron"], values.get("timezone") or _saved_timezone())
+        except cron.CronError as exc:
+            raise HTTPException(400, f"Rebuild schedule: {exc}") from exc
+    if "skip_build_if_recent" in values:
+        values["skip_build_if_recent"] = bool(values["skip_build_if_recent"])
     if "guide_days" in values:
         days = float(values["guide_days"])
         if not 1 <= days <= 21:
@@ -213,6 +220,23 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
     if "notify_urls" in values:
         values["notify_urls"] = "\n".join(alerts.urls(values))
     return values
+
+
+def _saved_timezone() -> str | None:
+    with session_scope() as s:
+        return settings_store.get(s, "timezone")
+
+
+@router.get("/settings/cron", dependencies=protected)
+def cron_preview(expr: str = "", tz: str | None = None):
+    """Whether a rebuild schedule can be used, and its next runs (epoch seconds): for the Settings
+    page, as it's typed."""
+    tz = tz or _saved_timezone()
+    try:
+        expr = cron.check(expr, tz)
+    except cron.CronError as exc:
+        return {"ok": False, "error": str(exc), "next": []}
+    return {"ok": True, "error": None, "next": [int(t.timestamp()) for t in cron.next_runs(expr, tz)]}
 
 
 @router.put("/settings", dependencies=protected)
