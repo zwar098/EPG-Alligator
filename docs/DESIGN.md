@@ -1127,7 +1127,10 @@ connection first, with the file's address, sign-in kind and username filled in, 
 Every push and pull request runs the backend tests on GitHub Actions; only when they pass is an
 image built, for linux/amd64 and linux/arm64, and pushed to `ghcr.io/zwar098/epg-alligator`:
 
-- A version tag `v0.2.0` publishes `0.2.0`, `0.2` and `latest`, so `latest` is always a release.
+- A version tag `v0.2.0` publishes `0.2.0`, `0.2` and `latest`, so `latest` is always a release,
+  then creates the GitHub Release: "EPG Alligator 0.2.0", with the image to pull and notes GitHub
+  writes from the pull requests merged since the last release. A pre-release tag (`v0.2.0-beta.1`)
+  publishes only its own tag and is marked a pre-release.
 - A push to `main` or `dev` publishes `main` or `dev`.
 - Pull requests only run the tests.
 
