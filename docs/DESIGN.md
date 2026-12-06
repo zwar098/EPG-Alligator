@@ -199,7 +199,8 @@ matches anything).
    four airings of one NLL game a night; the first stays as it is, and the same teams the next
    day are another game of a series); and a Classic is a Repeat. These show on the Guide page as
    guesses. With "Live replaces New" (on by default) a live listing isn't also marked New in the
-   guide file.
+   guide file, and with "Premiere replaces New" (on by default) neither is a premiere. A premiere
+   the guide doesn't show (its type's Premiere flag is off, or an old film's) keeps New.
 4. A slot that still has no categories notes those of another source's programme in the same
    slot under a different title, when their times line up (overlapping 90% of the longer one):
    sources name the same broadcast differently ("Bath Rugby v Bristol Bears" / "PREM Rugby").

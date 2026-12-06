@@ -66,6 +66,12 @@ export function MergeSettings({ s, set, advanced }: Props) {
         label="Live replaces New"
         hint="A listing marked Live isn't also marked New in the guide: live already means new, and one badge is less clutter."
       />
+      <Toggle
+        checked={s.premiere_replaces_new}
+        onChange={(v) => set({ premiere_replaces_new: v })}
+        label="Premiere replaces New"
+        hint="A listing marked Premiere isn't also marked New in the guide: a premiere is new already, and one badge is less clutter."
+      />
       {advanced && (
         <div className="grid-2">
           <Field

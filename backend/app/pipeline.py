@@ -80,6 +80,7 @@ def formatter_inputs(values: dict, formats: dict | None = None) -> dict:
         "drop_sponsors": values.get("drop_sponsors", True),
         "sponsor_lines": notetext.sponsor_lines(values),
         "live_replaces_new": values.get("live_replaces_new", True),
+        "premiere_replaces_new": values.get("premiere_replaces_new", True),
         "own_team_names": values.get("own_team_names") or "",
     }
 
