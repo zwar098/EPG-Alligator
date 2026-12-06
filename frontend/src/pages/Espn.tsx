@@ -249,16 +249,23 @@ function When({ l }: { l: EspnListing }) {
   );
 }
 
-/** A game's airings: the first one's day (and its time and channel when they're all on one
- * channel), then how many there are, to open the rest. */
+const SPAN = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+/** The days a game's airings span ("Dec 6 – 13", or "Sun, Dec 6" for one day), where they are
+ * (the channel, or how many), and how many airings, to open them. Nothing that holds for only some. */
 function Airings({ listings, open }: { listings: EspnListing[]; open: boolean }) {
+  const first = listings[0];
+  const last = listings[listings.length - 1];
+  const oneDay = fmtShortDate(first.start) === fmtShortDate(last.start);
   const channels = new Set(listings.map((l) => l.channel)).size;
   return (
     <>
-      {channels > 1 ? <span className="nowrap">{fmtShortDate(listings[0].start)}</span> : <When l={listings[0]} />}
+      <span className="nowrap">
+        {oneDay ? fmtShortDate(first.start) : SPAN.formatRange(new Date(first.start * 1000), new Date(last.start * 1000))}
+      </span>
+      <div className="muted small">{channels > 1 ? `${channels} channels` : `${first.number ? `${first.number} ` : ""}${first.channel}`}</div>
       <button type="button" className="link-btn small espn-airings" aria-expanded={open}>
         {open ? "▾" : "▸"} {listings.length} airings
-        {channels > 1 && ` · ${channels} channels`}
       </button>
     </>
   );
