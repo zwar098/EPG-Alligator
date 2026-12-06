@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 
 // ------------------------------------------------------------------ data hooks
@@ -180,5 +180,55 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
       </div>
       {actions && <div className="row gap">{actions}</div>}
     </header>
+  );
+}
+
+export type MenuItem = { label: string; hint?: string; onClick: () => void };
+
+/** A button with a ▾ beside it that opens more choices ("Refresh" ▾ "Force full refresh"). The menu
+ * is fixed to the window, so a scrolling table doesn't cut it off. */
+export function SplitButton({ label, onClick, items, disabled, small, primary }: {
+  label: ReactNode; onClick: () => void; items: MenuItem[]; disabled?: boolean; small?: boolean; primary?: boolean;
+}) {
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const wrap = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!at) return;
+    const close = () => setAt(null);
+    const outside = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [at]);
+  const cls = `btn${small ? " small" : ""}${primary ? " primary" : ""}`;
+  const toggle = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (at) return setAt(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt({ top: r.bottom + 4, right: window.innerWidth - r.right });
+  };
+  return (
+    <span className="split-btn" ref={wrap}>
+      <button className={cls} disabled={disabled} onClick={onClick}>{label}</button>
+      <button className={`${cls} split-caret`} disabled={disabled} onClick={toggle} aria-label="More choices"
+        aria-haspopup="menu" aria-expanded={!!at}>▾</button>
+      {at && (
+        <div className="menu" role="menu" style={{ top: at.top, right: at.right }}>
+          {items.map((item) => (
+            <button key={item.label} className="menu-item" role="menuitem" onClick={() => (setAt(null), item.onClick())}>
+              <span>{item.label}</span>
+              {item.hint && <span className="muted small">{item.hint}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }

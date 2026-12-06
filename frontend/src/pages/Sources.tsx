@@ -4,7 +4,7 @@ import DispatcharrImport from "../components/DispatcharrImport";
 import Outage from "../components/Outage";
 import SourceForm from "../components/SourceForm";
 import { SortHandle, moved, useSortable } from "../components/Sortable";
-import { ErrorNote, Modal, PageHeader, SourceStatus, fmtDateTime, fmtShortDate, timeAgo, useAction, useApi } from "../components/ui";
+import { ErrorNote, Modal, PageHeader, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, timeAgo, useAction, useApi } from "../components/ui";
 
 export default function Sources() {
   const sources = useApi<Source[]>("/api/sources", 5000);
@@ -132,9 +132,10 @@ export default function Sources() {
                   {s.data_end ? <>until {fmtShortDate(s.data_end)}</> : <span className="muted">—</span>}
                 </td>
                 <td className="nowrap">
-                  <button className="btn small" disabled={s.status === "fetching"} onClick={() => act(() => api.post(`/api/sources/${s.id}/refresh`))}>
-                    Refresh
-                  </button>{" "}
+                  <SplitButton small label="Refresh" disabled={s.status === "fetching"}
+                    onClick={() => act(() => api.post(`/api/sources/${s.id}/refresh`))}
+                    items={[{ label: "Force full refresh", hint: "Download the whole file and read it, changed or not",
+                      onClick: () => act(() => api.post(`/api/sources/${s.id}/refresh?force=true`)) }]} />{" "}
                   <button className="btn small" onClick={() => setEditing(s)}>Edit</button>{" "}
                   <button className="btn small danger" onClick={() => setConfirmDelete(s)}>Delete</button>
                 </td>

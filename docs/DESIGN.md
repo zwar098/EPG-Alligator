@@ -107,7 +107,8 @@ download. Servers that always send the file (Teamarr generates it per request) a
 the hash. Either way an unchanged source is not read again, unless its time offset changed or
 the guide window has moved at least 6 hours past `loaded_until` while the file has programmes
 beyond it. A changed URL starts over without validators. "Refresh all" only rebuilds when at
-least one source actually changed. `fetch_state.read_for` lists the channels the last read kept
+least one source actually changed. "Force full refresh" (the ▾ beside a source's Refresh, or beside Refresh all) sends no
+validators and reads the file even when its hash matches (`force=true` on both endpoints). `fetch_state.read_for` lists the channels the last read kept
 programmes for. A reload after channel, mapping or ignore changes only reads a source that should
 now keep a channel not in that list (or whose offset or window moved on, as above); channels
 no longer wanted just have their programmes deleted, and other sources are left alone.

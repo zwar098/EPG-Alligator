@@ -150,8 +150,10 @@ def guide_window() -> tuple[int, int]:
     return now - int(past * 3600), now + int(days * 86400)
 
 
-def refresh_source(source_id: int, download: bool = True, map_channels: Callable[[], int] | None = None) -> Outcome:
-    """Fetch (optional) and load a source. A download that turns out unchanged skips reading.
+def refresh_source(source_id: int, download: bool = True, map_channels: Callable[[], int] | None = None,
+                   force: bool = False) -> Outcome:
+    """Fetch (optional) and load a source. A download that turns out unchanged skips reading,
+    unless `force`: then the whole file is downloaded (no "not modified" check) and read.
     `map_channels`: maps the source's new channels, returning how many mappings it made. It runs
     once the file's channel list is read, so the same read keeps the new mappings' programmes."""
     lock = _locks[source_id]
@@ -160,12 +162,13 @@ def refresh_source(source_id: int, download: bool = True, map_channels: Callable
         progress.set_result(message="Already being updated")
         return Outcome.BUSY
     try:
-        return _refresh(source_id, download, map_channels)
+        return _refresh(source_id, download, map_channels, force)
     finally:
         lock.release()
 
 
-def _refresh(source_id: int, download: bool, map_channels: Callable[[], int] | None) -> Outcome:
+def _refresh(source_id: int, download: bool, map_channels: Callable[[], int] | None,
+             force: bool = False) -> Outcome:
     with session_scope() as s:
         src = s.get(Source, source_id)
         if src is None:
@@ -186,7 +189,7 @@ def _refresh(source_id: int, download: bool, map_channels: Callable[[], int] | N
     try:
         if download:
             if kind == "url":
-                fetched = _download(location, tmp, ua, state if same else {})
+                fetched = _download(location, tmp, ua, state if same and not force else {})
                 candidate = tmp if fetched is not None else cache
             else:
                 p = Path(location)
@@ -195,7 +198,7 @@ def _refresh(source_id: int, download: bool, map_channels: Callable[[], int] | N
                 shutil.copyfile(p, tmp)
                 fetched = {"hash": _file_hash(tmp)}
                 candidate = tmp
-            unchanged = same and (fetched is None or fetched.get("hash") == state.get("hash"))
+            unchanged = not force and same and (fetched is None or fetched.get("hash") == state.get("hash"))
             # The same cut-off copy as last time is still cut off: read it again, so it says so.
             if unchanged and state.get("complete", True) and not _needs_reading(state, offset, data_end,
                                                                                  guide_window()[1]):
