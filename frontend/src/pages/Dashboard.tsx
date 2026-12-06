@@ -136,7 +136,7 @@ function fmtDuration(seconds: number): string {
 
 const STATS: { key: keyof NonNullable<Build["stats"]>; label: string; title: string }[] = [
   { key: "tba", label: "TBA filled", title: "\"Teams TBA\" games ESPN filled in, encores included" },
-  { key: "college", label: "College", title: "College games whose league ESPN told" },
+  { key: "college", label: "Leagues found", title: "College games whose listing didn't name the league, which ESPN found (basketball, football, hockey)" },
   { key: "replays", label: "Replays", title: "Game replays ESPN marked" },
   { key: "tmdb", label: "TMDB", title: "Listings filled in from TMDB" },
 ];
@@ -161,7 +161,7 @@ function Builds({ builds }: { builds: Build[] }) {
               <tr>
                 <th>Started</th>
                 <th>Status</th>
-                <th className="num">Took</th>
+                <th className="num">Duration</th>
                 <th className="num">Channels</th>
                 <th className="num">Programmes</th>
                 {stats.map((c) => (

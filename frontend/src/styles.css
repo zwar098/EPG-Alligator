@@ -305,6 +305,10 @@ textarea { resize: vertical; }
 .gap-sm { gap: 4px; }
 .builds-panel .warnings { margin: 10px 0 0; }
 .table th.num, .table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Started fits its date; Status, Duration and the counts share the rest evenly. Narrower than
+   min-width, the table scrolls instead of squeezing the headers. */
+.builds-table { table-layout: fixed; min-width: 62rem; }
+.builds-table th:first-child { width: 12rem; }
 .builds-table th:not(:first-child), .builds-table td:not(:first-child) { text-align: center; }
 .builds-table tr.build-error td { color: #ff9b9b; font-size: 12px; padding-top: 0; text-align: left; }
 .espn-table td { vertical-align: top; }
