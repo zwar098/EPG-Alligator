@@ -15,6 +15,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   it as its own tile. Logos you picked stay as they are.
 - **Prefer iptv-org's logos** (Settings › Guide, off by default). For channels on Automatic,
   iptv-org's logo comes before the sources' own, except Gracenote's.
+- A logo that one of the logo settings chose (newest Gracenote, preferred or filled in from
+  iptv-org) has a dot in its corner on the Channels page and the Guide tab. The side panel, the
+  logo picker and the logo's hover text name the setting, and the Channels page can show just
+  those channels ("Logo from a logo setting").
 
 ### Fixed
 

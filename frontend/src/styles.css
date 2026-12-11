@@ -451,6 +451,10 @@ textarea { resize: vertical; }
 .logo-thumb { width: 48px; height: 28px; display: inline-grid; place-items: center; background: #0a0d12; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 12px; flex: none; }
 .logo-thumb img { max-width: 44px; max-height: 24px; object-fit: contain; }
 .logo-thumb.broken { color: var(--error); border-color: var(--error); }
+/* A logo a logo setting gave the channel (newest Gracenote, iptv-org's): a dot in its corner. */
+.logo-thumb, .guide-logo { position: relative; }
+.logo-mark { position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
+.logo-mark.inline { position: static; display: inline-block; vertical-align: -1px; margin-right: 2px; }
 .logo-summary { align-items: center; margin-top: 8px; }
 .logo-current { align-items: center; }
 .logo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }

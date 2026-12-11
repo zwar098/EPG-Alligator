@@ -235,7 +235,7 @@ def client(dirs, monkeypatch):
 def test_the_channel_list_shows_each_logo_and_finds_the_missing(client):
     c, _ = client
     rows = {r["name"]: r["logo"] for r in c.get("/api/channels").json()}
-    assert rows["ESPN"] == {"url": "https://g/espn.png", "how": "auto", "note": None, "choice": None}
+    assert rows["ESPN"] == {"url": "https://g/espn.png", "how": "auto", "note": None, "via": None, "choice": None}
     assert rows["Local 5"]["url"] is None and rows["Local 5"]["how"] == "missing"
     assert [r["name"] for r in c.get("/api/channels", params={"logo": "missing"}).json()] == ["Local 5"]
 
@@ -584,3 +584,29 @@ def test_any_tmsimg_logo_counts_as_gracenotes_for_the_iptv_org_preference():
     iptv = lambda: [{"url": "https://i/logo.png"}]  # noqa: E731
     got = resolve(None, icons=icons, iptv=iptv, prefer_iptv=True).url
     assert got == "https://ebyl.tmsimg.com/assets/GNLZZGG0027JLHC.png"
+
+
+def test_which_setting_gave_a_logo():
+    icons = {(1, "a"): GN.format("aa"), (2, "b"): "https://k/logo.png"}
+    newer = {GN.format("aa"): GN.format("ad")}
+    newest = lambda u: newer.get(u, u)  # noqa: E731
+    iptv = lambda: [{"url": "https://i/logo.png"}]  # noqa: E731
+    assert resolve(None, icons=icons).via is None
+    assert resolve(None, icons=icons, newest=newest).via == "newest"
+    found = {GN.format("aa"): {"ok": True, "dark": True}}
+    got = resolve(None, icons=icons, iptv=iptv, prefer_iptv=True, info=lambda u: found.get(u))
+    assert (got.url, got.via) == ("https://i/logo.png", "prefer_iptv")
+    assert resolve(None, icons={}, iptv=iptv, fill=True).via == "fill"
+    light = "https://zpmc.tmsimg.com/h3/s10179_ll_h15_aa.png"  # a twin isn't a setting's doing
+    assert resolve(None, icons={(1, "a"): light}, info=lambda u: {"ok": True, "dark": False}).via is None
+    assert resolve({"kind": "url", "url": "https://x/y.png"}, icons=icons, newest=newest).via is None
+
+
+def test_the_channel_list_finds_logos_from_a_setting(client):
+    c, _ = client
+    assert c.get("/api/channels", params={"logo": "setting"}).json() == []
+    iptv_list(IPTV_CHANNELS, IPTV_LOGOS)  # ESPN's in iptv-org's list, by name
+    assert c.put("/api/settings", json={"logo_prefer_iptv": True}).status_code == 200
+    rows = c.get("/api/channels", params={"logo": "setting"}).json()
+    assert [(r["name"], r["logo"]["url"], r["logo"]["via"]) for r in rows] == [("ESPN", "https://i/espn.png", "prefer_iptv")]
+    assert c.get("/api/guide").json()["channels"][0]["logo_via"] == "prefer_iptv"

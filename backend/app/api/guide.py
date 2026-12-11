@@ -54,6 +54,7 @@ def guide(start: int | None = None, hours: float = 6, group: str = "", profile: 
         "end": end,
         "channels": [
             {"id": c.id, "name": c.name, "number": c.number, "group": c.group_name, "logo": logo[c.id].url,
+             "logo_via": logo[c.id].via,
              "programmes": progs[c.id]}
             for c in channels
         ],

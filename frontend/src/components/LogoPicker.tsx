@@ -1,10 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, ChannelLogo, LogoCheck, LogoChoice, LogoChoices } from "../api";
+import { api, ChannelLogo, LogoCheck, LogoChoice, LogoChoices, LogoVia } from "../api";
 import { ErrorNote, Modal, useAction } from "./ui";
+
+/** The logo setting that gave a channel its logo, in words; null when it's the sources' own. */
+export function logoVia(via: LogoVia | undefined): string | null {
+  switch (via) {
+    case "newest":
+      return "Gracenote's newest version, from \"Use the newest Gracenote logos\"";
+    case "prefer_iptv":
+      return "iptv-org's, from \"Prefer iptv-org's logos\"";
+    case "fill":
+      return "iptv-org's, from \"Fill in missing logos from iptv-org\": none of its sources has one";
+    default:
+      return null;
+  }
+}
 
 /** What the guide gives a channel, in words. */
 export function logoHow(logo: ChannelLogo): string {
+  const via = logoVia(logo.via);
+  if (via) return `Automatic: ${via}`;
   switch (logo.how) {
     case "auto":
       return "Automatic: its best-ranked logo that's easy to see";
@@ -25,7 +41,8 @@ export function logoHow(logo: ChannelLogo): string {
   }
 }
 
-/** A channel's logo in the table: the image on a dark tile, or a dash. */
+/** A channel's logo in the table: the image on a dark tile, or a dash. One a logo setting gave it
+ * (newest Gracenote, iptv-org's) has a mark in its corner. */
 export function LogoThumb({ logo }: { logo?: ChannelLogo }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [logo?.url]);
@@ -33,8 +50,14 @@ export function LogoThumb({ logo }: { logo?: ChannelLogo }) {
   return (
     <span className={`logo-thumb ${broken ? "broken" : ""}`} title={broken ? "This logo doesn't load" : logoHow(logo)}>
       {broken ? "!" : <img src={logo.url} alt="" loading="lazy" onError={() => setBroken(true)} />}
+      {logo.via && <LogoMark />}
     </span>
   );
+}
+
+/** The corner mark on a logo that a logo setting gave the channel. */
+export function LogoMark() {
+  return <span className="logo-mark" aria-hidden="true" />;
 }
 
 type Option = { key: string; choice: LogoChoice | null; url: string | null; label: string; detail?: string; check?: LogoCheck };
@@ -188,6 +211,11 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         <Previews url={data.current.url} broken={!!data.current.url && broken.has(data.current.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
         <div>
           <div>{logoHow(data.current)}</div>
+          {data.current.via && (
+            <div className="muted small">
+              <span className="logo-mark inline" aria-hidden="true" /> A logo setting chose this one: change it in <Link to="/settings">Settings › Guide</Link>, or pick a logo below.
+            </div>
+          )}
           {data.current.note && <div className="note small">{data.current.note}</div>}
         </div>
       </div>

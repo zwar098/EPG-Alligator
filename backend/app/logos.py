@@ -90,6 +90,9 @@ class Resolved:
     url: str | None  # what the guide writes (or, for the page, what to show); None: no logo
     how: str  # auto | source | upload | url | iptv | fill | none | missing
     note: str | None = None  # why the choice couldn't be followed, or what's needed for it
+    # The logo setting that gave it in place of the source's own: "newest" (Use the newest Gracenote
+    # logos), "prefer_iptv" (Prefer iptv-org's logos) or "fill" (Fill in missing logos from iptv-org).
+    via: str | None = None
 
 
 Check = dict  # {"ok": loads as an image, "dark": dark artwork on a see-through background, "at": when}
@@ -203,16 +206,22 @@ def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: C
             return Resolved(url, "source")
         note = ("That source no longer has a logo for this channel; using the automatic one" if key in mappings
                 else "The channel isn't mapped to that source any more; using the automatic one")
-    candidates = [u for sid, xid in mappings if (url := icon_of(sid, xid)) for u in source_logos(url, info, newest)]
+    via: dict[str, str | None] = {}  # each candidate, and the setting that brought it in
+    for sid, xid in mappings:
+        if url := icon_of(sid, xid):
+            for u in source_logos(url, info, newest):
+                via.setdefault(u, None if u in (url, twin(url)) else "newest")
     if prefer_iptv and iptv is not None and (found := [f["url"] for f in iptv()]):
-        gracenote = [u for u in candidates if is_gracenote(u)]
-        candidates = gracenote + [u for u in found if u not in gracenote] + [u for u in candidates if u not in gracenote]
-    if candidates:
-        return Resolved(best(candidates, info), "auto", note)
+        gracenote = {u: v for u, v in via.items() if is_gracenote(u)}
+        via = {**gracenote, **{u: "prefer_iptv" for u in found if u not in gracenote},
+               **{u: v for u, v in via.items() if u not in gracenote}}
+    if via:
+        url = best(list(via), info)
+        return Resolved(url, "auto", note, via[url])
     if fill and iptv is not None:
         found = iptv()
         if found:
-            return Resolved(best([f["url"] for f in found], info), "fill", note)
+            return Resolved(best([f["url"] for f in found], info), "fill", note, "fill")
     return Resolved(None, "missing", note)
 
 

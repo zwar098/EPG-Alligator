@@ -12,7 +12,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   const [group, setGroup] = useState("");
   const [profile, setProfile] = useState(""); // a Dispatcharr channel profile
   const [source, setSource] = useState(""); // a source id, or "none" for channels with no source
-  const [show, setShow] = useState<"all" | "selected" | "unselected" | "manual" | "nologo">("all");
+  const [show, setShow] = useState<"all" | "selected" | "unselected" | "manual" | "nologo" | "logosetting">("all");
   const [activeId, setActiveId] = useState<number | null>(null);
   const [logoFor, setLogoFor] = useState<Channel | null>(null); // the channel whose logo picker is open
   const dq = useDebounced(q);
@@ -25,6 +25,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   if (show === "selected" || show === "unselected") params.set("selected", String(show === "selected"));
   if (show === "manual") params.set("manual", "true");
   if (show === "nologo") params.set("logo", "missing");
+  if (show === "logosetting") params.set("logo", "setting");
   const channels = useApi<Channel[]>(`/api/channels?${params}`);
   // Only groups with a channel in the chosen profile; a group that has none drops back to All groups.
   const groups = useApi<string[]>(`/api/channels/groups${profile ? `?${new URLSearchParams({ profile })}` : ""}`);
@@ -106,6 +107,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
           <option value="unselected">Not selected</option>
           <option value="manual">Mapped by hand</option>
           <option value="nologo">Without a logo</option>
+          <option value="logosetting">Logo from a logo setting</option>
         </select>
       </div>
       <div className="toolbar">

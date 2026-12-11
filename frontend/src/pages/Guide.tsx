@@ -1,5 +1,6 @@
 import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { GuideData, GuideProgramme, ProgrammeDetail, api } from "../api";
+import { GuideData, GuideProgramme, LogoVia, ProgrammeDetail, api } from "../api";
+import { LogoMark, logoVia } from "../components/LogoPicker";
 import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtTime, useApi } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 
@@ -187,7 +188,7 @@ export default function Guide() {
           {(guide.data?.channels ?? []).map((ch) => (
             <div key={ch.id} className="guide-row">
               <div className="guide-ch" style={{ width: chWidth }} title={ch.name}>
-                <GuideLogo url={ch.logo} />
+                <GuideLogo url={ch.logo} via={ch.logo_via} />
                 <span className="guide-ch-text">
                   {ch.number != null && <span className="muted small">{ch.number}</span>}
                   <span className="guide-ch-name">{ch.name}</span>
@@ -312,12 +313,14 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
 }
 
 /** A channel's logo beside its name; a blank tile when it has none or it doesn't load. */
-function GuideLogo({ url }: { url: string | null }) {
+function GuideLogo({ url, via }: { url: string | null; via: LogoVia }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [url]);
+  const why = logoVia(via);
   return (
-    <span className="guide-logo" title={url && broken ? "This logo doesn't load" : undefined}>
+    <span className="guide-logo" title={url && broken ? "This logo doesn't load" : why ? `Logo: ${why}` : undefined}>
       {url && !broken && <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} />}
+      {url && via && <LogoMark />}
     </span>
   );
 }

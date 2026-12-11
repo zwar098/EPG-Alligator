@@ -24,7 +24,7 @@ def _reload_soon() -> None:
 
 
 def _logo_out(logo: logos.Resolved, choice: dict | None) -> dict:
-    return {"url": logo.url, "how": logo.how, "note": logo.note, "choice": choice}
+    return {"url": logo.url, "how": logo.how, "note": logo.note, "via": logo.via, "choice": choice}
 
 
 def _channel_out(ch: OutputChannel, names: dict[tuple[int, str], list[str]], source_names: dict[int, str],
@@ -49,7 +49,8 @@ def list_channels(q: str = "", group: str = "", selected: bool | None = None, in
                   s: Session = Depends(get_session)):
     """`profile`: a Dispatcharr channel profile. `source`: a source id (channels with it anywhere in
     their list) or "none" (channels with no source). `manual`: only channels mapped by hand (or not).
-    `logo`: "missing" for channels the guide gives no logo."""
+    `logo`: "missing" for channels the guide gives no logo, "setting" for ones whose logo comes from
+    a logo setting (newest Gracenote, iptv-org's preferred or filled in)."""
     stmt = select(OutputChannel).options(selectinload(OutputChannel.mappings)).where(OutputChannel.present.is_(True))
     if not include_ignored:
         stmt = stmt.where(OutputChannel.ignored.is_(None))
@@ -82,6 +83,8 @@ def list_channels(q: str = "", group: str = "", selected: bool | None = None, in
     resolved = _logos(s, channels)
     if logo == "missing":
         channels = [ch for ch in channels if resolved[ch.id].url is None]
+    elif logo == "setting":
+        channels = [ch for ch in channels if resolved[ch.id].via]
     return [_channel_out(ch, names, source_names, resolved[ch.id]) for ch in channels]
 
 

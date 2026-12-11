@@ -241,10 +241,14 @@ export type LogoChoice =
   | { kind: "none" };
 
 /** The logo the guide gives a channel, and how it got it. */
+export type LogoVia = "newest" | "prefer_iptv" | "fill" | null;
+
 export type ChannelLogo = {
   url: string | null;
   how: "auto" | "source" | "upload" | "url" | "iptv" | "fill" | "none" | "missing";
   note: string | null;
+  /** The logo setting that gave it in place of its sources' own. */
+  via: LogoVia;
   choice: LogoChoice | null;
 };
 
@@ -405,7 +409,7 @@ export type GuideProgramme = {
 export type GuideData = {
   start: number;
   end: number;
-  channels: { id: number; name: string; number: number | null; group: string | null; logo: string | null; programmes: GuideProgramme[] }[];
+  channels: { id: number; name: string; number: number | null; group: string | null; logo: string | null; logo_via: LogoVia; programmes: GuideProgramme[] }[];
 };
 
 export type ProgrammeDetail = {
