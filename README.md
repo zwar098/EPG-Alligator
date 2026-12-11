@@ -49,7 +49,7 @@ To update: `docker compose pull && docker compose up -d`.
 Images are built for Intel/AMD (amd64) and ARM (arm64, e.g. Raspberry Pi 4/5). Tags:
 
 - `latest`: the newest release.
-- `0.2.1`, `0.2`: a specific release, if you'd rather update by hand.
+- `0.3.0`, `0.3`: a specific release, if you'd rather update by hand.
 - `main`: the main branch, ready for the next release.
 - `dev`: work in progress, for trying changes early. It may break.
 
