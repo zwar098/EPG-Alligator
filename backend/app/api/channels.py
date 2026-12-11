@@ -239,10 +239,12 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
         # so one of those is picked as an address).
         newer = [v for v in logos.newest_logos(url) if v not in own] if prefs.newest else []
         for v in newer + own:
-            parts = logos.gracenote_parts(v)
+            kind = logos.logo_kind(v, url)
             entry = by_url.setdefault(v, {"url": v, "source_id": m.source_id, "xmltv_id": m.xmltv_id,
-                                          "twin": v != url and bool(parts and parts[1] == "d"),
-                                          "newest": v in newer, "check": logos.check_info(v), "sources": []})
+                                          "kind": kind, "twin": kind == "twin", "newest": v in newer,
+                                          "gracenote": logos.is_gracenote(v), "uploaded": logos.uploaded(v),
+                                          "series": (logos.gracenote_parts(v) or (None, None))[1],
+                                          "check": logos.check_info(v), "sources": []})
             if not any(e["id"] == src.id for e in entry["sources"]):
                 entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
     current = _logos(s, [ch])[ch.id]

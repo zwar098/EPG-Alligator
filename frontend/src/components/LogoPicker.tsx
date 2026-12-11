@@ -7,11 +7,13 @@ import { ErrorNote, Modal, useAction } from "./ui";
 export function logoVia(via: LogoVia | undefined): string | null {
   switch (via) {
     case "newest":
-      return "Gracenote's newest version, from \"Use the newest Gracenote logos\"";
+      return "Gracenote's newest version of its source's logo (\"Use the newest Gracenote logos\")";
+    case "newest_dark":
+      return "Gracenote's newest version for dark backgrounds of its source's logo (\"Use the newest Gracenote logos\")";
     case "prefer_iptv":
-      return "iptv-org's, from \"Prefer iptv-org's logos\"";
+      return "iptv-org's logo, ranked ahead of its sources' (\"Prefer iptv-org's logos\")";
     case "fill":
-      return "iptv-org's, from \"Fill in missing logos from iptv-org\": none of its sources has one";
+      return "iptv-org's logo, since none of its sources has one (\"Fill in missing logos from iptv-org\")";
     default:
       return null;
   }
@@ -61,6 +63,29 @@ export function LogoMark() {
 }
 
 type Option = { key: string; choice: LogoChoice | null; url: string | null; label: string; detail?: string; check?: LogoCheck };
+type SourceLogo = LogoChoices["sources"][number];
+
+const year = (at: number | null) => (at ? new Date(at * 1000).getFullYear() : null);
+
+/** Which source's logo an entry is, by name: the best-ranked one that's on. */
+function sourceName(e: SourceLogo) {
+  return (e.sources.find((s) => s.enabled) ?? e.sources[0]).name;
+}
+
+/** How a source tile's image relates to the logo the source gives, in words. */
+function sourceDetail(e: SourceLogo): string {
+  const y = year(e.uploaded);
+  switch (e.kind) {
+    case "given":
+      return `As the source gives it${y ? ` · ${y} version` : ""}`;
+    case "twin":
+      return `Its version for dark backgrounds${y ? ` · ${y}` : ""}`;
+    case "newest":
+      return `Newest version of ${sourceName(e)}'s logo${y ? ` · ${y}` : ""}${e.series === "l" ? ", for light backgrounds" : ""}`;
+    case "newest_dark":
+      return `Newest version for dark backgrounds of ${sourceName(e)}'s logo${y ? ` · ${y}` : ""}`;
+  }
+}
 
 /** What a check found that matters, in words. */
 function checkNote(check?: LogoCheck): { text: string; error: boolean } | null {
@@ -74,7 +99,7 @@ function keyOf(choice: LogoChoice | null, data: LogoChoices): string {
   switch (choice.kind) {
     case "source": {
       // Several sources can share one image: the pick is that image's entry (or its twin's).
-      const entry = data.sources.find((e) => e.twin === !!choice.twin && e.sources.some((s) => s.id === choice.source_id));
+      const entry = data.sources.find((e) => !e.newest && e.twin === !!choice.twin && e.sources.some((s) => s.id === choice.source_id));
       return entry ? `source:${entry.url}` : `source:${choice.source_id}`;
     }
     case "upload":
@@ -120,13 +145,16 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
   const autoEntry = data.sources.find((e) => e.url === autoUrl);
   const firstOn = data.sources.find((e) => e.sources.some((s) => s.enabled));
   const autoIptv = !autoEntry && data.iptv.some((l) => l.url === autoUrl);
+  const bestRanked = !!firstOn && !!autoEntry?.sources.some((s) => s.enabled && firstOn.sources.some((f) => f.id === s.id && f.enabled));
   const autoDetail = autoEntry
-    ? `Now ${autoEntry.sources.find((s) => s.enabled)?.name ?? autoEntry.sources[0].name}'s` +
-      (autoEntry.newest ? " newest version" : "") +
-      (autoEntry.twin ? " for dark backgrounds" : "") +
-      (firstOn && autoEntry.sources.some((s) => s.enabled && firstOn.sources.some((f) => f.id === s.id && f.enabled))
-        ? ", its best-ranked source's"
-        : ": easier to see than better-ranked ones")
+    ? (autoEntry.kind === "given"
+        ? `Now ${sourceName(autoEntry)}'s logo`
+        : autoEntry.kind === "twin"
+          ? `Now ${sourceName(autoEntry)}'s logo, its version for dark backgrounds`
+          : autoEntry.kind === "newest"
+            ? `Now Gracenote's newest version of ${sourceName(autoEntry)}'s logo`
+            : `Now Gracenote's newest version for dark backgrounds of ${sourceName(autoEntry)}'s logo`) +
+      (bestRanked ? "" : ": easier to see than better-ranked sources' logos")
     : autoIptv && data.auto.how === "auto"
       ? "Now iptv-org's: Prefer iptv-org's logos is on"
       : data.auto.how === "fill"
@@ -142,14 +170,9 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         ? { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id, twin: true }
         : { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id },
     url: e.url,
-    label: e.sources.map((s) => `${s.name} #${s.rank}${s.enabled ? "" : " (off)"}`).join(", "),
-    detail: e.newest
-      ? e.twin
-        ? "Gracenote's newest for dark backgrounds"
-        : "Gracenote's newest version"
-      : e.twin
-        ? "Its version for dark backgrounds"
-        : undefined,
+    // Labelled by where the image comes from: the source, or Gracenote for a newer version of its logo.
+    label: e.newest ? "Gracenote · newer version" : e.sources.map((s) => `${s.name} #${s.rank}${s.enabled ? "" : " (off)"}`).join(", "),
+    detail: sourceDetail(e),
     check: e.check,
   }));
   const listed = new Set(fromSources.map((o) => o.key));
@@ -204,6 +227,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         <Previews url={o.url} broken={!!o.url && broken.has(o.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
         <span className="logo-tile-label">{o.label}</span>
         {o.detail && <span className="muted small">{o.detail}</span>}
+        {o.key !== "auto" && o.url && o.url === autoUrl && <span className="accent-text small">Automatic uses this</span>}
         {found && <span className={found.error ? "error-text small" : "warn-text small"}>{found.text}</span>}
       </button>
     );

@@ -630,8 +630,10 @@ def test_newest_versions_are_found_when_the_setting_is_on(client, monkeypatch):
     assert c.get("/api/guide").json()["channels"][0]["logo"] == CBS.format("d", "ab")
     data = c.get("/api/channels/1/logos").json()
     assert data["newest"] is True and [(e["url"], e["newest"], e["twin"]) for e in data["sources"][:3]] == [
-        (CBS.format("l", "ac"), True, False), (CBS.format("d", "ab"), True, True), (CBS.format("d", "aa"), False, False)]
-    assert (data["auto"]["url"], data["auto"]["via"]) == (CBS.format("d", "ab"), "newest")
+        (CBS.format("l", "ac"), True, False), (CBS.format("d", "ab"), True, False), (CBS.format("d", "aa"), False, False)]
+    assert [(e["kind"], e["uploaded"], e["series"]) for e in data["sources"][:3]] == [
+        ("newest", Y2020, "l"), ("newest_dark", Y2018, "d"), ("given", Y2015, "d")]
+    assert (data["auto"]["url"], data["auto"]["via"]) == (CBS.format("d", "ab"), "newest_dark")
     calls.clear()
     scheduler.job_check_logos()
     assert not calls  # looked this week already
@@ -650,6 +652,10 @@ def test_which_setting_gave_a_logo(monkeypatch):
     iptv = lambda: [{"url": "https://i/logo.png"}]  # noqa: E731
     assert resolve(None, icons=icons).via is None
     assert resolve(None, icons=icons, newest=logos.newest_logos).via == "newest"
+    cbs = {(1, "a"): CBS.format("d", "aa")}
+    hard = {CBS.format("l", "ac"): {"ok": True, "dark": True}}
+    got = resolve(None, icons=cbs, newest=logos.newest_logos, info=lambda u: hard.get(u))
+    assert (got.url, got.via) == (CBS.format("d", "ab"), "newest_dark")  # the newest for dark, an older design
     found = {TNT4.format("d", "aa"): {"ok": True, "dark": True}}
     got = resolve(None, icons=icons, iptv=iptv, prefer_iptv=True, info=lambda u: found.get(u))
     assert (got.url, got.via) == ("https://i/logo.png", "prefer_iptv")

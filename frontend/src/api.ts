@@ -241,7 +241,7 @@ export type LogoChoice =
   | { kind: "none" };
 
 /** The logo the guide gives a channel, and how it got it. */
-export type LogoVia = "newest" | "prefer_iptv" | "fill" | null;
+export type LogoVia = "newest" | "newest_dark" | "prefer_iptv" | "fill" | null;
 
 export type ChannelLogo = {
   url: string | null;
@@ -264,7 +264,22 @@ export type LogoChoices = {
   auto: ChannelLogo;
   /** One per image, best-ranked first, naming every source that has it; `twin`: a Gracenote logo's version for
    * dark backgrounds; `newest`: a Gracenote logo's newest version (with "Use the newest Gracenote logos" on). */
-  sources: { url: string; source_id: number; xmltv_id: string; twin: boolean; newest: boolean; check: LogoCheck; sources: { id: number; name: string; rank: number; enabled: boolean }[] }[];
+  sources: {
+    url: string;
+    source_id: number;
+    xmltv_id: string;
+    /** How it relates to the logo the source gives: that logo, its dark-background twin, Gracenote's newest design,
+     * or the newest Gracenote made for dark backgrounds when that's an older design. */
+    kind: "given" | "twin" | "newest" | "newest_dark";
+    twin: boolean;
+    newest: boolean;
+    gracenote: boolean;
+    /** When Gracenote uploaded it (Unix time); its series: made for dark ("d") or light ("l") backgrounds. */
+    uploaded: number | null;
+    series: "d" | "l" | null;
+    check: LogoCheck;
+    sources: { id: number; name: string; rank: number; enabled: boolean }[];
+  }[];
   unmapped: { source_id: number; name: string; rank: number }[];
   iptv: IptvLogo[];
   iptv_list: { channels: number; fetched_at: number | null };

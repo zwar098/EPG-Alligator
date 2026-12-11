@@ -90,8 +90,10 @@ class Resolved:
     url: str | None  # what the guide writes (or, for the page, what to show); None: no logo
     how: str  # auto | source | upload | url | iptv | fill | none | missing
     note: str | None = None  # why the choice couldn't be followed, or what's needed for it
-    # The logo setting that gave it in place of the source's own: "newest" (Use the newest Gracenote
-    # logos), "prefer_iptv" (Prefer iptv-org's logos) or "fill" (Fill in missing logos from iptv-org).
+    # The logo setting that gave it in place of the source's own: "newest" or "newest_dark" (Use the
+    # newest Gracenote logos: its newest design, or the newest made for dark backgrounds when that's
+    # an older design), "prefer_iptv" (Prefer iptv-org's logos) or "fill" (Fill in missing logos
+    # from iptv-org).
     via: str | None = None
 
 
@@ -184,6 +186,28 @@ def newest_logos(url: str, history: Callable[[str], dict | None] | None = None) 
     return out
 
 
+def uploaded(url: str | None, history: Callable[[str], dict | None] | None = None) -> int | None:
+    """When Gracenote uploaded this version of a logo (Unix time), from its station's history."""
+    parts = gracenote_parts(url)
+    rec = (history or gracenote_history)(parts[0]) if parts else None
+    return ((rec or {}).get(parts[1]) or {}).get(parts[2]) if parts else None
+
+
+def logo_kind(url: str, given: str, history: Callable[[str], dict | None] | None = None) -> str:
+    """How a candidate relates to the logo a source gives (`given`): "given" itself, its "twin"
+    (the version for dark backgrounds uploaded with it), Gracenote's "newest" design (or its dark
+    twin), or "newest_dark", the newest made for dark backgrounds when that's an older design."""
+    if url == given:
+        return "given"
+    if url == twin(given, history):
+        return "twin"
+    parts = gracenote_parts(given)
+    rec = (history or gracenote_history)(parts[0]) if parts else None
+    latest = max((at for s in ("d", "l") for at in ((rec or {}).get(s) or {}).values()), default=None)
+    when = uploaded(url, history)
+    return "newest_dark" if latest and when and latest - when > TWIN_WITHIN else "newest"
+
+
 def readable(check: Check | None) -> bool:
     """Loads, and isn't dark artwork on a see-through background (lost on a dark guide). Not checked
     yet counts as readable."""
@@ -258,7 +282,8 @@ def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: C
     for sid, xid in mappings:
         if url := icon_of(sid, xid):
             for u in source_logos(url, info, newest):
-                via.setdefault(u, None if u in (url, twin(url)) else "newest")
+                kind = logo_kind(u, url)
+                via.setdefault(u, None if kind in ("given", "twin") else kind)
     if prefer_iptv and iptv is not None and (found := [f["url"] for f in iptv()]):
         gracenote = {u: v for u, v in via.items() if is_gracenote(u)}
         via = {**gracenote, **{u: "prefer_iptv" for u in found if u not in gracenote},
