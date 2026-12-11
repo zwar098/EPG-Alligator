@@ -234,16 +234,17 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
         src = sources.get(m.source_id)
         if not url or src is None:
             continue
-        for u in logos.source_logos(url, logos.check_info):  # a Gracenote twin for dark backgrounds first
-            # With "Use the newest Gracenote logos", its newest version first (a pick is kept exactly,
-            # so that one is picked as an address).
-            newer = logos.newest_version(u) if prefs.newest else u
-            for v in ([newer] if newer != u else []) + [u]:
-                entry = by_url.setdefault(v, {"url": v, "source_id": m.source_id, "xmltv_id": m.xmltv_id,
-                                              "twin": u != url, "newest": v != u, "check": logos.check_info(v),
-                                              "sources": []})
-                if not any(e["id"] == src.id for e in entry["sources"]):
-                    entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
+        own = logos.source_logos(url, logos.check_info)  # a Gracenote twin for dark backgrounds first
+        # With "Use the newest Gracenote logos", its newest versions first (a pick is kept exactly,
+        # so one of those is picked as an address).
+        newer = [v for v in logos.newest_logos(url) if v not in own] if prefs.newest else []
+        for v in newer + own:
+            parts = logos.gracenote_parts(v)
+            entry = by_url.setdefault(v, {"url": v, "source_id": m.source_id, "xmltv_id": m.xmltv_id,
+                                          "twin": v != url and bool(parts and parts[1] == "d"),
+                                          "newest": v in newer, "check": logos.check_info(v), "sources": []})
+            if not any(e["id"] == src.id for e in entry["sources"]):
+                entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
     current = _logos(s, [ch])[ch.id]
     auto = logos.for_channels(s, [ch], automatic=True)[ch.id]  # for the Automatic tile
     return {

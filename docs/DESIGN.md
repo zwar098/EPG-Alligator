@@ -351,22 +351,30 @@ as readable. Unreachable servers, and ones answering 429 or 5xx, are tried again
 Checks carry the measure's version (`CHECK_VERSION`), and ones from an older measure are made
 again. Results go in `/config/logo-checks.json`; builds only read them, and a logo not checked yet
 counts as readable, so nothing waits on a download. When the checks change the logo an
-automatic channel gets, a build follows. Gracenote (`tmsimg.com`) names its logos for light
-backgrounds `…_ll_…` and those for dark ones `…_ld_…`: a source's `_ll_` logo brings its `_ld_`
-twin as a candidate ahead of it, once a check finds the twin loads. An empty image (fewer than
-16 solid pixels at 200 px, like Gracenote's 1×1 placeholder for a retired logo) doesn't load.
+automatic channel gets, a build follows. An empty image (fewer than 16 solid pixels at 200 px,
+like Gracenote's 1×1 placeholder for a retired logo) doesn't load.
 
-**Newest Gracenote logos** (`logo_newest_gracenote`, off by default). Gracenote keeps a station's
-logos through the years under one station number, versioned by the last two letters:
-`s46594_ld_h15_aa.png` (TNT Sports 4 as "BT Sport ESPN"), `_ab`, `_ac` ("BT Sport 4"), `_ad`
-(today's "TNT Sports 4"), and sources often give an old one. With the setting on, the
-`logo-checks` job also walks each Gracenote candidate's later versions (`find_newest`: `ab`,
-`ac`... until one is missing, taking the last that loads) once and weekly, and keeps the result
-for every version on the way in `/config/logo-versions.json`. Automatic then uses each source's
-newest version (and its twin's) in place of the one given; if that's hard to see it moves on
-to the next source, not to an older version. Picks stay exactly as picked: the picker lists a
-newest version as its own tile, picked as an address. Turning the setting on runs the checks a
-few seconds later.
+**Gracenote logos.** Gracenote (`tmsimg.com`) keeps each station's logos through the years in
+two series, `…_ld_…` made for dark backgrounds and `…_ll_…` for light ones, each versioned by
+the last two letters (`s46594_ld_h15_aa.png`, `_ab`...). The two series are numbered on their
+own: TNT Sports 4's current logo is `_ld_ad` and `_ll_ae`, and CBS's 2020 design is only
+`_ll_ac`. So the `logo-checks` job looks up each Gracenote station's history (`find_history`,
+once and weekly): HEAD requests for `aa`, `ab`... in both series until two in a row are
+missing, keeping each version's upload date (`Last-Modified`) and leaving out placeholders
+(under 1000 bytes). Histories go in `/config/gracenote-logos.json`, keyed by the station's
+address with the series, version and any `?w=…` options taken out. A source's `_ll_` logo
+brings its twin, the `_ld_` logo uploaded within two days of it, as a candidate ahead of it
+once a check finds the twin loads; while a station's history isn't known, it has no twin.
+
+**Newest Gracenote logos** (`logo_newest_gracenote`, off by default). Sources often give an old
+version of a station's logo (TNT Sports 4's was still "BT Sport ESPN", `_ld_aa`). With the
+setting on, automatic uses `newest_logos` in place of a source's Gracenote logo: the station's
+newest design by upload date (its dark twin first, when it has one), then the newest made for
+dark backgrounds when that's an older design (CBS: the 2020 `_ll_ac`, hard to see on dark, then
+the 2018 `_ld_ab`). If none of those reads it moves on to the next source, not to older
+versions. The checks measure those candidates too. Picks stay exactly as picked: the picker
+lists the newest versions as their own tiles, picked as an address. Turning the setting on runs
+the checks a few seconds later.
 
 **Prefer iptv-org's logos** (`logo_prefer_iptv`, off by default): for automatic, iptv-org's
 matches rank after the sources' Gracenote logos (any on tmsimg.com, versioned or not, like

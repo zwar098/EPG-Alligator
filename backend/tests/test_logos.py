@@ -146,7 +146,7 @@ def test_names_for_matching():
 
 def test_the_check_files_and_iptv_orgs_list_are_kept_apart(dirs):
     logos._save_checks({"https://a/x.png": {"ok": True, "dark": False}})
-    assert logos.check_info("https://a/x.png")["ok"] is True and logos.newest_version("https://a/x.png") == "https://a/x.png"
+    assert logos.check_info("https://a/x.png")["ok"] is True and logos.gracenote_history("https://a/l*_h15_**.png") is None
     iptv_list(IPTV_CHANNELS, IPTV_LOGOS)
     assert logos.iptv_matches(["espn.us"], [])[0]["url"] == "https://i/espn.png"
     assert logos.check_info("https://a/x.png")["ok"] is True
@@ -423,17 +423,47 @@ def test_busy_servers_are_asked_again():
     assert got["https://a/ok.png"]["v"] == logos.CHECK_VERSION
 
 
-def test_gracenote_twins():
-    assert logos.twin("https://zpmc.tmsimg.com/h3/NowShowing/10212/s10212_ll_h15_ab.png") == \
-        "https://zpmc.tmsimg.com/h3/NowShowing/10212/s10212_ld_h15_ab.png"
-    assert logos.twin("https://ebyl.tmsimg.com/assets/s10003_ll_h15_ac.png?w=360") == \
-        "https://ebyl.tmsimg.com/assets/s10003_ld_h15_ac.png?w=360"
-    assert logos.twin("https://ebyl.tmsimg.com/assets/s10003_ld_h15_ac.png") is None  # already for dark
+def gracenote(monkeypatch, histories):
+    """Gracenote stations' logo histories, as find_history would have found them."""
+    monkeypatch.setattr(logos, "gracenote_history", lambda station: histories.get(station))
+
+
+Y2015, Y2018, Y2020, Y2022, Y2023 = 1436313600, 1518024268, 1602691228, 1664548007, 1689767788
+FOX = "https://zpmc.tmsimg.com/h3/NowShowing/10212/s10212_l{}_h15_{}.png"
+TNT4 = "https://ebyl.tmsimg.com/assets/s46594_l{}_h15_{}.png"
+CBS = "https://ebyl.tmsimg.com/assets/s10098_l{}_h15_{}.png"
+
+
+def station(url):
+    return logos.gracenote_parts(url)[0]
+
+
+HISTORIES = {
+    station(FOX.format("d", "aa")): {"d": {"aa": Y2015, "ab": Y2018 + 5}, "l": {"aa": Y2015 + 3, "ab": Y2018}},
+    # The two series numbered apart: ll "ae" (2023) goes with ld "ad"; ll "ad" (2022) with ld "ac".
+    station(TNT4.format("d", "aa")): {"d": {"aa": Y2015, "ab": Y2018, "ac": Y2022 + 60, "ad": Y2023},
+                                      "l": {"aa": Y2015 + 4, "ab": Y2018 + 8, "ad": Y2022, "ae": Y2023 + 53}},
+    # The newest design (2020) only for light backgrounds.
+    station(CBS.format("d", "aa")): {"d": {"aa": Y2015, "ab": Y2018}, "l": {"aa": Y2015, "ab": Y2018, "ac": Y2020}},
+}
+
+
+def test_gracenote_twins(monkeypatch):
+    gracenote(monkeypatch, HISTORIES)
+    assert logos.twin(FOX.format("l", "ab")) == FOX.format("d", "ab")
+    assert logos.twin(TNT4.format("l", "ae")) == TNT4.format("d", "ad")  # found by date, not by letter
+    assert logos.twin(TNT4.format("l", "ad")) == TNT4.format("d", "ac")
+    assert logos.twin(CBS.format("l", "ac")) is None  # no dark one uploaded with it
+    assert logos.twin(CBS.format("l", "ac") + "?w=360") is None
+    assert logos.twin(FOX.format("l", "ab").replace(".png", ".png?w=360")) == FOX.format("d", "ab").replace(".png", ".png?w=360")
+    assert logos.twin(FOX.format("d", "ab")) is None  # already for dark
+    assert logos.twin("https://ebyl.tmsimg.com/assets/s99999_ll_h15_aa.png") is None  # history not known yet
     assert logos.twin("https://example.com/s10003_ll_h15_ac.png") is None
 
 
-def test_automatic_prefers_a_readable_logo():
-    light = "https://zpmc.tmsimg.com/h3/s10212_ll_h15_ab.png"
+def test_automatic_prefers_a_readable_logo(monkeypatch):
+    gracenote(monkeypatch, HISTORIES)
+    light = FOX.format("l", "ab")
     icons = {(1, "a"): light, (2, "b"): "https://b/logo.png"}
     found = {light: {"ok": True, "dark": True}}
     pick = lambda **kw: resolve(None, icons=icons, info=lambda u: found.get(u), **kw).url  # noqa: E731
@@ -454,38 +484,61 @@ def test_automatic_prefers_a_readable_logo():
     assert logos.clean_choice(twin_pick) == twin_pick
 
 
-def test_logos_are_checked_in_the_background(client, monkeypatch):
-    import httpx
+def big(image: bytes) -> bytes:
+    """An image as big as a real logo (a few dozen bytes is a placeholder's size)."""
+    return image + b"\0" * logos.PLACEHOLDER_BYTES
 
-    c, builds = client
-    light = "https://zpmc.tmsimg.com/h3/s10179_ll_h15_aa.png"
-    with db.session_scope() as s:  # ESPN's sources: Guru's is a dark logo for light backgrounds, Ganja's reads
-        s.query(SourceChannel).filter_by(source_id=1).update({"icon": light})
-        s.query(SourceChannel).filter_by(source_id=2, xmltv_id="espn").update({"icon": "https://j/espn.png"})
-    images = {light: png((0, 0, 0, 255)), logos.twin(light): png((250, 250, 250, 255)), "https://j/espn.png": png((200, 0, 0, 255)),
-              "https://o/espn.png": None}
-    seen = []
+
+def gracenote_server(files):
+    """A fake logo server: address -> (uploaded, image); a 404 for any other."""
+    import httpx
+    from email.utils import formatdate
+
+    calls = []
 
     def reply(request):
-        seen.append(str(request.url))
-        body = images.get(str(request.url))
-        return httpx.Response(404) if body is None else httpx.Response(200, content=body)
+        calls.append((request.method, str(request.url)))
+        found = files.get(str(request.url))
+        if found is None:
+            return httpx.Response(404)
+        when, body = found
+        return httpx.Response(200, headers={"last-modified": formatdate(when, usegmt=True)}, content=body)
+
+    return reply, calls
+
+
+def serve(monkeypatch, reply):
+    import httpx
 
     real = httpx.Client
     monkeypatch.setattr(logos.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(reply), **kw))
+
+
+def test_logos_are_checked_in_the_background(client, monkeypatch):
+    c, builds = client
+    light, dark = FOX.format("l", "ab"), FOX.format("d", "ab")
+    with db.session_scope() as s:  # ESPN's sources: Guru's is a dark logo for light backgrounds, Ganja's reads
+        s.query(SourceChannel).filter_by(source_id=1).update({"icon": light})
+        s.query(SourceChannel).filter_by(source_id=2, xmltv_id="espn").update({"icon": "https://j/espn.png"})
+    files = {light: (Y2018, big(png(BLACK))), dark: (Y2018 + 5, big(png(WHITE))),
+             FOX.format("l", "aa"): (Y2015, big(png(BLACK))), FOX.format("d", "aa"): (Y2015, big(png(BLACK))),
+             "https://j/espn.png": (Y2015, png(RED))}
+    reply, calls = gracenote_server(files)
+    serve(monkeypatch, reply)
     assert c.get("/api/guide").json()["channels"][0]["logo"] == light  # not checked yet: as before
     scheduler.job_check_logos()
-    assert sorted(seen) == sorted(images)  # every candidate once, twins included
+    heads = [u for m, u in calls if m == "HEAD"]
+    assert set(heads) >= {light, dark, FOX.format("d", "ac"), FOX.format("l", "ad")}  # the station's history
+    assert sorted(u for m, u in calls if m == "GET") == sorted([light, dark, "https://j/espn.png", "https://o/espn.png"])
     assert builds  # ESPN's logo changed: rebuild
-    assert c.get("/api/guide").json()["channels"][0]["logo"] == logos.twin(light)
+    assert c.get("/api/guide").json()["channels"][0]["logo"] == dark
     data = c.get("/api/channels/1/logos").json()
-    assert [(e["url"], e["twin"], e["check"]["dark"]) for e in data["sources"][:2]] == [
-        (logos.twin(light), True, False), (light, False, True)]
-    assert data["sources"][-1]["check"]["ok"] is False and data["auto"]["url"] == logos.twin(light)
-    seen.clear()
+    assert [(e["url"], e["twin"], e["check"]["dark"]) for e in data["sources"][:2]] == [(dark, True, False), (light, False, True)]
+    assert data["sources"][-1]["check"]["ok"] is False and data["auto"]["url"] == dark
+    calls.clear()
     builds.clear()
     scheduler.job_check_logos()
-    assert not seen and not builds  # checked this week already
+    assert not calls and not builds  # looked up and checked this week already
 
 
 # ------------------------------------------------------------------ newest Gracenote versions
@@ -496,27 +549,28 @@ GN = "https://ebyl.tmsimg.com/assets/s46594_ld_h15_{}.png"
 
 def test_gracenote_versions():
     assert logos.version_code(GN.format("ad")) == "ad"
-    assert logos.version_code("https://zpmc.tmsimg.com/h3/NowShowing/11456/s10212_ll_h15_ab.png?w=360") == "ab"
+    assert logos.gracenote_parts("https://zpmc.tmsimg.com/h3/NowShowing/11456/s10212_ll_h15_ab.png?w=360") == (
+        "https://zpmc.tmsimg.com/h3/NowShowing/11456/s10212_l*_h15_**.png", "l", "ab")
     assert logos.version_code("https://ebyl.tmsimg.com/assets/GNLZZGG0027JLHC.png") is None
     assert logos.version_code("https://example.com/s46594_ld_h15_aa.png") is None
-    assert logos.with_version(GN.format("aa"), "ac") == GN.format("ac")
+    assert logos.gracenote_url(station(GN.format("aa")), "l", "ac") == TNT4.format("l", "ac")
     assert [logos.next_code(c) for c in ("aa", "az", "zy", "zz")] == ["ab", "ba", "zz", None]
 
 
-def test_finding_the_newest_version():
+def test_finding_a_stations_history():
     import httpx
 
-    def reply(request):  # ab and ac exist, ad is a retired logo's placeholder, ae is the newest, af doesn't exist
-        body = {"ab": png(WHITE), "ac": png(WHITE), "ad": drawn(size=(1, 1)), "ae": png(WHITE)}.get(str(request.url)[-6:-4])
-        return httpx.Response(404) if body is None else httpx.Response(200, content=body)
-
+    files = {TNT4.format("d", c): (when, big(png(WHITE))) for c, when in (("aa", Y2015), ("ab", Y2018), ("ad", Y2023))}
+    files[TNT4.format("d", "ae")] = (Y2023 + 99, drawn(size=(1, 1)))  # a retired logo's placeholder
+    files.update({TNT4.format("l", c): (when, big(png(BLACK))) for c, when in (("aa", Y2015), ("ae", Y2023))})
+    reply, calls = gracenote_server(files)
     with httpx.Client(transport=httpx.MockTransport(reply)) as http:
-        newest, made = logos.find_newest(http, GN.format("aa"))
-        assert newest == GN.format("ae") and sorted(made) == [GN.format(c) for c in ("ab", "ac", "ad", "ae")]
-        assert made[GN.format("ad")]["ok"] is False  # empty
-        assert logos.find_newest(http, "https://example.com/logo.png") == ("https://example.com/logo.png", {})
+        rec = logos.find_history(http, station(TNT4.format("d", "aa")))
+    # One missing letter is passed over (ld "ac"), two in a row end a series; only HEADs, nothing downloaded.
+    assert rec == {"d": {"aa": Y2015, "ab": Y2018, "ad": Y2023}, "l": {"aa": Y2015}}
+    assert {m for m, _ in calls} == {"HEAD"}
     with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429))) as http:
-        assert logos.find_newest(http, GN.format("aa")) is None  # asked again next time
+        assert logos.find_history(http, station(TNT4.format("d", "aa"))) is None  # asked again next time
 
 
 def test_empty_images_dont_load():
@@ -524,59 +578,63 @@ def test_empty_images_dont_load():
     assert logos.measure(drawn(size=(200, 60)))["ok"] is False  # all see-through
 
 
-def test_automatic_with_newest_versions_and_iptv_org_first():
-    icons = {(1, "a"): GN.format("aa"), (2, "b"): "https://k/logo.png"}
-    newer = {GN.format("aa"): GN.format("ad")}
-    newest = lambda u: newer.get(u, u)  # noqa: E731
+def test_automatic_with_newest_versions_and_iptv_org_first(monkeypatch):
+    gracenote(monkeypatch, HISTORIES)
+    newest = logos.newest_logos
+    # TNT Sports 4: the newest design is ll "ae" (2023); its dark one is ld "ad".
+    assert newest(TNT4.format("d", "aa")) == [TNT4.format("d", "ad"), TNT4.format("l", "ae")]
+    # CBS: the newest design (2020) is only for light backgrounds; then the newest for dark (2018).
+    assert newest(CBS.format("d", "aa")) == [CBS.format("l", "ac"), CBS.format("d", "ab")]
+    assert newest("https://k/logo.png") == ["https://k/logo.png"]
+    assert newest("https://ebyl.tmsimg.com/assets/s99999_ld_h15_aa.png") == ["https://ebyl.tmsimg.com/assets/s99999_ld_h15_aa.png"]
+
+    icons = {(1, "a"): CBS.format("d", "aa"), (2, "b"): "https://k/logo.png"}
     found: dict = {}
     info = lambda u: found.get(u)  # noqa: E731
-    assert resolve(None, icons=icons, newest=newest).url == GN.format("ad")
-    assert resolve(None, icons=icons).url == GN.format("aa")  # setting off
+    assert resolve(None, icons=icons, newest=newest).url == CBS.format("l", "ac")  # not checked yet
+    found[CBS.format("l", "ac")] = {"ok": True, "dark": True}
+    assert resolve(None, icons=icons, newest=newest, info=info).url == CBS.format("d", "ab")  # the newest for dark
+    assert resolve(None, icons=icons, info=info).url == CBS.format("d", "aa")  # setting off
     pick = {"kind": "source", "source_id": 1, "xmltv_id": "a"}
-    assert resolve(pick, icons=icons, newest=newest).url == GN.format("aa")  # picks stay as picked
-    found[GN.format("ad")] = {"ok": True, "dark": True}
+    assert resolve(pick, icons=icons, newest=newest, info=info).url == CBS.format("d", "aa")  # picks stay as picked
+    found[CBS.format("d", "ab")] = {"ok": True, "dark": True}
     assert resolve(None, icons=icons, newest=newest, info=info).url == "https://k/logo.png"  # next source, not aa
 
     iptv = lambda: [{"url": "https://i/logo.png"}]  # noqa: E731
     order = lambda **kw: resolve(None, icons=icons, iptv=iptv, prefer_iptv=True, info=info, **kw).url  # noqa: E731
     found.clear()
-    assert order() == GN.format("aa")  # Gracenote's still first
-    found[GN.format("aa")] = {"ok": True, "dark": True}
+    assert order() == CBS.format("d", "aa")  # Gracenote's still first
+    found[CBS.format("d", "aa")] = {"ok": True, "dark": True}
     assert order() == "https://i/logo.png"  # then iptv-org's, ahead of source 2's own
     assert resolve(None, icons=icons, iptv=iptv, info=info).url == "https://k/logo.png"  # setting off
     assert resolve(None, icons={(2, "b"): "https://k/logo.png"}, iptv=iptv, prefer_iptv=True).url == "https://i/logo.png"
 
 
 def test_newest_versions_are_found_when_the_setting_is_on(client, monkeypatch):
-    import httpx
-
     c, builds = client
     with db.session_scope() as s:
-        s.query(SourceChannel).filter_by(source_id=1).update({"icon": GN.format("aa")})
-    pages = {GN.format("aa"): png(WHITE), GN.format("ab"): png(WHITE), GN.format("ac"): png(WHITE)}
-    seen = []
-
-    def reply(request):
-        seen.append(str(request.url))
-        body = pages.get(str(request.url))
-        return httpx.Response(404) if body is None else httpx.Response(200, content=body)
-
-    real = httpx.Client
-    monkeypatch.setattr(logos.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(reply), **kw))
+        s.query(SourceChannel).filter_by(source_id=1).update({"icon": CBS.format("d", "aa")})
+    files = {CBS.format("d", "aa"): (Y2015, big(png(WHITE))), CBS.format("d", "ab"): (Y2018, big(png(WHITE))),
+             CBS.format("l", "aa"): (Y2015, big(png(NAVY))), CBS.format("l", "ab"): (Y2018, big(png(NAVY))),
+             CBS.format("l", "ac"): (Y2020, big(png(NAVY)))}
+    reply, calls = gracenote_server(files)
+    serve(monkeypatch, reply)
     scheduler.job_check_logos()
-    assert GN.format("ab") not in seen  # setting off: no looking for versions
+    assert CBS.format("l", "ac") not in [u for m, u in calls if m == "GET"]  # setting off: newest not checked
+    assert c.get("/api/guide").json()["channels"][0]["logo"] == CBS.format("d", "aa")
     assert c.put("/api/settings", json={"logo_newest_gracenote": True}).status_code == 200
     builds.clear()
     scheduler.job_check_logos()
-    assert GN.format("ad") in seen and builds  # looked up to the first that doesn't exist; ESPN's logo changed
-    assert c.get("/api/guide").json()["channels"][0]["logo"] == GN.format("ac")
+    assert builds  # the newest were checked: ESPN's logo changed
+    # The 2020 design is navy, hard to see on dark: the newest made for dark backgrounds (2018).
+    assert c.get("/api/guide").json()["channels"][0]["logo"] == CBS.format("d", "ab")
     data = c.get("/api/channels/1/logos").json()
-    assert data["newest"] is True and [(e["url"], e["newest"]) for e in data["sources"][:2]] == [
-        (GN.format("ac"), True), (GN.format("aa"), False)]
-    assert data["auto"]["url"] == GN.format("ac")
-    seen.clear()
+    assert data["newest"] is True and [(e["url"], e["newest"], e["twin"]) for e in data["sources"][:3]] == [
+        (CBS.format("l", "ac"), True, False), (CBS.format("d", "ab"), True, True), (CBS.format("d", "aa"), False, False)]
+    assert (data["auto"]["url"], data["auto"]["via"]) == (CBS.format("d", "ab"), "newest")
+    calls.clear()
     scheduler.job_check_logos()
-    assert not seen  # looked this week already
+    assert not calls  # looked this week already
 
 
 def test_any_tmsimg_logo_counts_as_gracenotes_for_the_iptv_org_preference():
@@ -586,20 +644,20 @@ def test_any_tmsimg_logo_counts_as_gracenotes_for_the_iptv_org_preference():
     assert got == "https://ebyl.tmsimg.com/assets/GNLZZGG0027JLHC.png"
 
 
-def test_which_setting_gave_a_logo():
-    icons = {(1, "a"): GN.format("aa"), (2, "b"): "https://k/logo.png"}
-    newer = {GN.format("aa"): GN.format("ad")}
-    newest = lambda u: newer.get(u, u)  # noqa: E731
+def test_which_setting_gave_a_logo(monkeypatch):
+    gracenote(monkeypatch, HISTORIES)
+    icons = {(1, "a"): TNT4.format("d", "aa"), (2, "b"): "https://k/logo.png"}
     iptv = lambda: [{"url": "https://i/logo.png"}]  # noqa: E731
     assert resolve(None, icons=icons).via is None
-    assert resolve(None, icons=icons, newest=newest).via == "newest"
-    found = {GN.format("aa"): {"ok": True, "dark": True}}
+    assert resolve(None, icons=icons, newest=logos.newest_logos).via == "newest"
+    found = {TNT4.format("d", "aa"): {"ok": True, "dark": True}}
     got = resolve(None, icons=icons, iptv=iptv, prefer_iptv=True, info=lambda u: found.get(u))
     assert (got.url, got.via) == ("https://i/logo.png", "prefer_iptv")
     assert resolve(None, icons={}, iptv=iptv, fill=True).via == "fill"
-    light = "https://zpmc.tmsimg.com/h3/s10179_ll_h15_aa.png"  # a twin isn't a setting's doing
-    assert resolve(None, icons={(1, "a"): light}, info=lambda u: {"ok": True, "dark": False}).via is None
-    assert resolve({"kind": "url", "url": "https://x/y.png"}, icons=icons, newest=newest).via is None
+    light = FOX.format("l", "ab")  # a twin isn't a setting's doing
+    got = resolve(None, icons={(1, "a"): light}, info=lambda u: {"ok": True, "dark": False})
+    assert (got.url, got.via) == (FOX.format("d", "ab"), None)
+    assert resolve({"kind": "url", "url": "https://x/y.png"}, icons=icons, newest=logos.newest_logos).via is None
 
 
 def test_the_channel_list_finds_logos_from_a_setting(client):

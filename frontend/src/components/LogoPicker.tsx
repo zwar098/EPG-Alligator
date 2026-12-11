@@ -124,7 +124,9 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     ? `Now ${autoEntry.sources.find((s) => s.enabled)?.name ?? autoEntry.sources[0].name}'s` +
       (autoEntry.newest ? " newest version" : "") +
       (autoEntry.twin ? " for dark backgrounds" : "") +
-      (autoEntry === firstOn ? ", its best-ranked source's" : ": easier to see than better-ranked ones")
+      (firstOn && autoEntry.sources.some((s) => s.enabled && firstOn.sources.some((f) => f.id === s.id && f.enabled))
+        ? ", its best-ranked source's"
+        : ": easier to see than better-ranked ones")
     : autoIptv && data.auto.how === "auto"
       ? "Now iptv-org's: Prefer iptv-org's logos is on"
       : data.auto.how === "fill"
@@ -142,7 +144,9 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     url: e.url,
     label: e.sources.map((s) => `${s.name} #${s.rank}${s.enabled ? "" : " (off)"}`).join(", "),
     detail: e.newest
-      ? `Gracenote's newest version${e.twin ? ", for dark backgrounds" : ""}`
+      ? e.twin
+        ? "Gracenote's newest for dark backgrounds"
+        : "Gracenote's newest version"
       : e.twin
         ? "Its version for dark backgrounds"
         : undefined,

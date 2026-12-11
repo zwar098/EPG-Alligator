@@ -96,33 +96,41 @@ class Resolved:
 
 
 Check = dict  # {"ok": loads as an image, "dark": dark artwork on a see-through background, "at": when}
-_GRACENOTE_LIGHT = re.compile(r"^(https?://[^/]*tmsimg\.com/(?:[^?#]*/)?s\d+_)ll(_[^/?#]*(?:\?[^#]*)?)$", re.I)
 
-
-def twin(url: str | None) -> str | None:
-    """Gracenote's version of a logo for dark backgrounds, for its one for light backgrounds:
-    ".../s10212_ll_h15_ab.png" -> ".../s10212_ld_h15_ab.png". None for any other logo."""
-    m = _GRACENOTE_LIGHT.match(url or "")
-    return f"{m.group(1)}ld{m.group(2)}" if m else None
-
-
-_GRACENOTE_VERSION = re.compile(r"^(https?://[^/]*tmsimg\.com/(?:[^?#]*/)?s\d+_l[ld]_h\d+_)([a-z]{2})(\.[a-z]+(?:\?[^#]*)?)$", re.I)
+# Gracenote (tmsimg.com) keeps each station's logos through the years in two series, one made for
+# dark backgrounds ("ld") and one for light ("ll"), each versioned aa, ab, ac... The two series are
+# numbered on their own (TNT Sports 4's current logo is ld "ad" and ll "ae"), so a logo's other-series
+# version is the one uploaded with it, found by date in the station's history (gracenote_history).
+_GRACENOTE = re.compile(r"^(https?://[^/]*tmsimg\.com/(?:[^?#]*/)?s\d+_)l([ld])(_h\d+_)([a-z]{2})(\.[a-z]+)(\?[^#]*)?$", re.I)
+TWIN_WITHIN = 2 * 86400  # a light logo and its dark one are uploaded together; seconds apart, in practice
 
 
 def is_gracenote(url: str | None) -> bool:
     return bool(re.match(r"^https?://[^/]*tmsimg\.com/", url or "", re.I))
 
 
+def gracenote_parts(url: str | None) -> tuple[str, str, str] | None:
+    """(station, series, version) of a versioned Gracenote logo: ".../s46594_ld_h15_ad.png?w=360"
+    -> (".../s46594_l*_h15_**.png", "d", "ad"). None for any other logo."""
+    m = _GRACENOTE.match(url or "")
+    if not m:
+        return None
+    return f"{m.group(1)}l*{m.group(3)}**{m.group(5)}", m.group(2).lower(), m.group(4).lower()
+
+
+def _query(url: str) -> str:
+    """The address's options ("?w=360"), kept on the versions made from it."""
+    m = _GRACENOTE.match(url)
+    return (m.group(6) or "") if m else ""
+
+
 def version_code(url: str | None) -> str | None:
-    """A Gracenote logo's version: ".../s46594_ld_h15_ad.png" -> "ad" (Gracenote keeps a station's
-    logos through the years as aa, ab, ac...). None for any other logo."""
-    m = _GRACENOTE_VERSION.match(url or "")
-    return m.group(2).lower() if m else None
+    parts = gracenote_parts(url)
+    return parts[2] if parts else None
 
 
-def with_version(url: str, code: str) -> str:
-    m = _GRACENOTE_VERSION.match(url)
-    return f"{m.group(1)}{code}{m.group(3)}"
+def gracenote_url(station: str, series: str, code: str) -> str:
+    return station.replace("l*", "l" + series, 1).replace("**", code, 1)
 
 
 def next_code(code: str) -> str | None:
@@ -133,8 +141,47 @@ def next_code(code: str) -> str | None:
     return None if a == "z" else chr(ord(a) + 1) + "a"
 
 
-def _no_newer(url: str) -> str:
-    return url
+def _no_history(station: str) -> dict | None:
+    return None
+
+
+def twin(url: str | None, history: Callable[[str], dict | None] | None = None) -> str | None:
+    """A Gracenote logo for light backgrounds' version for dark ones: the dark-series logo uploaded
+    with it. None for any other logo, or while the station's history isn't known."""
+    parts = gracenote_parts(url)
+    if not parts or parts[1] != "l":
+        return None
+    station, _, code = parts
+    rec = (history or gracenote_history)(station)
+    when = ((rec or {}).get("l") or {}).get(code)
+    if when is None:
+        return None
+    near = [(abs(at - when), c) for c, at in ((rec or {}).get("d") or {}).items() if abs(at - when) <= TWIN_WITHIN]
+    return gracenote_url(station, "d", min(near)[1]) + _query(url) if near else None
+
+
+def newest_logos(url: str, history: Callable[[str], dict | None] | None = None) -> list[str]:
+    """With "Use the newest Gracenote logos": a Gracenote logo's station's newest design (its
+    dark-background version first, when it has one), then the newest version made for dark
+    backgrounds if that's an older design (the newest is often only made for light backgrounds,
+    like CBS's 2020 logo). The logo itself for any other logo, or while the history isn't known."""
+    parts = gracenote_parts(url)
+    rec = (history or gracenote_history)(parts[0]) if parts else None
+    if not rec:
+        return [url]
+    station = parts[0]
+    versions = [(at, s, c) for s in ("d", "l") for c, at in (rec.get(s) or {}).items()]
+    if not versions:
+        return [url]
+    at, series, code = max(versions, key=lambda v: (v[0], v[1] == "d"))
+    newest = gracenote_url(station, series, code) + _query(url)
+    out = [newest]
+    if series == "l" and (t := twin(newest, history)):
+        out.insert(0, t)
+    dark = [(a, c) for a, s, c in versions if s == "d"]
+    if dark and (d := gracenote_url(station, "d", max(dark)[1]) + _query(url)) not in out:
+        out.append(d)
+    return out
 
 
 def readable(check: Check | None) -> bool:
@@ -152,12 +199,13 @@ def _no_checks(url: str) -> Check | None:
 
 
 def source_logos(url: str, info: Callable[[str], Check | None] = _no_checks,
-                 newest: Callable[[str], str] = _no_newer) -> list[str]:
+                 newest: Callable[[str], list[str]] | None = None) -> list[str]:
     """A source's logo as candidates: its dark-background twin first, once a check found it, then
-    itself. `newest`: a logo's newest version (newest_version), when using those."""
+    itself. `newest`: with "Use the newest Gracenote logos", newest_logos in their place."""
+    if newest is not None and (found := newest(url)) != [url]:
+        return found
     t = twin(url)
-    t = newest(t) if t else None
-    return [t, newest(url)] if t and info(t) is not None and loads(info(t)) else [newest(url)]
+    return [t, url] if t and info(t) is not None and loads(info(t)) else [url]
 
 
 def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks) -> str | None:
@@ -171,7 +219,7 @@ def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks) -> s
 
 def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: Callable[[int, str], str | None],
             *, fill: bool, iptv: Callable[[], list[dict]] | None = None, base: str | None = None,
-            info: Callable[[str], Check | None] = _no_checks, newest: Callable[[str], str] = _no_newer,
+            info: Callable[[str], Check | None] = _no_checks, newest: Callable[[str], list[str]] | None = None,
             prefer_iptv: bool = False) -> Resolved:
     """The channel's logo. `mappings`: its (source_id, xmltv_id), best-ranked first, enabled sources
     only. `icon_of`: a source channel's logo. `iptv`: its iptv-org matches, looked up only when
@@ -274,7 +322,7 @@ def for_channel(ch, enabled: set[int], icons: dict[tuple[int, str], str], prefs:
     """`resolve` for an OutputChannel (mappings loaded): `enabled` source ids, `icons` from icon_lookup."""
     maps = [(m.source_id, m.xmltv_id) for m in ch.mappings if m.source_id in enabled]
     return resolve(None if automatic else ch.logo, maps, lambda sid, xid: icons.get((sid, xid)), fill=prefs.fill,
-                   base=base, info=check_info, newest=newest_version if prefs.newest else _no_newer,
+                   base=base, info=check_info, newest=newest_logos if prefs.newest else None,
                    prefer_iptv=prefs.prefer_iptv,
                    iptv=lambda: iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
 
@@ -478,7 +526,7 @@ def iptv_matches(xmltv_ids: Iterable[str], names: Iterable[str]) -> list[dict]:
 # ------------------------------------------------------------------ checking logos
 
 CHECKS_FILE = "logo-checks.json"  # in DATA_DIR: logo address -> Check
-VERSIONS_FILE = "logo-versions.json"  # in DATA_DIR: Gracenote logo address -> {"newest": address, "at"}
+HISTORY_FILE = "gracenote-logos.json"  # in DATA_DIR: Gracenote station -> {"d": {version: uploaded}, "l": {...}, "at"}
 CHECK_AGE = 7 * 86400  # checked again after this
 CHECK_VERSION = 3  # checks made by an older measure() are made again
 CHECK_MAX_BYTES = 5 * 1024 * 1024
@@ -525,9 +573,10 @@ def _save_checks(found: dict[str, Check]) -> None:
     _write(CHECKS_FILE, found)
 
 
-def newest_version(url: str) -> str:
-    """A Gracenote logo's newest version that loads, as last found (find_newest); itself otherwise."""
-    return (_read(VERSIONS_FILE).get(url) or {}).get("newest") or url
+def gracenote_history(station: str) -> dict | None:
+    """A Gracenote station's logos, as last looked up (find_history): {"d": {version: uploaded},
+    "l": {...}} (Unix times); None when not looked up yet."""
+    return _read(HISTORY_FILE).get(station)
 
 
 def measure(data: bytes) -> Check:
@@ -617,7 +666,11 @@ def candidate_urls(s) -> set[str]:
         urls.add(url)
         if t := twin(url):
             urls.add(t)
-    urls.update([newest_version(u) for u in urls])
+    from . import settings_store
+
+    urls.update([t for u in urls if (t := twin(u))])  # uploaded with it, from the stations' history
+    if settings_store.get(s, "logo_newest_gracenote"):
+        urls.update([n for u in list(urls) for n in newest_logos(u)])
     for ch in channels:
         urls.update(m["url"] for m in iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
         if ch.logo and ch.logo.get("kind") in ("url", "iptv"):
@@ -625,51 +678,60 @@ def candidate_urls(s) -> set[str]:
     return {u for u in urls if re.match(r"^https?://", u, re.I)}
 
 
-def find_newest(http: httpx.Client, url: str) -> tuple[str, dict[str, Check]] | None:
-    """A Gracenote logo's newest version: try the versions after it (ab, ac...) until one doesn't
-    exist, and take the last that loads (a retired logo's placeholder doesn't). Returns it with the
-    checks made on the way, or None when Gracenote couldn't be reached (tried again next time)."""
-    newest, made = url, {}
-    code = version_code(url)
-    while code and (code := next_code(code)):
-        candidate = with_version(url, code)
-        found = check_url(http, candidate)
-        if found is None:
-            return None
-        if found.get("missing"):
-            break
-        made[candidate] = found
-        if found["ok"]:
-            newest = candidate
-    return newest, made
+PLACEHOLDER_BYTES = 1000  # Gracenote answers a retired logo with a 1x1 image of a few dozen bytes
+
+
+def find_history(http: httpx.Client, station: str) -> dict | None:
+    """A Gracenote station's logos in both series, with when each was uploaded (Last-Modified),
+    asked for with HEAD (nothing downloaded): aa, ab... until two in a row don't exist. Retired
+    logos' placeholders are left out. None when Gracenote couldn't be reached (asked again next time)."""
+    from email.utils import parsedate_to_datetime
+
+    rec: dict[str, Any] = {"d": {}, "l": {}}
+    for series in ("d", "l"):
+        code, misses = "aa", 0
+        while code and misses < 2:
+            try:
+                r = http.head(gracenote_url(station, series, code))
+            except httpx.HTTPError:
+                return None
+            if r.status_code == 429 or r.status_code >= 500:
+                return None
+            if r.status_code >= 400:
+                misses += 1
+            else:
+                misses = 0
+                size = int(r.headers.get("content-length") or 0)
+                try:
+                    when = parsedate_to_datetime(r.headers.get("last-modified") or "").timestamp()
+                except (TypeError, ValueError):
+                    when = None
+                if size >= PLACEHOLDER_BYTES and when:
+                    rec[series][code] = int(when)
+            code = next_code(code)
+    return rec
 
 
 def check_logos(s, limit: int = 400) -> int:
-    """Check the logos not checked yet, or not for a week, and with "Use the newest Gracenote
-    logos" on, find Gracenote logos' newest versions (also weekly). Returns how many logos were
-    checked or looked for."""
+    """Look up Gracenote stations' logo histories (twins and newest versions are found from them),
+    then check the logos not checked yet, or not for a week. Returns how many were looked up or
+    checked."""
     from concurrent.futures import ThreadPoolExecutor
-
-    from . import settings_store
 
     now = time.time()
     headers = {"User-Agent": "epg-alligator/" + config.UA_VERSION, "Accept": "image/*,*/*;q=0.8"}
     looked = 0
     with httpx.Client(timeout=15, follow_redirects=True, headers=headers) as http, ThreadPoolExecutor(4) as pool:
-        if settings_store.get(s, "logo_newest_gracenote"):
-            versions = _read(VERSIONS_FILE)
-            due = [u for u in sorted(candidate_urls(s))
-                   if version_code(u) and now - (versions.get(u) or {}).get("at", 0) > CHECK_AGE][:limit]
-            results = dict(zip(due, pool.map(lambda u: find_newest(http, u), due)))
-            got = {u: r for u, r in results.items() if r is not None}
-            if got:
-                _save_checks({k: c for _, made in got.values() for k, c in made.items()})
-                # Every version found on the way has the same newest (no need to look after it again).
-                _write(VERSIONS_FILE, {v: {"newest": newest, "at": int(now)}
-                                       for u, (newest, made) in got.items() for v in [u, *made]})
-                log.info("Looked for newer versions of %d Gracenote logos: %d have one", len(got),
-                         sum(1 for u, (newest, _) in got.items() if newest != u))
-            looked += len(got)
+        # Gracenote stations' histories first: twins (and newest versions) are found by date.
+        known = _read(HISTORY_FILE)
+        stations = sorted({p[0] for u in candidate_urls(s) if (p := gracenote_parts(u))})
+        due = [st for st in stations if now - (known.get(st) or {}).get("at", 0) > CHECK_AGE][:limit]
+        results = dict(zip(due, pool.map(lambda st: find_history(http, st), due)))
+        got = {st: {**rec, "at": int(now)} for st, rec in results.items() if rec is not None}
+        if got:
+            _write(HISTORY_FILE, got)
+            log.info("Looked up the logo history of %d Gracenote stations", len(got))
+        looked += len(got)
         done = checks()
         due = sorted(u for u in candidate_urls(s) if (c := done.get(u) or {}).get("v") != CHECK_VERSION
                      or now - c.get("at", 0) > CHECK_AGE)[:limit]

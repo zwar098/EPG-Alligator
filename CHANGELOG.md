@@ -10,9 +10,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 - **Use the newest Gracenote logos** (Settings › Guide, off by default). Sources often give an
   older version of a channel's Gracenote logo, from before the channel's look changed (TNT
-  Sports 4's was still "BT Sport ESPN"). With this on, channels on Automatic get the newest
-  version Gracenote has, looked for in the background and again weekly. The logo picker shows
-  it as its own tile. Logos you picked stay as they are.
+  Sports 4's was still "BT Sport ESPN"). With this on, channels on Automatic get Gracenote's
+  newest design, or, when that's hard to see on a dark guide (CBS's 2020 logo is only made for
+  light backgrounds), the newest version made for dark backgrounds. Versions are looked up in
+  the background and again weekly. The logo picker shows them as their own tiles. Logos you
+  picked stay as they are.
 - **Prefer iptv-org's logos** (Settings › Guide, off by default). For channels on Automatic,
   iptv-org's logo comes before the sources' own, except Gracenote's.
 - A logo that one of the logo settings chose (newest Gracenote, preferred or filled in from
@@ -24,6 +26,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 - An empty image, such as Gracenote's placeholder for a retired logo, counted as a logo that
   loads.
+- A Gracenote logo made for light backgrounds was paired with the dark-background logo of the
+  same version letter, but Gracenote numbers the two kinds separately (TNT Sports 4's light
+  "ae" goes with the dark "ad"). They're now paired by when they were uploaded.
 
 ## [0.3.0] - 2026-12-11
 
