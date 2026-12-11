@@ -414,6 +414,7 @@ def iptv_matches(xmltv_ids: Iterable[str], names: Iterable[str]) -> list[dict]:
 
 CHECKS_FILE = "logo-checks.json"  # in DATA_DIR: logo address -> Check
 CHECK_AGE = 7 * 86400  # checked again after this
+CHECK_VERSION = 2  # checks made by an older measure() are made again
 CHECK_MAX_BYTES = 5 * 1024 * 1024
 _checks: dict[str, Any] = {"mtime": None, "data": {}}
 _checks_lock = threading.Lock()
@@ -452,35 +453,58 @@ def _save_checks(found: dict[str, Check]) -> None:
 
 
 def measure(data: bytes) -> Check:
-    """Whether bytes are an image, and dark artwork on a see-through background: over 15% of it
-    see-through and most of the rest dark. SVGs can't be looked at here; they count as readable."""
+    """Whether bytes are an image, and whether it's hard to see on a dark guide. SVGs can't be
+    looked at here; they count as readable.
+
+    Looked at 200 px wide: a pixel shows on a dark guide when it's light enough (luma 64+) or
+    brightly coloured (a channel 120+ and luma 45+). Dark pixels more than 4 px from any that
+    show are lost. A logo is hard to see when over 20% of it is lost, unless the dark part is a
+    backdrop: what shows is at least a tenth of the logo and mostly edged by the dark part
+    (white lettering on a navy box reads; black lettering beside a coloured emblem doesn't), or
+    the other way round (dark lettering on a white box)."""
     if sniff(data) == ".svg":
         return {"ok": True, "dark": None}
-    from PIL import Image, UnidentifiedImageError
+    from PIL import Image, ImageChops, ImageFilter, UnidentifiedImageError
 
     try:
         with Image.open(io.BytesIO(data)) as im:
             im.draft("RGB", (256, 256))  # JPEGs decode small
             im = im.convert("RGBA")
             im.thumbnail((200, 200))
-            pixels = list(getattr(im, "get_flattened_data", im.getdata)())
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         return {"ok": False, "dark": None}
-    if not pixels:
-        return {"ok": False, "dark": None}
-    opaque = [(r, g, b) for r, g, b, a in pixels if a > 128]
-    see_through = 1 - len(opaque) / len(pixels)
-    dark = sum(1 for r, g, b in opaque if 0.2126 * r + 0.7152 * g + 0.0722 * b < 64) / len(opaque) if opaque else 0
-    return {"ok": True, "dark": see_through > 0.15 and dark > 0.6}
+    solid = im.getchannel("A").point(lambda a: 255 if a > 128 else 0)
+    total = solid.histogram()[255]
+    if not total:
+        return {"ok": True, "dark": None}  # nothing to see either way
+    rgb = im.convert("RGB")
+    luma = rgb.convert("L")
+    r, g, b = rgb.split()
+    vivid = ImageChops.multiply(ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v >= 120 else 0),
+                                luma.point(lambda v: 255 if v >= 45 else 0))
+    shows = ImageChops.multiply(solid, ImageChops.lighter(luma.point(lambda v: 255 if v >= 64 else 0), vivid))
+    unseen = ImageChops.subtract(solid, shows)
+    lost = ImageChops.subtract(unseen, shows.filter(ImageFilter.MaxFilter(9))).histogram()[255] / total
+    def mostly_on(part, other) -> bool:  # the ring just outside `part` is mostly `other`, not see-through
+        ring = ImageChops.subtract(part.filter(ImageFilter.MaxFilter(5)), part)
+        n = ring.histogram()[255]
+        return n > 0 and ImageChops.multiply(ring, other).histogram()[255] >= 0.6 * n
+
+    backdrop = ((shows.histogram()[255] >= total / 10 and mostly_on(shows, unseen))  # light on a dark box
+                or mostly_on(unseen, shows))  # dark on a light one
+    return {"ok": True, "dark": lost > 0.2 and not backdrop}
 
 
 def check_url(http: httpx.Client, url: str) -> Check | None:
-    """Download and measure a logo. None when it couldn't be reached (tried again next time); a
-    refusal, a missing file or something that isn't an image is a logo that doesn't load."""
+    """Download and measure a logo. None when it couldn't be reached, or the server is busy or
+    failing (tried again next time); a refusal, a missing file or something that isn't an image is
+    a logo that doesn't load."""
     try:
         with http.stream("GET", url) as r:
+            if r.status_code == 429 or r.status_code >= 500:
+                return None
             if r.status_code >= 400:
-                return {"ok": False, "dark": None, "at": int(time.time())}
+                return {"ok": False, "dark": None, "at": int(time.time()), "v": CHECK_VERSION}
             data = b""
             for chunk in r.iter_bytes():
                 data += chunk
@@ -488,7 +512,7 @@ def check_url(http: httpx.Client, url: str) -> Check | None:
                     break
     except httpx.HTTPError:
         return None
-    return {**measure(data), "at": int(time.time())}
+    return {**measure(data), "at": int(time.time()), "v": CHECK_VERSION}
 
 
 def _guide_channels(s):
@@ -528,7 +552,8 @@ def check_logos(s, limit: int = 400) -> int:
 
     done = checks()
     now = time.time()
-    due = sorted(u for u in candidate_urls(s) if now - (done.get(u) or {}).get("at", 0) > CHECK_AGE)[:limit]
+    due = sorted(u for u in candidate_urls(s) if (c := done.get(u) or {}).get("v") != CHECK_VERSION
+                 or now - c.get("at", 0) > CHECK_AGE)[:limit]
     if not due:
         return 0
     headers = {"User-Agent": "epg-alligator/" + config.UA_VERSION, "Accept": "image/*,*/*;q=0.8"}

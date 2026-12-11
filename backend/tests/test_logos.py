@@ -370,12 +370,49 @@ def png(color, see_through=True, size=(40, 20)):
     return out.getvalue()
 
 
+def drawn(*shapes, size=(200, 60), background=(0, 0, 0, 0)):
+    """A logo made of (box, colour) rectangles."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGBA", size, background)
+    for box, colour in shapes:
+        ImageDraw.Draw(im).rectangle(box, fill=colour)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+BLACK, NAVY, RED, WHITE = (0, 0, 0, 255), (25, 48, 90, 255), (200, 20, 30, 255), (250, 250, 250, 255)
+
+
 def test_measuring_logos():
-    assert logos.measure(png((0, 0, 0, 255))) == {"ok": True, "dark": True}  # black on see-through
-    assert logos.measure(png((240, 240, 240, 255))) == {"ok": True, "dark": False}  # white on see-through
-    assert logos.measure(png((0, 0, 0, 255), see_through=False))["dark"] is False  # brings its own background
+    hard = lambda *shapes, **kw: logos.measure(drawn(*shapes, **kw))["dark"]  # noqa: E731
+    assert hard(((10, 10, 190, 50), BLACK))  # black on see-through
+    assert hard(((10, 10, 190, 50), NAVY))  # navy too
+    assert not hard(((10, 10, 190, 50), WHITE))
+    assert not hard(((10, 10, 190, 50), RED))  # bright colours show, even when not light
+    assert hard(((5, 10, 45, 50), RED), ((60, 10, 195, 50), BLACK))  # black lettering beside a red emblem
+    assert not hard(((5, 5, 195, 55), NAVY), ((30, 15, 170, 45), WHITE))  # white lettering on a navy box
+    assert not hard(((30, 15, 170, 45), BLACK), background=WHITE)  # black lettering on a white box
+    assert hard(((5, 5, 195, 55), NAVY), ((150, 5, 153, 55), WHITE))  # a sliver of white is no help
+    assert not hard(((5, 10, 150, 50), RED), ((160, 10, 195, 50), BLACK))  # a little black beside it
+    assert logos.measure(png((0, 0, 0, 255))) == {"ok": True, "dark": True}
     assert logos.measure(b"<!DOCTYPE html><html>GitHub</html>") == {"ok": False, "dark": None}  # a web page
     assert logos.measure(SVG) == {"ok": True, "dark": None}
+
+
+def test_busy_servers_are_asked_again():
+    import httpx
+
+    replies = {"https://a/busy.png": httpx.Response(429), "https://a/down.png": httpx.Response(503),
+               "https://a/gone.png": httpx.Response(404), "https://a/ok.png": httpx.Response(200, content=png(WHITE))}
+    with httpx.Client(transport=httpx.MockTransport(lambda r: replies[str(r.url)])) as http:
+        got = {u: logos.check_url(http, u) for u in replies}
+    assert got["https://a/busy.png"] is None and got["https://a/down.png"] is None  # tried next time
+    assert got["https://a/gone.png"]["ok"] is False and got["https://a/ok.png"]["dark"] is False
+    assert got["https://a/ok.png"]["v"] == logos.CHECK_VERSION
 
 
 def test_gracenote_twins():

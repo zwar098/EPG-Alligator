@@ -341,9 +341,15 @@ disappears there. Each logo the guide's channels could use (their sources', Grac
 iptv-org's matches, addresses picked) is checked once and again weekly by the hourly
 `logo-checks` job: downloaded (up to 5 MB, with an `Accept: image/*` header) and measured with
 Pillow at 200 px. It doesn't load if the server refuses it, it's missing, or it isn't an image (a
-GitHub "blob" page, say); it's dark when over 15% of it is see-through and over 60% of the rest
-has a luminance under 64/255. SVGs count as readable. Unreachable servers are tried again next
-hour. Results go in `/config/logo-checks.json`; builds only read them, and a logo not checked yet
+GitHub "blob" page without `?raw=true`, say). A pixel shows on a dark guide when its luma is 64+
+or it's brightly coloured (a channel 120+, luma 45+); dark pixels more than 4 px from any that
+show are lost, and a logo is hard to see when over 20% of it is lost. Not when the dark part is
+a backdrop, though: white lettering edged by a navy box (what shows is a tenth of the logo or
+more, and the ring just outside it is 60%+ the dark part) reads, and so does dark lettering on
+a white box (the other way round). Black lettering beside a coloured emblem doesn't. SVGs count
+as readable. Unreachable servers, and ones answering 429 or 5xx, are tried again next hour.
+Checks carry the measure's version (`CHECK_VERSION`), and ones from an older measure are made
+again. Results go in `/config/logo-checks.json`; builds only read them, and a logo not checked yet
 counts as readable, so nothing waits on a download. When the checks change the logo an
 automatic channel gets, a build follows. Gracenote (`tmsimg.com`) names its logos for light
 backgrounds `…_ll_…` and those for dark ones `…_ld_…`: a source's `_ll_` logo brings its `_ld_`
