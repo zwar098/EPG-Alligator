@@ -1,0 +1,145 @@
+# Changelog
+
+What changed in each release of EPG Alligator. Each version's section here becomes its GitHub
+Release's notes. Versions follow [semantic versioning](https://semver.org); images are
+`ghcr.io/zwar098/epg-alligator:<version>`.
+
+## [Unreleased]
+
+## [0.3.0] - 2026-12-11
+
+Channel logos: choose each channel's logo, and get ones that are easy to see on a dark guide.
+
+### Added
+
+- **Channel logos on the Channels page.** A new Logo column opens a picker for each channel:
+  - **Automatic** (the default), from its sources;
+  - any of its sources' logos, one tile per image, naming every source that has it;
+  - a match from [iptv-org](https://github.com/iptv-org/database);
+  - an image you upload (PNG, JPEG, WebP or SVG, up to 2 MB);
+  - an image address;
+  - or no logo.
+
+  Each choice is previewed on a dark and a light background, next to the logo Dispatcharr
+  has for the channel now. A **Without a logo** filter finds the gaps.
+- **Logos in the guide.** The guide file gives each channel its chosen logo. Players that get
+  the guide through Dispatcharr show these once Dispatcharr applies logos from EPG Alligator's
+  EPG source (an option on that source in Dispatcharr). EPG Alligator never changes
+  Dispatcharr's own logos.
+- **Logos on the Guide tab**, beside each channel's number and name. Long names now wrap onto
+  two lines instead of being cut off.
+- **Fill in missing logos from iptv-org** (Settings › Guide, on by default). A channel none of
+  whose sources has a logo gets iptv-org's, matched by its sources' channel ids, or by name
+  within their country. The list is downloaded about once a day.
+- **Logos are checked in the background**, each one once and again weekly: does it load as an
+  image, and can it be seen on a dark guide. The picker marks logos that are hard to see or
+  don't load.
+- Backups include logo choices and uploaded images.
+
+### Changed
+
+- **Automatic picks a logo that's easy to see.** A channel gets its best-ranked source's logo
+  that shows up on a dark guide and loads. If none does, it gets the best-ranked one that loads.
+  For a Gracenote logo made for light backgrounds, the version Gracenote makes for dark ones
+  comes first. Logos you pick yourself are always kept as picked.
+- The guide rebuilds by itself when the logo checks change a channel's logo, or when you change
+  the iptv-org setting or the app's address.
+
+### Upgrading
+
+- Nothing to do. The first logo check runs about a minute and a half after the app starts. The
+  app now uses Pillow to read images; it's included in the image.
+
+## [0.2.1] - 2026-12-06
+
+A schedule for rebuilds, a clearer ESPN tab and a tidier builds table.
+
+### Added
+
+- **Rebuild schedule as a cron expression** (Settings › Guide), in the guide's time zone. It
+  comes with presets, a plain-English description and the next three runs. Schedules more often
+  than every 5 minutes are refused. Your old "every N minutes" setting is converted to the
+  nearest schedule, including in backup files.
+- **Skip a scheduled build right after another** (on by default). A scheduled build is skipped
+  when one finished in the last 15 minutes, or when one is running.
+- Builds table: click a **failed** or **stopped** status to show or hide why.
+
+### Changed
+
+- **ESPN tab:** listings are grouped under the ESPN game they matched, in the order they first
+  aired. Columns are ESPN game, Listing, When and What changed. A game's row shows the days its
+  airings span and how many channels show it, plus a line that opens every airing.
+- ESPN tab: a listing the source already marks as a repeat with its first-aired date now says
+  so plainly.
+- Builds table: "Took" is now **Duration**, "College" is **Leagues found** and "Replays" is
+  **Replays marked**. Columns are spaced evenly, and the table scrolls instead of cutting off
+  its headers.
+
+### Fixed
+
+- Builds cut short by a restart or crash showed as "running" forever. They now show as
+  **stopped**, with the reason.
+- Reading progress shows "120 MB of 311 MB" again, not raw byte counts, after new channels are
+  mapped.
+
+## [0.2.0] - 2026-12-06
+
+Much faster source reading and builds, and forced refreshes.
+
+### Added
+
+- **Force full refresh** for one source, or for all of them: from the ▾ beside each source's
+  Refresh and beside Refresh all. It downloads and reads the whole file even when it hasn't
+  changed.
+- **Premiere replaces New** (on by default): a listing marked Premiere isn't also marked New.
+- Development images: `:dev` is built from every push to the dev branch, and shows its version
+  as "dev · <commit>".
+
+### Changed
+
+- **Much faster reading and building.** Sources are scanned as raw text, and only mapped
+  channels' programmes are parsed (a large US guide went from 70 s to about 8 s). Gzipped
+  sources are unzipped alongside. Repeated sports matching is remembered between builds, so
+  builds take about half as long, with an identical guide.
+- New channels are mapped as soon as a source's channel list is read, so each download is read
+  once.
+- After channel or mapping changes, only the sources that gained a channel are read again.
+- **Refresh all sources** moved from the Dashboard to the Sources page.
+- The Formats page opens and switches between content types quicker, and stops showing
+  remembered previews after ten minutes.
+
+### Fixed
+
+- Live games could land in **Classics** because of a category borrowed from another airing of
+  the same title.
+- Some EPGenius games had their matchup run into the description. It now becomes the subtitle
+  when ESPN knows both teams.
+- A channel mapped while its source was updating could go without programmes until the file
+  changed.
+
+## [0.1.0] - 2026-12-06
+
+The first release: one accurate guide for your Dispatcharr channels, built from several XMLTV
+sources.
+
+### Added
+
+- **Merges sources** by priority or by majority vote. Episode numbers, subtitles, descriptions
+  and posters are filled in from the other sources, and the app keeps working from its last
+  good copy when a source goes down.
+- **Dispatcharr integration:** pick channels from Dispatcharr and map them to source channels,
+  automatically or by hand. Optionally, the app adds itself as an EPG source and links every
+  channel.
+- **Formats you control:** content types (Games, Events, Replays, Classics, Movies, News, Kids,
+  Series and your own), each with title, subtitle, description and artwork templates. They're
+  edited with a live preview and saved in one go.
+- **Sports:** leagues, teams, ranks and tournaments are read from listings and checked against
+  ESPN, with [game-thumbs](https://github.com/sethwv/game-thumbs) matchup artwork.
+- **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
+  copy), alerts, and a first-run setup wizard.
+
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/zwar098/EPG-Alligator/releases/tag/v0.1.0

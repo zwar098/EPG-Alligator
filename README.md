@@ -53,6 +53,8 @@ Images are built for Intel/AMD (amd64) and ARM (arm64, e.g. Raspberry Pi 4/5). T
 - `main`: the main branch, ready for the next release.
 - `dev`: work in progress, for trying changes early. It may break.
 
+What changed in each release: [CHANGELOG.md](CHANGELOG.md).
+
 To build it yourself instead, clone this repository and run `docker compose up -d --build`.
 
 Open `http://<host>:8080` and follow the setup wizard. The merged guide is served at
