@@ -86,11 +86,7 @@ def list_channels(q: str = "", group: str = "", selected: bool | None = None, in
 
 
 def _logos(s: Session, channels: list[OutputChannel]) -> dict[int, logos.Resolved]:
-    """Each channel's logo as the guide has it (uploads as this app's /logos/ link)."""
-    icons = logos.icon_lookup(s, channels)
-    enabled = set(s.scalars(select(Source.id).where(Source.enabled.is_(True))))
-    fill = bool(settings_store.get(s, "logo_fill_iptv"))
-    return {ch.id: logos.for_channel(ch, enabled, icons, fill=fill) for ch in channels}
+    return logos.for_channels(s, channels)
 
 
 @router.get("/groups")

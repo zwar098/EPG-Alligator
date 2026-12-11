@@ -232,6 +232,13 @@ def test_the_channel_list_shows_each_logo_and_finds_the_missing(client):
     assert [r["name"] for r in c.get("/api/channels", params={"logo": "missing"}).json()] == ["Local 5"]
 
 
+def test_the_guide_page_shows_each_channels_logo(client):
+    c, _ = client
+    assert c.put("/api/channels/2/logo", json={"choice": {"kind": "url", "url": "https://mine/local5.png"}}).status_code == 200
+    got = {ch["name"]: ch["logo"] for ch in c.get("/api/guide").json()["channels"]}
+    assert got == {"ESPN": "https://g/espn.png", "Local 5": "https://mine/local5.png"}
+
+
 def test_the_picker_lists_each_image_once(client):
     c, _ = client
     data = c.get("/api/channels/1/logos").json()

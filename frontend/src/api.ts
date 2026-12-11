@@ -395,7 +395,7 @@ export type GuideProgramme = {
 export type GuideData = {
   start: number;
   end: number;
-  channels: { id: number; name: string; number: number | null; group: string | null; programmes: GuideProgramme[] }[];
+  channels: { id: number; name: string; number: number | null; group: string | null; logo: string | null; programmes: GuideProgramme[] }[];
 };
 
 export type ProgrammeDetail = {

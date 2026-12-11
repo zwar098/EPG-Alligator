@@ -187,7 +187,11 @@ export default function Guide() {
           {(guide.data?.channels ?? []).map((ch) => (
             <div key={ch.id} className="guide-row">
               <div className="guide-ch" style={{ width: chWidth }} title={ch.name}>
-                <span className="muted small">{ch.number ?? ""}</span> {ch.name}
+                <GuideLogo url={ch.logo} />
+                <span className="guide-ch-text">
+                  {ch.number != null && <span className="muted small">{ch.number}</span>}
+                  <span className="guide-ch-name">{ch.name}</span>
+                </span>
               </div>
               <div className="guide-track" style={{ width }}>
                 {now > start && now < end && <div className="guide-now" style={{ left: x(now) }} />}
@@ -304,5 +308,16 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
         </div>
       )}
     </Modal>
+  );
+}
+
+/** A channel's logo beside its name; a blank tile when it has none or it doesn't load. */
+function GuideLogo({ url }: { url: string | null }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [url]);
+  return (
+    <span className="guide-logo" title={url && broken ? "This logo doesn't load" : undefined}>
+      {url && !broken && <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} />}
+    </span>
   );
 }

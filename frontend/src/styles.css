@@ -201,6 +201,10 @@ section.panel table + h3 { margin-top: 18px; }
 .guide-times { height: 32px; position: sticky; top: 0; z-index: 3; background: var(--panel-2); }
 .guide-ch { width: 200px; flex: none; padding: 8px 12px; position: sticky; left: 0; background: var(--panel-2); z-index: 2; border-right: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .guide-times .guide-ch { z-index: 4; }
+.guide-logo { width: 56px; height: 36px; flex: none; display: grid; place-items: center; background: #0a0d12; border: 1px solid var(--line); border-radius: 5px; }
+.guide-logo img { max-width: 50px; max-height: 30px; object-fit: contain; }
+.guide-ch-text { display: flex; flex-direction: column; min-width: 0; white-space: normal; line-height: 1.25; }
+.guide-ch-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .guide-when { font-size: 12px; font-weight: 500; color: var(--text); justify-content: center; }
 .guide-when-text { overflow: hidden; text-overflow: ellipsis; }
 /* The channel column's resize handle, on its right edge in the header. */

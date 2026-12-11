@@ -141,6 +141,20 @@ def icon_lookup(s, channels) -> dict[tuple[int, str], str]:
     return out
 
 
+def for_channels(s, channels) -> dict[int, Resolved]:
+    """Each channel's logo as the guide has it, by channel id, for the app's own pages (uploads as
+    this app's /logos/ link). The channels' mappings must be loaded."""
+    from sqlalchemy import select
+
+    from . import settings_store
+    from .models import Source
+
+    icons = icon_lookup(s, channels)
+    enabled = set(s.scalars(select(Source.id).where(Source.enabled.is_(True))))
+    fill = bool(settings_store.get(s, "logo_fill_iptv"))
+    return {ch.id: for_channel(ch, enabled, icons, fill=fill) for ch in channels}
+
+
 def for_channel(ch, enabled: set[int], icons: dict[tuple[int, str], str], *, fill: bool,
                 base: str | None = None) -> Resolved:
     """`resolve` for an OutputChannel (mappings loaded): `enabled` source ids, `icons` from icon_lookup."""

@@ -6,9 +6,9 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from .. import auth, settings_store
+from .. import auth, logos, settings_store
 from ..db import get_session
 from ..formatting.formats import normalize_formats
 from ..models import OutputChannel, OutputProgramme, Source
@@ -24,7 +24,7 @@ def guide(start: int | None = None, hours: float = 6, group: str = "", profile: 
           s: Session = Depends(get_session)):
     start = start or int(time.time()) // 1800 * 1800
     end = start + int(min(max(hours, 1), 48) * 3600)
-    stmt = select(OutputChannel).where(
+    stmt = select(OutputChannel).options(selectinload(OutputChannel.mappings)).where(
         OutputChannel.selected.is_(True), OutputChannel.present.is_(True), OutputChannel.ignored.is_(None)
     )
     if group:
@@ -48,11 +48,13 @@ def guide(start: int | None = None, hours: float = 6, group: str = "", profile: 
                 "id": p.id, "start": p.start, "stop": p.stop, "type": shown.get("_type"),
                 **{k: shown.get(k) for k in SUMMARY_FIELDS},
             })
+    logo = logos.for_channels(s, channels)  # as the guide writes them (Channels page: pick another)
     return {
         "start": start,
         "end": end,
         "channels": [
-            {"id": c.id, "name": c.name, "number": c.number, "group": c.group_name, "programmes": progs[c.id]}
+            {"id": c.id, "name": c.name, "number": c.number, "group": c.group_name, "logo": logo[c.id].url,
+             "programmes": progs[c.id]}
             for c in channels
         ],
     }
