@@ -353,7 +353,25 @@ again. Results go in `/config/logo-checks.json`; builds only read them, and a lo
 counts as readable, so nothing waits on a download. When the checks change the logo an
 automatic channel gets, a build follows. Gracenote (`tmsimg.com`) names its logos for light
 backgrounds `…_ll_…` and those for dark ones `…_ld_…`: a source's `_ll_` logo brings its `_ld_`
-twin as a candidate ahead of it, once a check finds the twin loads.
+twin as a candidate ahead of it, once a check finds the twin loads. An empty image (fewer than
+16 solid pixels at 200 px, like Gracenote's 1×1 placeholder for a retired logo) doesn't load.
+
+**Newest Gracenote logos** (`logo_newest_gracenote`, off by default). Gracenote keeps a station's
+logos through the years under one station number, versioned by the last two letters:
+`s46594_ld_h15_aa.png` (TNT Sports 4 as "BT Sport ESPN"), `_ab`, `_ac` ("BT Sport 4"), `_ad`
+(today's "TNT Sports 4"), and sources often give an old one. With the setting on, the
+`logo-checks` job also walks each Gracenote candidate's later versions (`find_newest`: `ab`,
+`ac`... until one is missing, taking the last that loads) once and weekly, and keeps the result
+for every version on the way in `/config/logo-versions.json`. Automatic then uses each source's
+newest version (and its twin's) in place of the one given; if that's hard to see it moves on
+to the next source, not to an older version. Picks stay exactly as picked: the picker lists a
+newest version as its own tile, picked as an address. Turning the setting on runs the checks a
+few seconds later.
+
+**Prefer iptv-org's logos** (`logo_prefer_iptv`, off by default): for automatic, iptv-org's
+matches rank after the sources' Gracenote logos (any on tmsimg.com, versioned or not, like
+`GNLZZGG…`) and ahead of their others (which have no versions to tell an old one by). The
+readability rules still apply.
 
 The picker (`GET /api/channels/{id}/logos`) lists each source's logo once per image, naming every
 source that has it with its rank (twins as their own entries), iptv-org's matches, what each

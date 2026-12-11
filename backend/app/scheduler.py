@@ -114,6 +114,14 @@ def job_daily_backup() -> None:
         log.exception("Saving the daily backup failed")
 
 
+def check_logos_soon() -> None:
+    """Run the logo checks in a few seconds instead of at the next hour."""
+    try:
+        scheduler.modify_job("logo-checks", next_run_time=datetime.now() + timedelta(seconds=3))
+    except Exception:  # noqa: BLE001 - not scheduled (tests, or before start): the next start runs it
+        pass
+
+
 def job_check_logos() -> None:
     """Check the logos the channels could use (logos.check_logos); rebuild when that changes the
     logo an automatic channel gets."""

@@ -103,6 +103,37 @@ def twin(url: str | None) -> str | None:
     return f"{m.group(1)}ld{m.group(2)}" if m else None
 
 
+_GRACENOTE_VERSION = re.compile(r"^(https?://[^/]*tmsimg\.com/(?:[^?#]*/)?s\d+_l[ld]_h\d+_)([a-z]{2})(\.[a-z]+(?:\?[^#]*)?)$", re.I)
+
+
+def is_gracenote(url: str | None) -> bool:
+    return bool(re.match(r"^https?://[^/]*tmsimg\.com/", url or "", re.I))
+
+
+def version_code(url: str | None) -> str | None:
+    """A Gracenote logo's version: ".../s46594_ld_h15_ad.png" -> "ad" (Gracenote keeps a station's
+    logos through the years as aa, ab, ac...). None for any other logo."""
+    m = _GRACENOTE_VERSION.match(url or "")
+    return m.group(2).lower() if m else None
+
+
+def with_version(url: str, code: str) -> str:
+    m = _GRACENOTE_VERSION.match(url)
+    return f"{m.group(1)}{code}{m.group(3)}"
+
+
+def next_code(code: str) -> str | None:
+    """"aa" -> "ab", "az" -> "ba"; None after "zz"."""
+    a, b = code
+    if b != "z":
+        return a + chr(ord(b) + 1)
+    return None if a == "z" else chr(ord(a) + 1) + "a"
+
+
+def _no_newer(url: str) -> str:
+    return url
+
+
 def readable(check: Check | None) -> bool:
     """Loads, and isn't dark artwork on a see-through background (lost on a dark guide). Not checked
     yet counts as readable."""
@@ -117,10 +148,13 @@ def _no_checks(url: str) -> Check | None:
     return None
 
 
-def source_logos(url: str, info: Callable[[str], Check | None] = _no_checks) -> list[str]:
-    """A source's logo as candidates: its dark-background twin first, once a check found it, then itself."""
+def source_logos(url: str, info: Callable[[str], Check | None] = _no_checks,
+                 newest: Callable[[str], str] = _no_newer) -> list[str]:
+    """A source's logo as candidates: its dark-background twin first, once a check found it, then
+    itself. `newest`: a logo's newest version (newest_version), when using those."""
     t = twin(url)
-    return [t, url] if t and info(t) is not None and loads(info(t)) else [url]
+    t = newest(t) if t else None
+    return [t, newest(url)] if t and info(t) is not None and loads(info(t)) else [newest(url)]
 
 
 def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks) -> str | None:
@@ -134,12 +168,16 @@ def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks) -> s
 
 def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: Callable[[int, str], str | None],
             *, fill: bool, iptv: Callable[[], list[dict]] | None = None, base: str | None = None,
-            info: Callable[[str], Check | None] = _no_checks) -> Resolved:
+            info: Callable[[str], Check | None] = _no_checks, newest: Callable[[str], str] = _no_newer,
+            prefer_iptv: bool = False) -> Resolved:
     """The channel's logo. `mappings`: its (source_id, xmltv_id), best-ranked first, enabled sources
     only. `icon_of`: a source channel's logo. `iptv`: its iptv-org matches, looked up only when
     needed. `base`: the app's address for an uploaded logo in the guide; None for the page's own
     "/logos/…" link. `info`: what checking a logo found (check_info); automatic takes the
-    best-ranked readable one, and a source's dark-background twin ahead of its own."""
+    best-ranked readable one, and a source's dark-background twin ahead of its own. `newest`: with
+    "Use the newest Gracenote logos", a Gracenote logo's newest version, for automatic only (picks
+    stay as picked). `prefer_iptv`: iptv-org's matches rank after the sources' Gracenote logos and
+    ahead of their others."""
     mappings = list(mappings)
     note = None
     kind = (choice or {}).get("kind")
@@ -165,7 +203,10 @@ def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: C
             return Resolved(url, "source")
         note = ("That source no longer has a logo for this channel; using the automatic one" if key in mappings
                 else "The channel isn't mapped to that source any more; using the automatic one")
-    candidates = [u for sid, xid in mappings if (url := icon_of(sid, xid)) for u in source_logos(url, info)]
+    candidates = [u for sid, xid in mappings if (url := icon_of(sid, xid)) for u in source_logos(url, info, newest)]
+    if prefer_iptv and iptv is not None and (found := [f["url"] for f in iptv()]):
+        gracenote = [u for u in candidates if is_gracenote(u)]
+        candidates = gracenote + [u for u in found if u not in gracenote] + [u for u in candidates if u not in gracenote]
     if candidates:
         return Resolved(best(candidates, info), "auto", note)
     if fill and iptv is not None:
@@ -202,15 +243,30 @@ def for_channels(s, channels, automatic: bool = False) -> dict[int, Resolved]:
 
     icons = icon_lookup(s, channels)
     enabled = set(s.scalars(select(Source.id).where(Source.enabled.is_(True))))
-    fill = bool(settings_store.get(s, "logo_fill_iptv"))
-    return {ch.id: for_channel(ch, enabled, icons, fill=fill, automatic=automatic) for ch in channels}
+    prefs = Prefs.of(settings_store.get_all(s))
+    return {ch.id: for_channel(ch, enabled, icons, prefs, automatic=automatic) for ch in channels}
 
 
-def for_channel(ch, enabled: set[int], icons: dict[tuple[int, str], str], *, fill: bool,
+@dataclass(frozen=True)
+class Prefs:
+    """The guide's logo settings."""
+    fill: bool = True  # logo_fill_iptv: a channel none of whose sources has a logo gets iptv-org's
+    newest: bool = False  # logo_newest_gracenote: Gracenote logos' newest versions
+    prefer_iptv: bool = False  # logo_prefer_iptv: iptv-org's ahead of the sources' other logos
+
+    @classmethod
+    def of(cls, values: dict) -> Prefs:
+        return cls(bool(values.get("logo_fill_iptv", True)), bool(values.get("logo_newest_gracenote")),
+                   bool(values.get("logo_prefer_iptv")))
+
+
+def for_channel(ch, enabled: set[int], icons: dict[tuple[int, str], str], prefs: Prefs, *,
                 base: str | None = None, automatic: bool = False) -> Resolved:
     """`resolve` for an OutputChannel (mappings loaded): `enabled` source ids, `icons` from icon_lookup."""
     maps = [(m.source_id, m.xmltv_id) for m in ch.mappings if m.source_id in enabled]
-    return resolve(None if automatic else ch.logo, maps, lambda sid, xid: icons.get((sid, xid)), fill=fill, base=base, info=check_info,
+    return resolve(None if automatic else ch.logo, maps, lambda sid, xid: icons.get((sid, xid)), fill=prefs.fill,
+                   base=base, info=check_info, newest=newest_version if prefs.newest else _no_newer,
+                   prefer_iptv=prefs.prefer_iptv,
                    iptv=lambda: iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
 
 
@@ -275,7 +331,7 @@ IPTV_LOGOS = "https://iptv-org.github.io/api/logos.json"
 IPTV_MAX_AGE = 20 * 3600  # downloaded again after this
 _INDEX = "index.json"
 _lock = threading.Lock()
-_cache: dict[str, Any] = {"mtime": None, "index": None}
+_iptv_cache: dict[str, Any] = {"mtime": None, "index": None}
 
 _PREFIX = re.compile(r"^\s*[a-z]{2,3}\s*[:|]\s*")  # "US: ESPN", "UK | Sky Sports Main Event"
 _BRACKETS = re.compile(r"[\(\[][^\)\]]*[\)\]]")
@@ -356,7 +412,7 @@ def _index() -> dict | None:
     except OSError:
         return None
     with _lock:
-        if _cache["mtime"] != mtime:
+        if _iptv_cache["mtime"] != mtime:
             try:
                 index = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
@@ -370,8 +426,8 @@ def _index() -> dict | None:
                         names.setdefault(n, []).append(cid)
             index["_ids"], index["_names"] = ids, names
             index["_countries"] = {c for _n, _a, c in index["channels"].values() if c}
-            _cache.update(mtime=mtime, index=index)
-        return _cache["index"]
+            _iptv_cache.update(mtime=mtime, index=index)
+        return _iptv_cache["index"]
 
 
 def iptv_status() -> dict:
@@ -413,31 +469,43 @@ def iptv_matches(xmltv_ids: Iterable[str], names: Iterable[str]) -> list[dict]:
 # ------------------------------------------------------------------ checking logos
 
 CHECKS_FILE = "logo-checks.json"  # in DATA_DIR: logo address -> Check
+VERSIONS_FILE = "logo-versions.json"  # in DATA_DIR: Gracenote logo address -> {"newest": address, "at"}
 CHECK_AGE = 7 * 86400  # checked again after this
-CHECK_VERSION = 2  # checks made by an older measure() are made again
+CHECK_VERSION = 3  # checks made by an older measure() are made again
 CHECK_MAX_BYTES = 5 * 1024 * 1024
-_checks: dict[str, Any] = {"mtime": None, "data": {}}
-_checks_lock = threading.Lock()
+_files: dict[str, dict[str, Any]] = {}  # name -> {"mtime", "data"}
+_files_lock = threading.Lock()
 
 
-def _checks_path() -> Path:
-    return config.DATA_DIR / CHECKS_FILE
-
-
-def checks() -> dict[str, Check]:
-    """Every check made, read again only when the file changed."""
-    path = _checks_path()
+def _read(name: str) -> dict[str, Any]:
+    """A JSON file in DATA_DIR, read again only when it changed."""
+    path = config.DATA_DIR / name
     try:
         mtime = path.stat().st_mtime
     except OSError:
         return {}
-    with _checks_lock:
-        if _checks["mtime"] != mtime:
+    with _files_lock:
+        held = _files.get(name)
+        if held is None or held["mtime"] != mtime:
             try:
-                _checks.update(mtime=mtime, data=json.loads(path.read_text(encoding="utf-8")))
+                held = {"mtime": mtime, "data": json.loads(path.read_text(encoding="utf-8"))}
             except (OSError, ValueError):
-                _checks.update(mtime=mtime, data={})
-        return _checks["data"]
+                held = {"mtime": mtime, "data": {}}
+            _files[name] = held
+        return held["data"]
+
+
+def _write(name: str, found: dict[str, Any]) -> None:
+    data = {**_read(name), **found}
+    path = config.DATA_DIR / name
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+
+
+def checks() -> dict[str, Check]:
+    """Every check made."""
+    return _read(CHECKS_FILE)
 
 
 def check_info(url: str) -> Check | None:
@@ -445,11 +513,12 @@ def check_info(url: str) -> Check | None:
 
 
 def _save_checks(found: dict[str, Check]) -> None:
-    data = {**checks(), **found}
-    path = _checks_path()
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    _write(CHECKS_FILE, found)
+
+
+def newest_version(url: str) -> str:
+    """A Gracenote logo's newest version that loads, as last found (find_newest); itself otherwise."""
+    return (_read(VERSIONS_FILE).get(url) or {}).get("newest") or url
 
 
 def measure(data: bytes) -> Check:
@@ -475,8 +544,8 @@ def measure(data: bytes) -> Check:
         return {"ok": False, "dark": None}
     solid = im.getchannel("A").point(lambda a: 255 if a > 128 else 0)
     total = solid.histogram()[255]
-    if not total:
-        return {"ok": True, "dark": None}  # nothing to see either way
+    if total < 16:  # see-through, or a pixel or two: a placeholder (Gracenote's for a retired logo)
+        return {"ok": False, "dark": None, "empty": True}
     rgb = im.convert("RGB")
     luma = rgb.convert("L")
     r, g, b = rgb.split()
@@ -504,7 +573,7 @@ def check_url(http: httpx.Client, url: str) -> Check | None:
             if r.status_code == 429 or r.status_code >= 500:
                 return None
             if r.status_code >= 400:
-                return {"ok": False, "dark": None, "at": int(time.time()), "v": CHECK_VERSION}
+                return {"ok": False, "dark": None, "missing": True, "at": int(time.time()), "v": CHECK_VERSION}
             data = b""
             for chunk in r.iter_bytes():
                 data += chunk
@@ -539,6 +608,7 @@ def candidate_urls(s) -> set[str]:
         urls.add(url)
         if t := twin(url):
             urls.add(t)
+    urls.update([newest_version(u) for u in urls])
     for ch in channels:
         urls.update(m["url"] for m in iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
         if ch.logo and ch.logo.get("kind") in ("url", "iptv"):
@@ -546,22 +616,58 @@ def candidate_urls(s) -> set[str]:
     return {u for u in urls if re.match(r"^https?://", u, re.I)}
 
 
+def find_newest(http: httpx.Client, url: str) -> tuple[str, dict[str, Check]] | None:
+    """A Gracenote logo's newest version: try the versions after it (ab, ac...) until one doesn't
+    exist, and take the last that loads (a retired logo's placeholder doesn't). Returns it with the
+    checks made on the way, or None when Gracenote couldn't be reached (tried again next time)."""
+    newest, made = url, {}
+    code = version_code(url)
+    while code and (code := next_code(code)):
+        candidate = with_version(url, code)
+        found = check_url(http, candidate)
+        if found is None:
+            return None
+        if found.get("missing"):
+            break
+        made[candidate] = found
+        if found["ok"]:
+            newest = candidate
+    return newest, made
+
+
 def check_logos(s, limit: int = 400) -> int:
-    """Check the logos not checked yet, or not for a week. Returns how many were checked."""
+    """Check the logos not checked yet, or not for a week, and with "Use the newest Gracenote
+    logos" on, find Gracenote logos' newest versions (also weekly). Returns how many logos were
+    checked or looked for."""
     from concurrent.futures import ThreadPoolExecutor
 
-    done = checks()
+    from . import settings_store
+
     now = time.time()
-    due = sorted(u for u in candidate_urls(s) if (c := done.get(u) or {}).get("v") != CHECK_VERSION
-                 or now - c.get("at", 0) > CHECK_AGE)[:limit]
-    if not due:
-        return 0
     headers = {"User-Agent": "epg-alligator/" + config.UA_VERSION, "Accept": "image/*,*/*;q=0.8"}
+    looked = 0
     with httpx.Client(timeout=15, follow_redirects=True, headers=headers) as http, ThreadPoolExecutor(4) as pool:
+        if settings_store.get(s, "logo_newest_gracenote"):
+            versions = _read(VERSIONS_FILE)
+            due = [u for u in sorted(candidate_urls(s))
+                   if version_code(u) and now - (versions.get(u) or {}).get("at", 0) > CHECK_AGE][:limit]
+            results = dict(zip(due, pool.map(lambda u: find_newest(http, u), due)))
+            got = {u: r for u, r in results.items() if r is not None}
+            if got:
+                _save_checks({k: c for _, made in got.values() for k, c in made.items()})
+                # Every version found on the way has the same newest (no need to look after it again).
+                _write(VERSIONS_FILE, {v: {"newest": newest, "at": int(now)}
+                                       for u, (newest, made) in got.items() for v in [u, *made]})
+                log.info("Looked for newer versions of %d Gracenote logos: %d have one", len(got),
+                         sum(1 for u, (newest, _) in got.items() if newest != u))
+            looked += len(got)
+        done = checks()
+        due = sorted(u for u in candidate_urls(s) if (c := done.get(u) or {}).get("v") != CHECK_VERSION
+                     or now - c.get("at", 0) > CHECK_AGE)[:limit]
         results = dict(zip(due, pool.map(lambda u: check_url(http, u), due)))
     found = {u: c for u, c in results.items() if c is not None}
     if found:
         _save_checks(found)
-    log.info("Checked %d logos: %d don't load, %d hard to see on dark", len(found),
-             sum(1 for c in found.values() if not c["ok"]), sum(1 for c in found.values() if c.get("dark")))
-    return len(found)
+        log.info("Checked %d logos: %d don't load, %d hard to see on dark", len(found),
+                 sum(1 for c in found.values() if not c["ok"]), sum(1 for c in found.values() if c.get("dark")))
+    return looked + len(found)

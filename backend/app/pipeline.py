@@ -208,7 +208,7 @@ def _build() -> int:
             ).all()
             icons = logos.icon_lookup(s, channels)
             enabled = {sid for sid, src in sources.items() if src.enabled}
-            fill_logos = bool(values.get("logo_fill_iptv", True))
+            logo_prefs = logos.Prefs.of(values)
             logo_base = values.get("public_base_url") or ""
 
             progress.update(stage="Merging channels", done=0, total=len(channels), unit="channels")
@@ -255,7 +255,7 @@ def _build() -> int:
                     warnings.append(f"{ch.name}: sources have no programmes in the guide window")
 
                 # Its logo: the one picked on the Channels page, or its best-ranked source's (logos.py).
-                logo = logos.for_channel(ch, enabled, icons, fill=fill_logos, base=logo_base)
+                logo = logos.for_channel(ch, enabled, icons, logo_prefs, base=logo_base)
                 if logo.note:
                     warnings.append(f"{ch.name}: {logo.note}")
                 number = _fmt_number(ch.number)

@@ -53,6 +53,8 @@ DEFAULTS: dict[str, Any] = {
     "auto_assign_overwrite": False,
     # Channel logos (logos.py): a channel none of whose sources has a logo gets iptv-org's
     "logo_fill_iptv": True,
+    "logo_newest_gracenote": False,  # Gracenote logos' newest versions (logos.find_newest)
+    "logo_prefer_iptv": False,  # iptv-org's logos ahead of the sources' non-Gracenote ones
     "dispatcharr_epg_source_name": "EPG Alligator",
     "dispatcharr_epg_source_id": None,
     # Output formatting

@@ -113,6 +113,8 @@ export type Settings = {
   build_cron: string;
   skip_build_if_recent: boolean;
   logo_fill_iptv: boolean;
+  logo_newest_gracenote: boolean;
+  logo_prefer_iptv: boolean;
   max_parallel_downloads: number;
   merge_mode: "priority" | "majority";
   title_similarity: number;
@@ -256,13 +258,16 @@ export type LogoChoices = {
   current: ChannelLogo;
   /** What automatic gives it. */
   auto: ChannelLogo;
-  /** One per image, best-ranked first, naming every source that has it; `twin`: a Gracenote logo's version for dark backgrounds. */
-  sources: { url: string; source_id: number; xmltv_id: string; twin: boolean; check: LogoCheck; sources: { id: number; name: string; rank: number; enabled: boolean }[] }[];
+  /** One per image, best-ranked first, naming every source that has it; `twin`: a Gracenote logo's version for
+   * dark backgrounds; `newest`: a Gracenote logo's newest version (with "Use the newest Gracenote logos" on). */
+  sources: { url: string; source_id: number; xmltv_id: string; twin: boolean; newest: boolean; check: LogoCheck; sources: { id: number; name: string; rank: number; enabled: boolean }[] }[];
   unmapped: { source_id: number; name: string; rank: number }[];
   iptv: IptvLogo[];
   iptv_list: { channels: number; fetched_at: number | null };
   dispatcharr: string | null;
   fill: boolean;
+  newest: boolean;
+  prefer_iptv: boolean;
   has_address: boolean;
 };
 

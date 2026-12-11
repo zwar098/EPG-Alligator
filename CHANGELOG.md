@@ -6,6 +6,21 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- **Use the newest Gracenote logos** (Settings › Guide, off by default). Sources often give an
+  older version of a channel's Gracenote logo, from before the channel's look changed (TNT
+  Sports 4's was still "BT Sport ESPN"). With this on, channels on Automatic get the newest
+  version Gracenote has, looked for in the background and again weekly. The logo picker shows
+  it as its own tile. Logos you picked stay as they are.
+- **Prefer iptv-org's logos** (Settings › Guide, off by default). For channels on Automatic,
+  iptv-org's logo comes before the sources' own, except Gracenote's.
+
+### Fixed
+
+- An empty image, such as Gracenote's placeholder for a retired logo, counted as a logo that
+  loads.
+
 ## [0.3.0] - 2026-12-11
 
 Channel logos: choose each channel's logo, and get ones that are easy to see on a dark guide.

@@ -96,21 +96,36 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
   const autoUrl = data.auto.url;
   const autoEntry = data.sources.find((e) => e.url === autoUrl);
   const firstOn = data.sources.find((e) => e.sources.some((s) => s.enabled));
+  const autoIptv = !autoEntry && data.iptv.some((l) => l.url === autoUrl);
   const autoDetail = autoEntry
-    ? `Now ${autoEntry.sources.find((s) => s.enabled)?.name ?? autoEntry.sources[0].name}'s${autoEntry.twin ? " for dark backgrounds" : ""}` +
+    ? `Now ${autoEntry.sources.find((s) => s.enabled)?.name ?? autoEntry.sources[0].name}'s` +
+      (autoEntry.newest ? " newest version" : "") +
+      (autoEntry.twin ? " for dark backgrounds" : "") +
       (autoEntry === firstOn ? ", its best-ranked source's" : ": easier to see than better-ranked ones")
-    : data.auto.how === "fill"
-      ? "Now iptv-org's: none of its sources has one"
-      : "None of its sources has one";
+    : autoIptv && data.auto.how === "auto"
+      ? "Now iptv-org's: Prefer iptv-org's logos is on"
+      : data.auto.how === "fill"
+        ? "Now iptv-org's: none of its sources has one"
+        : "None of its sources has one";
 
+  // A newest version is picked as its address: a pick stays exactly as picked.
   const fromSources: Option[] = data.sources.map((e) => ({
-    key: `source:${e.url}`,
-    choice: e.twin ? { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id, twin: true } : { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id },
+    key: e.newest ? `url:${e.url}` : `source:${e.url}`,
+    choice: e.newest
+      ? { kind: "url", url: e.url }
+      : e.twin
+        ? { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id, twin: true }
+        : { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id },
     url: e.url,
     label: e.sources.map((s) => `${s.name} #${s.rank}${s.enabled ? "" : " (off)"}`).join(", "),
-    detail: e.twin ? "Its version for dark backgrounds" : undefined,
+    detail: e.newest
+      ? `Gracenote's newest version${e.twin ? ", for dark backgrounds" : ""}`
+      : e.twin
+        ? "Its version for dark backgrounds"
+        : undefined,
     check: e.check,
   }));
+  const listed = new Set(fromSources.map((o) => o.key));
   const fromIptv: Option[] = data.iptv.map((l) => ({
     key: `iptv:${l.url}`,
     choice: { kind: "iptv", url: l.url },
@@ -122,8 +137,8 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
   const own: Option[] = [];
   const saved = data.choice;
   if (saved?.kind === "upload") own.push({ key: keyOf(saved, data), choice: saved, url: `/logos/${saved.file}`, label: "Your upload" });
-  if (saved?.kind === "url") own.push({ key: keyOf(saved, data), choice: saved, url: saved.url, label: "Your address", detail: saved.url });
-  if (staged?.kind === "url" && keyOf(staged, data) !== keyOf(saved, data))
+  if (saved?.kind === "url" && !listed.has(keyOf(saved, data))) own.push({ key: keyOf(saved, data), choice: saved, url: saved.url, label: "Your address", detail: saved.url });
+  if (staged?.kind === "url" && keyOf(staged, data) !== keyOf(saved, data) && !listed.has(keyOf(staged, data)))
     own.push({ key: keyOf(staged, data), choice: staged, url: staged.url, label: "Your address", detail: staged.url });
 
   const current = keyOf(saved, data);

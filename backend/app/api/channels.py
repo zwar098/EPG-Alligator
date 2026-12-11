@@ -223,6 +223,8 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
     ch = _channel(s, channel_id)
     sources = {src.id: src for src in s.scalars(select(Source))}
     icons = logos.icon_lookup(s, [ch])
+    values = settings_store.get_all(s)
+    prefs = logos.Prefs.of(values)
     by_url: dict[str, dict[str, Any]] = {}
     for rank, m in enumerate(ch.mappings):
         url = icons.get((m.source_id, m.xmltv_id))
@@ -230,10 +232,15 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
         if not url or src is None:
             continue
         for u in logos.source_logos(url, logos.check_info):  # a Gracenote twin for dark backgrounds first
-            entry = by_url.setdefault(u, {"url": u, "source_id": m.source_id, "xmltv_id": m.xmltv_id, "twin": u != url,
-                                          "check": logos.check_info(u), "sources": []})
-            entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
-    values = settings_store.get_all(s)
+            # With "Use the newest Gracenote logos", its newest version first (a pick is kept exactly,
+            # so that one is picked as an address).
+            newer = logos.newest_version(u) if prefs.newest else u
+            for v in ([newer] if newer != u else []) + [u]:
+                entry = by_url.setdefault(v, {"url": v, "source_id": m.source_id, "xmltv_id": m.xmltv_id,
+                                              "twin": u != url, "newest": v != u, "check": logos.check_info(v),
+                                              "sources": []})
+                if not any(e["id"] == src.id for e in entry["sources"]):
+                    entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
     current = _logos(s, [ch])[ch.id]
     auto = logos.for_channels(s, [ch], automatic=True)[ch.id]  # for the Automatic tile
     return {
@@ -247,7 +254,9 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
                  for m in logos.iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name])],
         "iptv_list": logos.iptv_status(),
         "dispatcharr": f"/api/channels/{ch.id}/dispatcharr-logo" if ch.dispatcharr_logo_id else None,
-        "fill": bool(values.get("logo_fill_iptv")),
+        "fill": prefs.fill,
+        "newest": prefs.newest,
+        "prefer_iptv": prefs.prefer_iptv,
         "has_address": bool(values.get("public_base_url")),
     }
 

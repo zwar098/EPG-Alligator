@@ -26,9 +26,9 @@ def dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOGOS_DIR", tmp_path / "logos")
     monkeypatch.setattr(config, "IPTV_DIR", tmp_path / "iptv-org")
     config.ensure_dirs()
-    logos._cache.update(mtime=None, index=None)
+    logos._iptv_cache.update(mtime=None, index=None)
     yield tmp_path
-    logos._cache.update(mtime=None, index=None)
+    logos._iptv_cache.update(mtime=None, index=None)
 
 
 def iptv_list(channels, logo_rows):
@@ -142,6 +142,14 @@ def test_names_for_matching():
     assert logos.norm("US: ESPN 2 HD") == logos.norm("ESPN2") == "espn2"
     assert logos.norm("Sky Sports Main Event (UK)") == "skysportsmainevent"
     assert logos.norm("AMC+ FHD") == "amcplus"
+
+
+def test_the_check_files_and_iptv_orgs_list_are_kept_apart(dirs):
+    logos._save_checks({"https://a/x.png": {"ok": True, "dark": False}})
+    assert logos.check_info("https://a/x.png")["ok"] is True and logos.newest_version("https://a/x.png") == "https://a/x.png"
+    iptv_list(IPTV_CHANNELS, IPTV_LOGOS)
+    assert logos.iptv_matches(["espn.us"], [])[0]["url"] == "https://i/espn.png"
+    assert logos.check_info("https://a/x.png")["ok"] is True
 
 
 def test_iptv_org_matches_by_id_then_by_name_in_the_country(dirs):
@@ -478,3 +486,101 @@ def test_logos_are_checked_in_the_background(client, monkeypatch):
     builds.clear()
     scheduler.job_check_logos()
     assert not seen and not builds  # checked this week already
+
+
+# ------------------------------------------------------------------ newest Gracenote versions
+
+
+GN = "https://ebyl.tmsimg.com/assets/s46594_ld_h15_{}.png"
+
+
+def test_gracenote_versions():
+    assert logos.version_code(GN.format("ad")) == "ad"
+    assert logos.version_code("https://zpmc.tmsimg.com/h3/NowShowing/11456/s10212_ll_h15_ab.png?w=360") == "ab"
+    assert logos.version_code("https://ebyl.tmsimg.com/assets/GNLZZGG0027JLHC.png") is None
+    assert logos.version_code("https://example.com/s46594_ld_h15_aa.png") is None
+    assert logos.with_version(GN.format("aa"), "ac") == GN.format("ac")
+    assert [logos.next_code(c) for c in ("aa", "az", "zy", "zz")] == ["ab", "ba", "zz", None]
+
+
+def test_finding_the_newest_version():
+    import httpx
+
+    def reply(request):  # ab and ac exist, ad is a retired logo's placeholder, ae is the newest, af doesn't exist
+        body = {"ab": png(WHITE), "ac": png(WHITE), "ad": drawn(size=(1, 1)), "ae": png(WHITE)}.get(str(request.url)[-6:-4])
+        return httpx.Response(404) if body is None else httpx.Response(200, content=body)
+
+    with httpx.Client(transport=httpx.MockTransport(reply)) as http:
+        newest, made = logos.find_newest(http, GN.format("aa"))
+        assert newest == GN.format("ae") and sorted(made) == [GN.format(c) for c in ("ab", "ac", "ad", "ae")]
+        assert made[GN.format("ad")]["ok"] is False  # empty
+        assert logos.find_newest(http, "https://example.com/logo.png") == ("https://example.com/logo.png", {})
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429))) as http:
+        assert logos.find_newest(http, GN.format("aa")) is None  # asked again next time
+
+
+def test_empty_images_dont_load():
+    assert logos.measure(drawn(size=(1, 1)))["ok"] is False
+    assert logos.measure(drawn(size=(200, 60)))["ok"] is False  # all see-through
+
+
+def test_automatic_with_newest_versions_and_iptv_org_first():
+    icons = {(1, "a"): GN.format("aa"), (2, "b"): "https://k/logo.png"}
+    newer = {GN.format("aa"): GN.format("ad")}
+    newest = lambda u: newer.get(u, u)  # noqa: E731
+    found: dict = {}
+    info = lambda u: found.get(u)  # noqa: E731
+    assert resolve(None, icons=icons, newest=newest).url == GN.format("ad")
+    assert resolve(None, icons=icons).url == GN.format("aa")  # setting off
+    pick = {"kind": "source", "source_id": 1, "xmltv_id": "a"}
+    assert resolve(pick, icons=icons, newest=newest).url == GN.format("aa")  # picks stay as picked
+    found[GN.format("ad")] = {"ok": True, "dark": True}
+    assert resolve(None, icons=icons, newest=newest, info=info).url == "https://k/logo.png"  # next source, not aa
+
+    iptv = lambda: [{"url": "https://i/logo.png"}]  # noqa: E731
+    order = lambda **kw: resolve(None, icons=icons, iptv=iptv, prefer_iptv=True, info=info, **kw).url  # noqa: E731
+    found.clear()
+    assert order() == GN.format("aa")  # Gracenote's still first
+    found[GN.format("aa")] = {"ok": True, "dark": True}
+    assert order() == "https://i/logo.png"  # then iptv-org's, ahead of source 2's own
+    assert resolve(None, icons=icons, iptv=iptv, info=info).url == "https://k/logo.png"  # setting off
+    assert resolve(None, icons={(2, "b"): "https://k/logo.png"}, iptv=iptv, prefer_iptv=True).url == "https://i/logo.png"
+
+
+def test_newest_versions_are_found_when_the_setting_is_on(client, monkeypatch):
+    import httpx
+
+    c, builds = client
+    with db.session_scope() as s:
+        s.query(SourceChannel).filter_by(source_id=1).update({"icon": GN.format("aa")})
+    pages = {GN.format("aa"): png(WHITE), GN.format("ab"): png(WHITE), GN.format("ac"): png(WHITE)}
+    seen = []
+
+    def reply(request):
+        seen.append(str(request.url))
+        body = pages.get(str(request.url))
+        return httpx.Response(404) if body is None else httpx.Response(200, content=body)
+
+    real = httpx.Client
+    monkeypatch.setattr(logos.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(reply), **kw))
+    scheduler.job_check_logos()
+    assert GN.format("ab") not in seen  # setting off: no looking for versions
+    assert c.put("/api/settings", json={"logo_newest_gracenote": True}).status_code == 200
+    builds.clear()
+    scheduler.job_check_logos()
+    assert GN.format("ad") in seen and builds  # looked up to the first that doesn't exist; ESPN's logo changed
+    assert c.get("/api/guide").json()["channels"][0]["logo"] == GN.format("ac")
+    data = c.get("/api/channels/1/logos").json()
+    assert data["newest"] is True and [(e["url"], e["newest"]) for e in data["sources"][:2]] == [
+        (GN.format("ac"), True), (GN.format("aa"), False)]
+    assert data["auto"]["url"] == GN.format("ac")
+    seen.clear()
+    scheduler.job_check_logos()
+    assert not seen  # looked this week already
+
+
+def test_any_tmsimg_logo_counts_as_gracenotes_for_the_iptv_org_preference():
+    icons = {(1, "a"): "https://ebyl.tmsimg.com/assets/GNLZZGG0027JLHC.png", (2, "b"): "https://k/logo.png"}
+    iptv = lambda: [{"url": "https://i/logo.png"}]  # noqa: E731
+    got = resolve(None, icons=icons, iptv=iptv, prefer_iptv=True).url
+    assert got == "https://ebyl.tmsimg.com/assets/GNLZZGG0027JLHC.png"

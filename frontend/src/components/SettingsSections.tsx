@@ -35,6 +35,18 @@ export function GuideSettings({ s, set, advanced }: Props) {
       label="Fill in missing logos from iptv-org"
       hint="A channel none of whose sources has a logo gets iptv-org's (a free, public-domain list, downloaded once a day). Pick or upload logos on the Channels page."
     />
+    <Toggle
+      checked={s.logo_newest_gracenote}
+      onChange={(v) => set({ logo_newest_gracenote: v })}
+      label="Use the newest Gracenote logos"
+      hint="Sources often give an older version of a channel's Gracenote logo (tmsimg.com) after the channel's look has changed. With this on, channels on Automatic get the newest version Gracenote has. Logos you picked stay as they are."
+    />
+    <Toggle
+      checked={s.logo_prefer_iptv}
+      onChange={(v) => set({ logo_prefer_iptv: v })}
+      label="Prefer iptv-org's logos"
+      hint="For channels on Automatic, iptv-org's logo comes before the sources' own, except Gracenote's. iptv-org's list is kept up to date by its community; the sources' other logos may be older."
+    />
     </div>
   );
 }
