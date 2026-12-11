@@ -7,9 +7,9 @@ import { ErrorNote, Modal, useAction } from "./ui";
 export function logoVia(via: LogoVia | undefined): string | null {
   switch (via) {
     case "newest":
-      return "Gracenote's newest version of its source's logo (\"Use the newest Gracenote logos\")";
+      return "Gracenote's newest version (\"Use the newest Gracenote logos\")";
     case "newest_dark":
-      return "Gracenote's newest version for dark backgrounds of its source's logo (\"Use the newest Gracenote logos\")";
+      return "Gracenote's newest version for dark backgrounds (\"Use the newest Gracenote logos\")";
     case "prefer_iptv":
       return "iptv-org's logo, ranked ahead of its sources' (\"Prefer iptv-org's logos\")";
     case "fill":
@@ -81,9 +81,9 @@ function sourceDetail(e: SourceLogo): string {
     case "twin":
       return `Its version for dark backgrounds${y ? ` · ${y}` : ""}`;
     case "newest":
-      return `Newest version of ${sourceName(e)}'s logo${y ? ` · ${y}` : ""}${e.series === "l" ? ", for light backgrounds" : ""}`;
+      return ["Newest version", y, e.series === "l" ? "made for light backgrounds" : null].filter(Boolean).join(" · ");
     case "newest_dark":
-      return `Newest version for dark backgrounds of ${sourceName(e)}'s logo${y ? ` · ${y}` : ""}`;
+      return ["Newest for dark backgrounds", y].filter(Boolean).join(" · ");
   }
 }
 
@@ -152,8 +152,8 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         : autoEntry.kind === "twin"
           ? `Now ${sourceName(autoEntry)}'s logo, its version for dark backgrounds`
           : autoEntry.kind === "newest"
-            ? `Now Gracenote's newest version of ${sourceName(autoEntry)}'s logo`
-            : `Now Gracenote's newest version for dark backgrounds of ${sourceName(autoEntry)}'s logo`) +
+            ? "Now Gracenote's newest version"
+            : "Now Gracenote's newest version for dark backgrounds") +
       (bestRanked ? "" : ": easier to see than better-ranked sources' logos")
     : autoIptv && data.auto.how === "auto"
       ? "Now iptv-org's: Prefer iptv-org's logos is on"
