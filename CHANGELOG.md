@@ -13,7 +13,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   Sports 4's was still "BT Sport ESPN"). With this on, channels on Automatic get Gracenote's
   newest design, or, when that's hard to see on a dark guide (CBS's 2020 logo is only made for
   light backgrounds), the newest version made for dark backgrounds. Versions are looked up in
-  the background and again weekly. The logo picker shows them as their own tiles. Logos you
+  the background and again weekly. The logo picker shows them beside iptv-org's logos. Logos you
   picked stay as they are.
 - **Prefer iptv-org's logos** (Settings › Guide, off by default). For channels on Automatic,
   iptv-org's logo comes before the sources' own, except Gracenote's.

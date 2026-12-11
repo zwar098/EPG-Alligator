@@ -81,7 +81,9 @@ function sourceDetail(e: SourceLogo): string {
     case "twin":
       return `Its version for dark backgrounds${y ? ` · ${y}` : ""}`;
     case "newest":
-      return ["Newest version", y, e.series === "l" ? "made for light backgrounds" : null].filter(Boolean).join(" · ");
+      return ["Newest version", y, e.series === "l" ? "made for light backgrounds" : e.series === "d" ? "made for dark backgrounds" : null]
+        .filter(Boolean)
+        .join(" · ");
     case "newest_dark":
       return ["Newest for dark backgrounds", y].filter(Boolean).join(" · ");
   }
@@ -176,11 +178,14 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     check: e.check,
   }));
   const listed = new Set(fromSources.map((o) => o.key));
+  // Gracenote's newer versions go with iptv-org's, in the row of logos from logo sites.
+  const sourceOwn = fromSources.filter((o) => o.key.startsWith("source:"));
+  const newer = fromSources.filter((o) => !o.key.startsWith("source:"));
   const fromIptv: Option[] = data.iptv.map((l) => ({
     key: `iptv:${l.url}`,
     choice: { kind: "iptv", url: l.url },
     url: l.url,
-    label: `${l.name}${l.feed ? ` (${l.feed})` : ""}`,
+    label: `iptv-org · ${l.name}${l.feed ? ` (${l.feed})` : ""}`,
     detail: [size(l.width, l.height), l.format, l.match === "name" ? "matched by name" : null].filter(Boolean).join(" · "),
     check: l.check,
   }));
@@ -255,17 +260,16 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
 
       <section className="stack-sm">
         <h4>From its sources</h4>
-        {fromSources.length ? <div className="logo-grid">{fromSources.map(tile)}</div> : <p className="muted small">None of its sources has a logo for it.</p>}
+        {sourceOwn.length ? <div className="logo-grid">{sourceOwn.map(tile)}</div> : <p className="muted small">None of its sources has a logo for it.</p>}
         {data.unmapped.length > 0 && data.sources.length > 0 && (
           <p className="muted small">No logo from {data.unmapped.map((u) => `${u.name} #${u.rank}`).join(", ")}.</p>
         )}
       </section>
 
       <section className="stack-sm">
-        <h4>From iptv-org</h4>
-        {fromIptv.length ? (
-          <div className="logo-grid">{fromIptv.map(tile)}</div>
-        ) : (
+        <h4>From Gracenote and iptv-org</h4>
+        {newer.length + fromIptv.length > 0 && <div className="logo-grid">{[...newer, ...fromIptv].map(tile)}</div>}
+        {!fromIptv.length && (
           <p className="muted small">
             {data.iptv_list.channels ? "No match in iptv-org's list for this channel." : "iptv-org's list hasn't been downloaded yet; it's fetched a minute after the app starts, then daily."}
           </p>

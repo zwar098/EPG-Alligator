@@ -373,7 +373,7 @@ newest design by upload date (its dark twin first, when it has one), then the ne
 dark backgrounds when that's an older design (CBS: the 2020 `_ll_ac`, hard to see on dark, then
 the 2018 `_ld_ab`). If none of those reads it moves on to the next source, not to older
 versions. The checks measure those candidates too. Picks stay exactly as picked: the picker
-lists the newest versions as their own tiles, picked as an address. Turning the setting on runs
+lists the newest versions in the "From Gracenote and iptv-org" row, picked as an address. Turning the setting on runs
 the checks a few seconds later.
 
 **Prefer iptv-org's logos** (`logo_prefer_iptv`, off by default): for automatic, iptv-org's
