@@ -233,7 +233,7 @@ export type Channel = {
 
 /** A channel's logo choice (see backend logos.py); null is automatic. */
 export type LogoChoice =
-  | { kind: "source"; source_id: number; xmltv_id: string }
+  | { kind: "source"; source_id: number; xmltv_id: string; twin?: boolean }
   | { kind: "upload"; file: string }
   | { kind: "url" | "iptv"; url: string }
   | { kind: "none" };
@@ -246,13 +246,18 @@ export type ChannelLogo = {
   choice: LogoChoice | null;
 };
 
-export type IptvLogo = { url: string; width: number | null; height: number | null; format: string | null; feed: string | null; channel: string; name: string; match: "id" | "name" };
+/** What checking a logo found: whether it loads, and whether it's dark artwork on a see-through background. */
+export type LogoCheck = { ok: boolean; dark: boolean | null; at: number } | null;
+
+export type IptvLogo = { url: string; width: number | null; height: number | null; format: string | null; feed: string | null; channel: string; name: string; match: "id" | "name"; check: LogoCheck };
 
 export type LogoChoices = {
   choice: LogoChoice | null;
   current: ChannelLogo;
-  /** One per image, best-ranked first, naming every source that has it. */
-  sources: { url: string; source_id: number; xmltv_id: string; sources: { id: number; name: string; rank: number; enabled: boolean }[] }[];
+  /** What automatic gives it. */
+  auto: ChannelLogo;
+  /** One per image, best-ranked first, naming every source that has it; `twin`: a Gracenote logo's version for dark backgrounds. */
+  sources: { url: string; source_id: number; xmltv_id: string; twin: boolean; check: LogoCheck; sources: { id: number; name: string; rank: number; enabled: boolean }[] }[];
   unmapped: { source_id: number; name: string; rank: number }[];
   iptv: IptvLogo[];
   iptv_list: { channels: number; fetched_at: number | null };

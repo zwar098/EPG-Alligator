@@ -229,17 +229,22 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
         src = sources.get(m.source_id)
         if not url or src is None:
             continue
-        entry = by_url.setdefault(url, {"url": url, "source_id": m.source_id, "xmltv_id": m.xmltv_id, "sources": []})
-        entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
+        for u in logos.source_logos(url, logos.check_info):  # a Gracenote twin for dark backgrounds first
+            entry = by_url.setdefault(u, {"url": u, "source_id": m.source_id, "xmltv_id": m.xmltv_id, "twin": u != url,
+                                          "check": logos.check_info(u), "sources": []})
+            entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
     values = settings_store.get_all(s)
     current = _logos(s, [ch])[ch.id]
+    auto = logos.for_channels(s, [ch], automatic=True)[ch.id]  # for the Automatic tile
     return {
         "choice": ch.logo,
         "current": _logo_out(current, ch.logo),
+        "auto": _logo_out(auto, None),
         "sources": list(by_url.values()),
         "unmapped": [{"source_id": m.source_id, "name": sources[m.source_id].name, "rank": i + 1}
                      for i, m in enumerate(ch.mappings) if m.source_id in sources and not icons.get((m.source_id, m.xmltv_id))],
-        "iptv": logos.iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]),
+        "iptv": [{**m, "check": logos.check_info(m["url"])}
+                 for m in logos.iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name])],
         "iptv_list": logos.iptv_status(),
         "dispatcharr": f"/api/channels/{ch.id}/dispatcharr-logo" if ch.dispatcharr_logo_id else None,
         "fill": bool(values.get("logo_fill_iptv")),

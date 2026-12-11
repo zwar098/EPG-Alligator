@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, ChannelLogo, LogoChoice, LogoChoices } from "../api";
+import { api, ChannelLogo, LogoCheck, LogoChoice, LogoChoices } from "../api";
 import { ErrorNote, Modal, useAction } from "./ui";
 
 /** What the guide gives a channel, in words. */
 export function logoHow(logo: ChannelLogo): string {
   switch (logo.how) {
     case "auto":
-      return "Automatic: its best-ranked source's";
+      return "Automatic: its best-ranked logo that's easy to see";
     case "source":
       return "Picked from a source";
     case "upload":
@@ -37,14 +37,21 @@ export function LogoThumb({ logo }: { logo?: ChannelLogo }) {
   );
 }
 
-type Option = { key: string; choice: LogoChoice | null; url: string | null; label: string; detail?: string };
+type Option = { key: string; choice: LogoChoice | null; url: string | null; label: string; detail?: string; check?: LogoCheck };
+
+/** What a check found that matters, in words. */
+function checkNote(check?: LogoCheck): { text: string; error: boolean } | null {
+  if (check?.ok === false) return { text: "Doesn't load for players", error: true };
+  if (check?.dark) return { text: "Hard to see on a dark guide", error: false };
+  return null;
+}
 
 function keyOf(choice: LogoChoice | null, data: LogoChoices): string {
   if (!choice) return "auto";
   switch (choice.kind) {
     case "source": {
-      // Several sources can share one image: the pick is that image's entry.
-      const entry = data.sources.find((e) => e.sources.some((s) => s.id === choice.source_id));
+      // Several sources can share one image: the pick is that image's entry (or its twin's).
+      const entry = data.sources.find((e) => e.twin === !!choice.twin && e.sources.some((s) => s.id === choice.source_id));
       return entry ? `source:${entry.url}` : `source:${choice.source_id}`;
     }
     case "upload":
@@ -85,20 +92,24 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     );
   }
 
-  // Automatic: the best-ranked source with a logo whose source is on; else iptv-org's, when filling in.
-  const autoSource = data.sources.find((e) => e.sources.some((s) => s.enabled));
-  const autoUrl = autoSource?.url ?? (data.fill ? data.iptv[0]?.url ?? null : null);
-  const autoDetail = autoSource
-    ? `Now ${autoSource.sources.find((s) => s.enabled)?.name}'s, its best-ranked source with a logo`
-    : autoUrl
+  // Automatic: the best-ranked readable logo of a source that's on (the server decides; see logos.py).
+  const autoUrl = data.auto.url;
+  const autoEntry = data.sources.find((e) => e.url === autoUrl);
+  const firstOn = data.sources.find((e) => e.sources.some((s) => s.enabled));
+  const autoDetail = autoEntry
+    ? `Now ${autoEntry.sources.find((s) => s.enabled)?.name ?? autoEntry.sources[0].name}'s${autoEntry.twin ? " for dark backgrounds" : ""}` +
+      (autoEntry === firstOn ? ", its best-ranked source's" : ": easier to see than better-ranked ones")
+    : data.auto.how === "fill"
       ? "Now iptv-org's: none of its sources has one"
       : "None of its sources has one";
 
   const fromSources: Option[] = data.sources.map((e) => ({
     key: `source:${e.url}`,
-    choice: { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id },
+    choice: e.twin ? { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id, twin: true } : { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id },
     url: e.url,
     label: e.sources.map((s) => `${s.name} #${s.rank}${s.enabled ? "" : " (off)"}`).join(", "),
+    detail: e.twin ? "Its version for dark backgrounds" : undefined,
+    check: e.check,
   }));
   const fromIptv: Option[] = data.iptv.map((l) => ({
     key: `iptv:${l.url}`,
@@ -106,6 +117,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     url: l.url,
     label: `${l.name}${l.feed ? ` (${l.feed})` : ""}`,
     detail: [size(l.width, l.height), l.format, l.match === "name" ? "matched by name" : null].filter(Boolean).join(" · "),
+    check: l.check,
   }));
   const own: Option[] = [];
   const saved = data.choice;
@@ -143,13 +155,17 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     }
   };
 
-  const tile = (o: Option) => (
-    <button key={o.key} type="button" className={`logo-tile ${chosen === o.key ? "active" : ""}`} onClick={() => setStaged(o.choice)} aria-pressed={chosen === o.key}>
-      <Previews url={o.url} broken={!!o.url && broken.has(o.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
-      <span className="logo-tile-label">{o.label}</span>
-      {o.url && broken.has(o.url) ? <span className="error-text small">Doesn't load</span> : o.detail && <span className="muted small">{o.detail}</span>}
-    </button>
-  );
+  const tile = (o: Option) => {
+    const found = o.url && broken.has(o.url) ? { text: "Doesn't load", error: true } : checkNote(o.check);
+    return (
+      <button key={o.key} type="button" className={`logo-tile ${chosen === o.key ? "active" : ""}`} onClick={() => setStaged(o.choice)} aria-pressed={chosen === o.key}>
+        <Previews url={o.url} broken={!!o.url && broken.has(o.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
+        <span className="logo-tile-label">{o.label}</span>
+        {o.detail && <span className="muted small">{o.detail}</span>}
+        {found && <span className={found.error ? "error-text small" : "warn-text small"}>{found.text}</span>}
+      </button>
+    );
+  };
 
   return (
     <Modal title={`Logo · ${channel.name}`} onClose={onClose} wide>

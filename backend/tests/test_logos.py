@@ -352,3 +352,92 @@ def test_logo_choices_and_uploads_move_with_a_backup(dirs):
     assert got["ESPN"] == {"kind": "source", "source_id": 5, "xmltv_id": "espn"}  # Ganja, by name
     assert got["Local 5"] == {"kind": "upload", "file": name} and logos.upload_path(name).read_bytes() == PNG
     assert got["QVC"] == {"kind": "none"}
+
+
+# ------------------------------------------------------------------ readable logos
+
+
+def png(color, see_through=True, size=(40, 20)):
+    """A logo: a `color` block on a see-through (or white) background."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGBA", size, (0, 0, 0, 0) if see_through else (255, 255, 255, 255))
+    ImageDraw.Draw(im).rectangle((5, 5, 30, 15), fill=color)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+def test_measuring_logos():
+    assert logos.measure(png((0, 0, 0, 255))) == {"ok": True, "dark": True}  # black on see-through
+    assert logos.measure(png((240, 240, 240, 255))) == {"ok": True, "dark": False}  # white on see-through
+    assert logos.measure(png((0, 0, 0, 255), see_through=False))["dark"] is False  # brings its own background
+    assert logos.measure(b"<!DOCTYPE html><html>GitHub</html>") == {"ok": False, "dark": None}  # a web page
+    assert logos.measure(SVG) == {"ok": True, "dark": None}
+
+
+def test_gracenote_twins():
+    assert logos.twin("https://zpmc.tmsimg.com/h3/NowShowing/10212/s10212_ll_h15_ab.png") == \
+        "https://zpmc.tmsimg.com/h3/NowShowing/10212/s10212_ld_h15_ab.png"
+    assert logos.twin("https://ebyl.tmsimg.com/assets/s10003_ll_h15_ac.png?w=360") == \
+        "https://ebyl.tmsimg.com/assets/s10003_ld_h15_ac.png?w=360"
+    assert logos.twin("https://ebyl.tmsimg.com/assets/s10003_ld_h15_ac.png") is None  # already for dark
+    assert logos.twin("https://example.com/s10003_ll_h15_ac.png") is None
+
+
+def test_automatic_prefers_a_readable_logo():
+    light = "https://zpmc.tmsimg.com/h3/s10212_ll_h15_ab.png"
+    icons = {(1, "a"): light, (2, "b"): "https://b/logo.png"}
+    found = {light: {"ok": True, "dark": True}}
+    pick = lambda **kw: resolve(None, icons=icons, info=lambda u: found.get(u), **kw).url  # noqa: E731
+    assert pick() == "https://b/logo.png"  # A's is dark: B's, ranked lower, reads
+    found[logos.twin(light)] = {"ok": True, "dark": False}
+    assert pick() == logos.twin(light)  # A's own version for dark backgrounds, once it's known to be there
+    found[logos.twin(light)] = {"ok": False, "dark": None}
+    found["https://b/logo.png"] = {"ok": True, "dark": True}
+    assert pick() == light  # nothing reads: the best-ranked that loads
+    found[light] = {"ok": False, "dark": None}
+    assert pick() == "https://b/logo.png"  # A's doesn't load at all
+    assert resolve(None, icons=icons).url == light  # nothing checked yet: as before
+    # A pick is followed even when dark; a picked twin while it's there.
+    assert resolve({"kind": "source", "source_id": 1, "xmltv_id": "a"}, icons=icons, info=lambda u: found.get(u)).url == light
+    found[logos.twin(light)] = {"ok": True, "dark": False}
+    twin_pick = {"kind": "source", "source_id": 1, "xmltv_id": "a", "twin": True}
+    assert resolve(twin_pick, icons=icons, info=lambda u: found.get(u)).url == logos.twin(light)
+    assert logos.clean_choice(twin_pick) == twin_pick
+
+
+def test_logos_are_checked_in_the_background(client, monkeypatch):
+    import httpx
+
+    c, builds = client
+    light = "https://zpmc.tmsimg.com/h3/s10179_ll_h15_aa.png"
+    with db.session_scope() as s:  # ESPN's sources: Guru's is a dark logo for light backgrounds, Ganja's reads
+        s.query(SourceChannel).filter_by(source_id=1).update({"icon": light})
+        s.query(SourceChannel).filter_by(source_id=2, xmltv_id="espn").update({"icon": "https://j/espn.png"})
+    images = {light: png((0, 0, 0, 255)), logos.twin(light): png((250, 250, 250, 255)), "https://j/espn.png": png((200, 0, 0, 255)),
+              "https://o/espn.png": None}
+    seen = []
+
+    def reply(request):
+        seen.append(str(request.url))
+        body = images.get(str(request.url))
+        return httpx.Response(404) if body is None else httpx.Response(200, content=body)
+
+    real = httpx.Client
+    monkeypatch.setattr(logos.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(reply), **kw))
+    assert c.get("/api/guide").json()["channels"][0]["logo"] == light  # not checked yet: as before
+    scheduler.job_check_logos()
+    assert sorted(seen) == sorted(images)  # every candidate once, twins included
+    assert builds  # ESPN's logo changed: rebuild
+    assert c.get("/api/guide").json()["channels"][0]["logo"] == logos.twin(light)
+    data = c.get("/api/channels/1/logos").json()
+    assert [(e["url"], e["twin"], e["check"]["dark"]) for e in data["sources"][:2]] == [
+        (logos.twin(light), True, False), (light, False, True)]
+    assert data["sources"][-1]["check"]["ok"] is False and data["auto"]["url"] == logos.twin(light)
+    seen.clear()
+    builds.clear()
+    scheduler.job_check_logos()
+    assert not seen and not builds  # checked this week already

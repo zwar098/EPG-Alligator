@@ -114,6 +114,24 @@ def job_daily_backup() -> None:
         log.exception("Saving the daily backup failed")
 
 
+def job_check_logos() -> None:
+    """Check the logos the channels could use (logos.check_logos); rebuild when that changes the
+    logo an automatic channel gets."""
+    from . import logos
+
+    try:
+        with session_scope() as s:
+            before = logos.guide_logos(s)
+            if not logos.check_logos(s):
+                return
+            after = logos.guide_logos(s)
+        if after != before:
+            log.info("%d channels get a different logo after the logo checks", sum(before.get(k) != v for k, v in after.items()))
+            request_build(delay=5)
+    except Exception:  # noqa: BLE001 - the checks so far (or none) will do
+        log.exception("Checking logos failed")
+
+
 def job_iptv_logos() -> None:
     """iptv-org's logo list, downloaded again once it's a day old."""
     from . import logos
@@ -486,7 +504,7 @@ def reschedule() -> None:
     enabled = {f"retry-source-{sid}" for sid, _, _ in sources}
     for job in scheduler.get_jobs():
         if job.id.startswith("source-") or job.id in ("build-interval", "dispatcharr-sync", "alerts-check", "daily-backup",
-                                                     "iptv-logos"):
+                                                     "iptv-logos", "logo-checks"):
             job.remove()
         elif job.id.startswith("retry-source-") and job.id not in enabled:
             job.remove()  # the source was turned off or deleted
@@ -509,6 +527,9 @@ def reschedule() -> None:
     # at every few hours, downloaded once a day (logos.refresh_iptv). The next build uses it.
     scheduler.add_job(job_iptv_logos, "interval", hours=4, id="iptv-logos",
                       next_run_time=datetime.now() + timedelta(seconds=30))
+    # Each logo the channels could use, checked once (and weekly): does it load, is it readable on dark.
+    scheduler.add_job(job_check_logos, "interval", hours=1, id="logo-checks",
+                      next_run_time=datetime.now() + timedelta(seconds=90))
     try:
         build_times = cron.trigger(values.get("build_cron") or cron.DEFAULT, values.get("timezone"))
     except cron.CronError as exc:  # saved before it was checked, or by hand: the default will do

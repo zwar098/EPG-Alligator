@@ -5,7 +5,7 @@ logo, or one of:
 
 - {"kind": "source", "source_id", "xmltv_id"}: that source's logo, whatever its address becomes.
   If the channel stops being mapped to it, or it no longer has a logo, the channel goes back to
-  automatic and the page says so.
+  automatic and the page says so. With "twin": true, its Gracenote version for dark backgrounds.
 - {"kind": "upload", "file"}: an image uploaded here, kept in LOGOS_DIR and served at /logos/.
   The guide links it through the app's address (Settings: public_base_url).
 - {"kind": "url", "url"} / {"kind": "iptv", "url"}: an address typed in, or one of iptv-org's.
@@ -16,6 +16,11 @@ With "Fill in missing logos" on, a channel left without one by its sources gets 
 ("ESPN.us") or, failing that, by name within the channel's country. The list is downloaded once a
 day (refresh_iptv) and kept in IPTV_DIR.
 
+Each logo the channels can use is checked in the background (check_logos): whether it loads as an
+image, and whether it's dark artwork on a see-through background, which disappears on the dark
+guides most players have. Automatic prefers the best-ranked readable one; a Gracenote logo made for
+light backgrounds ("_ll_") brings its twin made for dark ones ("_ld_") once a check finds it.
+
 The app never sets logos in Dispatcharr. Dispatcharr's own logo for a channel is only shown beside
 these, for comparison.
 """
@@ -23,6 +28,7 @@ these, for comparison.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import re
@@ -67,7 +73,7 @@ def clean_choice(choice: Any) -> dict | None:
         sid, xid = choice.get("source_id"), choice.get("xmltv_id")
         if not isinstance(sid, int) or not isinstance(xid, str) or not xid:
             raise LogoError("A source logo needs the source and its channel")
-        return {"kind": "source", "source_id": sid, "xmltv_id": xid}
+        return {"kind": "source", "source_id": sid, "xmltv_id": xid, **({"twin": True} if choice.get("twin") else {})}
     if kind == "upload":
         name = choice.get("file")
         if not isinstance(name, str) or not _UPLOAD_NAME.match(name) or not (config.LOGOS_DIR / name).is_file():
@@ -86,12 +92,54 @@ class Resolved:
     note: str | None = None  # why the choice couldn't be followed, or what's needed for it
 
 
+Check = dict  # {"ok": loads as an image, "dark": dark artwork on a see-through background, "at": when}
+_GRACENOTE_LIGHT = re.compile(r"^(https?://[^/]*tmsimg\.com/(?:[^?#]*/)?s\d+_)ll(_[^/?#]*(?:\?[^#]*)?)$", re.I)
+
+
+def twin(url: str | None) -> str | None:
+    """Gracenote's version of a logo for dark backgrounds, for its one for light backgrounds:
+    ".../s10212_ll_h15_ab.png" -> ".../s10212_ld_h15_ab.png". None for any other logo."""
+    m = _GRACENOTE_LIGHT.match(url or "")
+    return f"{m.group(1)}ld{m.group(2)}" if m else None
+
+
+def readable(check: Check | None) -> bool:
+    """Loads, and isn't dark artwork on a see-through background (lost on a dark guide). Not checked
+    yet counts as readable."""
+    return check is None or (bool(check.get("ok")) and not check.get("dark"))
+
+
+def loads(check: Check | None) -> bool:
+    return check is None or bool(check.get("ok"))
+
+
+def _no_checks(url: str) -> Check | None:
+    return None
+
+
+def source_logos(url: str, info: Callable[[str], Check | None] = _no_checks) -> list[str]:
+    """A source's logo as candidates: its dark-background twin first, once a check found it, then itself."""
+    t = twin(url)
+    return [t, url] if t and info(t) is not None and loads(info(t)) else [url]
+
+
+def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks) -> str | None:
+    """The first readable logo, else the first that loads, else the first."""
+    for good in (readable, loads):
+        for u in urls:
+            if good(info(u)):
+                return u
+    return urls[0] if urls else None
+
+
 def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: Callable[[int, str], str | None],
-            *, fill: bool, iptv: Callable[[], list[dict]] | None = None, base: str | None = None) -> Resolved:
+            *, fill: bool, iptv: Callable[[], list[dict]] | None = None, base: str | None = None,
+            info: Callable[[str], Check | None] = _no_checks) -> Resolved:
     """The channel's logo. `mappings`: its (source_id, xmltv_id), best-ranked first, enabled sources
     only. `icon_of`: a source channel's logo. `iptv`: its iptv-org matches, looked up only when
     needed. `base`: the app's address for an uploaded logo in the guide; None for the page's own
-    "/logos/…" link."""
+    "/logos/…" link. `info`: what checking a logo found (check_info); automatic takes the
+    best-ranked readable one, and a source's dark-background twin ahead of its own."""
     mappings = list(mappings)
     note = None
     kind = (choice or {}).get("kind")
@@ -112,16 +160,18 @@ def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: C
     if kind == "source":
         key = (choice.get("source_id"), choice.get("xmltv_id"))
         if key in mappings and (url := icon_of(*key)):
+            if choice.get("twin"):  # its version for dark backgrounds, while it's there
+                url = source_logos(url, info)[0]
             return Resolved(url, "source")
         note = ("That source no longer has a logo for this channel; using the automatic one" if key in mappings
                 else "The channel isn't mapped to that source any more; using the automatic one")
-    for sid, xid in mappings:
-        if url := icon_of(sid, xid):
-            return Resolved(url, "auto", note)
+    candidates = [u for sid, xid in mappings if (url := icon_of(sid, xid)) for u in source_logos(url, info)]
+    if candidates:
+        return Resolved(best(candidates, info), "auto", note)
     if fill and iptv is not None:
         found = iptv()
         if found:
-            return Resolved(found[0]["url"], "fill", note)
+            return Resolved(best([f["url"] for f in found], info), "fill", note)
     return Resolved(None, "missing", note)
 
 
@@ -141,9 +191,10 @@ def icon_lookup(s, channels) -> dict[tuple[int, str], str]:
     return out
 
 
-def for_channels(s, channels) -> dict[int, Resolved]:
+def for_channels(s, channels, automatic: bool = False) -> dict[int, Resolved]:
     """Each channel's logo as the guide has it, by channel id, for the app's own pages (uploads as
-    this app's /logos/ link). The channels' mappings must be loaded."""
+    this app's /logos/ link). The channels' mappings must be loaded. `automatic`: the one it would
+    get without its choice."""
     from sqlalchemy import select
 
     from . import settings_store
@@ -152,14 +203,14 @@ def for_channels(s, channels) -> dict[int, Resolved]:
     icons = icon_lookup(s, channels)
     enabled = set(s.scalars(select(Source.id).where(Source.enabled.is_(True))))
     fill = bool(settings_store.get(s, "logo_fill_iptv"))
-    return {ch.id: for_channel(ch, enabled, icons, fill=fill) for ch in channels}
+    return {ch.id: for_channel(ch, enabled, icons, fill=fill, automatic=automatic) for ch in channels}
 
 
 def for_channel(ch, enabled: set[int], icons: dict[tuple[int, str], str], *, fill: bool,
-                base: str | None = None) -> Resolved:
+                base: str | None = None, automatic: bool = False) -> Resolved:
     """`resolve` for an OutputChannel (mappings loaded): `enabled` source ids, `icons` from icon_lookup."""
     maps = [(m.source_id, m.xmltv_id) for m in ch.mappings if m.source_id in enabled]
-    return resolve(ch.logo, maps, lambda sid, xid: icons.get((sid, xid)), fill=fill, base=base,
+    return resolve(None if automatic else ch.logo, maps, lambda sid, xid: icons.get((sid, xid)), fill=fill, base=base, info=check_info,
                    iptv=lambda: iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
 
 
@@ -357,3 +408,135 @@ def iptv_matches(xmltv_ids: Iterable[str], names: Iterable[str]) -> list[dict]:
             seen.add(lg["url"])
             out.append({**lg, "channel": cid, "name": index["channels"][cid][0], "match": how})
     return out
+
+
+# ------------------------------------------------------------------ checking logos
+
+CHECKS_FILE = "logo-checks.json"  # in DATA_DIR: logo address -> Check
+CHECK_AGE = 7 * 86400  # checked again after this
+CHECK_MAX_BYTES = 5 * 1024 * 1024
+_checks: dict[str, Any] = {"mtime": None, "data": {}}
+_checks_lock = threading.Lock()
+
+
+def _checks_path() -> Path:
+    return config.DATA_DIR / CHECKS_FILE
+
+
+def checks() -> dict[str, Check]:
+    """Every check made, read again only when the file changed."""
+    path = _checks_path()
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    with _checks_lock:
+        if _checks["mtime"] != mtime:
+            try:
+                _checks.update(mtime=mtime, data=json.loads(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                _checks.update(mtime=mtime, data={})
+        return _checks["data"]
+
+
+def check_info(url: str) -> Check | None:
+    return checks().get(url)
+
+
+def _save_checks(found: dict[str, Check]) -> None:
+    data = {**checks(), **found}
+    path = _checks_path()
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+
+
+def measure(data: bytes) -> Check:
+    """Whether bytes are an image, and dark artwork on a see-through background: over 15% of it
+    see-through and most of the rest dark. SVGs can't be looked at here; they count as readable."""
+    if sniff(data) == ".svg":
+        return {"ok": True, "dark": None}
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im.draft("RGB", (256, 256))  # JPEGs decode small
+            im = im.convert("RGBA")
+            im.thumbnail((200, 200))
+            pixels = list(getattr(im, "get_flattened_data", im.getdata)())
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return {"ok": False, "dark": None}
+    if not pixels:
+        return {"ok": False, "dark": None}
+    opaque = [(r, g, b) for r, g, b, a in pixels if a > 128]
+    see_through = 1 - len(opaque) / len(pixels)
+    dark = sum(1 for r, g, b in opaque if 0.2126 * r + 0.7152 * g + 0.0722 * b < 64) / len(opaque) if opaque else 0
+    return {"ok": True, "dark": see_through > 0.15 and dark > 0.6}
+
+
+def check_url(http: httpx.Client, url: str) -> Check | None:
+    """Download and measure a logo. None when it couldn't be reached (tried again next time); a
+    refusal, a missing file or something that isn't an image is a logo that doesn't load."""
+    try:
+        with http.stream("GET", url) as r:
+            if r.status_code >= 400:
+                return {"ok": False, "dark": None, "at": int(time.time())}
+            data = b""
+            for chunk in r.iter_bytes():
+                data += chunk
+                if len(data) > CHECK_MAX_BYTES:
+                    break
+    except httpx.HTTPError:
+        return None
+    return {**measure(data), "at": int(time.time())}
+
+
+def _guide_channels(s):
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    from .models import OutputChannel
+
+    return s.scalars(select(OutputChannel).options(selectinload(OutputChannel.mappings)).where(
+        OutputChannel.selected.is_(True), OutputChannel.present.is_(True), OutputChannel.ignored.is_(None))).all()
+
+
+def guide_logos(s) -> dict[int, str | None]:
+    """The logo each of the guide's channels gets now, by channel id."""
+    return {k: r.url for k, r in for_channels(s, _guide_channels(s)).items()}
+
+
+def candidate_urls(s) -> set[str]:
+    """Every logo address the guide's channels could use: their sources' (with Gracenote twins),
+    iptv-org's matches, and addresses picked."""
+    channels = _guide_channels(s)
+    urls: set[str] = set()
+    for url in icon_lookup(s, channels).values():
+        urls.add(url)
+        if t := twin(url):
+            urls.add(t)
+    for ch in channels:
+        urls.update(m["url"] for m in iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
+        if ch.logo and ch.logo.get("kind") in ("url", "iptv"):
+            urls.add(ch.logo["url"])
+    return {u for u in urls if re.match(r"^https?://", u, re.I)}
+
+
+def check_logos(s, limit: int = 400) -> int:
+    """Check the logos not checked yet, or not for a week. Returns how many were checked."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    done = checks()
+    now = time.time()
+    due = sorted(u for u in candidate_urls(s) if now - (done.get(u) or {}).get("at", 0) > CHECK_AGE)[:limit]
+    if not due:
+        return 0
+    headers = {"User-Agent": "epg-alligator/" + config.UA_VERSION, "Accept": "image/*,*/*;q=0.8"}
+    with httpx.Client(timeout=15, follow_redirects=True, headers=headers) as http, ThreadPoolExecutor(4) as pool:
+        results = dict(zip(due, pool.map(lambda u: check_url(http, u), due)))
+    found = {u: c for u, c in results.items() if c is not None}
+    if found:
+        _save_checks(found)
+    log.info("Checked %d logos: %d don't load, %d hard to see on dark", len(found),
+             sum(1 for c in found.values() if not c["ok"]), sum(1 for c in found.values() if c.get("dark")))
+    return len(found)

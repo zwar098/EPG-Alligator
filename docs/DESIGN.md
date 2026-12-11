@@ -313,11 +313,13 @@ these settings change.
 
 Each channel's `<icon>` in the output is its choice on the Channels page (`OutputChannel.logo`):
 
-- **Automatic** (None, the default): its best-ranked mapped source, among those turned on, that
-  has a logo for it (the source channel's `<icon>`).
+- **Automatic** (None, the default): its best-ranked readable logo among its mapped sources that
+  are turned on (the source channels' `<icon>`s), else the best-ranked that loads, else the
+  best-ranked (see "Readable logos" below).
 - **A source's** (`{"kind": "source", "source_id", "xmltv_id"}`): that source channel's logo,
-  whatever its address becomes. If the channel is no longer mapped to it, or it has no logo any
-  more, the channel goes back to automatic and the build adds a warning.
+  whatever its address becomes (with `"twin": true`, its Gracenote version for dark backgrounds,
+  while that's there). If the channel is no longer mapped to it, or it has no logo any more, the
+  channel goes back to automatic and the build adds a warning.
 - **An upload** (`{"kind": "upload", "file"}`): PNG, JPEG, WebP or SVG up to 2 MB, checked by its
   first bytes and kept in `/config/logos` named by a hash of its contents. `/logos/<file>` serves
   it without a login, like `epg.xml`, with a sandboxing Content-Security-Policy so an SVG can't
@@ -334,8 +336,22 @@ first; GIF and AVIF left out). A channel matches by its sources' channel ids, wh
 iptv-org's ("ESPN.us", "ESPN.us@East"), or else by its name ("US: ESPN 2 HD" → `espn2`), only
 within the countries those ids name and only when the name picks out one channel.
 
+**Readable logos.** Most players' guides are dark, and dark artwork on a see-through background
+disappears there. Each logo the guide's channels could use (their sources', Gracenote twins,
+iptv-org's matches, addresses picked) is checked once and again weekly by the hourly
+`logo-checks` job: downloaded (up to 5 MB, with an `Accept: image/*` header) and measured with
+Pillow at 200 px. It doesn't load if the server refuses it, it's missing, or it isn't an image (a
+GitHub "blob" page, say); it's dark when over 15% of it is see-through and over 60% of the rest
+has a luminance under 64/255. SVGs count as readable. Unreachable servers are tried again next
+hour. Results go in `/config/logo-checks.json`; builds only read them, and a logo not checked yet
+counts as readable, so nothing waits on a download. When the checks change the logo an
+automatic channel gets, a build follows. Gracenote (`tmsimg.com`) names its logos for light
+backgrounds `…_ll_…` and those for dark ones `…_ld_…`: a source's `_ll_` logo brings its `_ld_`
+twin as a candidate ahead of it, once a check finds the twin loads.
+
 The picker (`GET /api/channels/{id}/logos`) lists each source's logo once per image, naming every
-source that has it with its rank, iptv-org's matches, and Dispatcharr's own logo for the channel.
+source that has it with its rank (twins as their own entries), iptv-org's matches, what each
+check found, the logo automatic would give it, and Dispatcharr's own logo for the channel.
 That one is read at the channel sync (`effective_logo_id`) and fetched through
 `/api/channels/{id}/dispatcharr-logo`, only to compare: the app never sets logos in Dispatcharr.
 Dispatcharr's M3U and its own guide output use its channel logos, so players that go through
