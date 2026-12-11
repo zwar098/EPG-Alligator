@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-11
+
+Newer logos: Gracenote's newest version of a channel's logo, or iptv-org's ahead of the sources'.
+
 ### Added
 
 - **Use the newest Gracenote logos** (Settings › Guide, off by default). Sources often give an
@@ -21,6 +25,12 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   iptv-org) has a dot in its corner on the Channels page and the Guide tab. The side panel, the
   logo picker and the logo's hover text name the setting, and the Channels page can show just
   those channels ("Logo from a logo setting").
+
+### Changed
+
+- The logo picker says where each logo comes from (the source as it gives it, or a newer
+  version from Gracenote, with the year it was made and whether it's for dark or light
+  backgrounds) and marks the one Automatic uses.
 
 ### Fixed
 
@@ -162,7 +172,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.1.0...v0.2.0
