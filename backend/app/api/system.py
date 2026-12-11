@@ -196,6 +196,8 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, f"Rebuild schedule: {exc}") from exc
     if "skip_build_if_recent" in values:
         values["skip_build_if_recent"] = bool(values["skip_build_if_recent"])
+    if "logo_fill_iptv" in values:
+        values["logo_fill_iptv"] = bool(values["logo_fill_iptv"])
     if "guide_days" in values:
         days = float(values["guide_days"])
         if not 1 <= days <= 21:
@@ -251,6 +253,8 @@ def put_settings(body: dict[str, Any], s: Session = Depends(get_session)):
     channels_changed = any(k in values for k in ignore.SETTING_KEYS) and ignore.apply_ignore_rules(s) > 0
     s.commit()
     scheduler.reschedule()
+    if "logo_fill_iptv" in values or "public_base_url" in values:
+        scheduler.request_build(delay=5)  # the guide's logos depend on them
     if channels_changed:
         # Channels came back or dropped out: map the returning ones, then reload and rebuild.
         scheduler.map_new_channels()

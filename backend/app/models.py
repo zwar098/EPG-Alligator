@@ -105,6 +105,12 @@ class OutputChannel(Base):
     epg_hint: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     mapping_edited: Mapped[bool] = mapped_column(Boolean, default=False)  # user changed the mappings by hand
     ignored: Mapped[str | None] = mapped_column(String, nullable=True)  # why it's left out; see ignore.py
+    # The logo the guide gives it (see logos.py): None = automatic (its best-ranked source with one),
+    # or {"kind": "source", "source_id", "xmltv_id"} | {"kind": "upload", "file"} | {"kind": "url",
+    # "url"} | {"kind": "iptv", "url"} | {"kind": "none"}.
+    logo: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # The logo Dispatcharr itself has on the channel (its Logo id), shown beside ours for comparison.
+    dispatcharr_logo_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     mappings: Mapped[list["ChannelMapping"]] = relationship(
         back_populates="channel",
         cascade="all, delete-orphan",

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import auth, scheduler, settings_store
+from .. import auth, logos, scheduler, settings_store
 from ..automap import auto_map, follow_source_order, search_source_channels
 from ..db import get_session
 from ..models import ChannelMapping, OutputChannel, Source, SourceChannel
@@ -20,7 +23,12 @@ def _reload_soon() -> None:
     scheduler.request_reload()
 
 
-def _channel_out(ch: OutputChannel, names: dict[tuple[int, str], list[str]], source_names: dict[int, str]) -> dict:
+def _logo_out(logo: logos.Resolved, choice: dict | None) -> dict:
+    return {"url": logo.url, "how": logo.how, "note": logo.note, "choice": choice}
+
+
+def _channel_out(ch: OutputChannel, names: dict[tuple[int, str], list[str]], source_names: dict[int, str],
+                 logo: logos.Resolved | None = None) -> dict:
     return {
         "id": ch.id, "dispatcharr_id": ch.dispatcharr_id, "name": ch.name, "number": ch.number,
         "group": ch.group_name, "tvg_id": ch.tvg_id, "epg_data_id": ch.epg_data_id, "selected": ch.selected,
@@ -31,14 +39,17 @@ def _channel_out(ch: OutputChannel, names: dict[tuple[int, str], list[str]], sou
              "names": names.get((m.source_id, m.xmltv_id), []), "rank": m.rank, "auto": m.auto}
             for m in ch.mappings
         ],
+        **({"logo": _logo_out(logo, ch.logo)} if logo else {}),
     }
 
 
 @router.get("")
 def list_channels(q: str = "", group: str = "", selected: bool | None = None, include_ignored: bool = False,
-                  profile: str = "", source: str = "", manual: bool | None = None, s: Session = Depends(get_session)):
+                  profile: str = "", source: str = "", manual: bool | None = None, logo: str = "",
+                  s: Session = Depends(get_session)):
     """`profile`: a Dispatcharr channel profile. `source`: a source id (channels with it anywhere in
-    their list) or "none" (channels with no source). `manual`: only channels mapped by hand (or not)."""
+    their list) or "none" (channels with no source). `manual`: only channels mapped by hand (or not).
+    `logo`: "missing" for channels the guide gives no logo."""
     stmt = select(OutputChannel).options(selectinload(OutputChannel.mappings)).where(OutputChannel.present.is_(True))
     if not include_ignored:
         stmt = stmt.where(OutputChannel.ignored.is_(None))
@@ -68,7 +79,18 @@ def list_channels(q: str = "", group: str = "", selected: bool | None = None, in
         for sc in s.scalars(select(SourceChannel).where(SourceChannel.xmltv_id.in_({k[1] for k in keys}))):
             names[(sc.source_id, sc.xmltv_id)] = sc.names
     source_names = dict(s.execute(select(Source.id, Source.name)).all())
-    return [_channel_out(ch, names, source_names) for ch in channels]
+    resolved = _logos(s, channels)
+    if logo == "missing":
+        channels = [ch for ch in channels if resolved[ch.id].url is None]
+    return [_channel_out(ch, names, source_names, resolved[ch.id]) for ch in channels]
+
+
+def _logos(s: Session, channels: list[OutputChannel]) -> dict[int, logos.Resolved]:
+    """Each channel's logo as the guide has it (uploads as this app's /logos/ link)."""
+    icons = logos.icon_lookup(s, channels)
+    enabled = set(s.scalars(select(Source.id).where(Source.enabled.is_(True))))
+    fill = bool(settings_store.get(s, "logo_fill_iptv"))
+    return {ch.id: logos.for_channel(ch, enabled, icons, fill=fill) for ch in channels}
 
 
 @router.get("/groups")
@@ -186,3 +208,95 @@ def automap(body: AutoMapBody, s: Session = Depends(get_session)):
 @router.get("/source-search")
 def source_search(q: str = "", source_id: int | None = None, limit: int = 25, s: Session = Depends(get_session)):
     return search_source_channels(s, q, source_id, min(limit, 200))
+
+
+# ------------------------------------------------------------------ logos (see logos.py)
+
+
+def _channel(s: Session, channel_id: int) -> OutputChannel:
+    ch = s.get(OutputChannel, channel_id)
+    if ch is None:
+        raise HTTPException(404, "Channel not found")
+    return ch
+
+
+@router.get("/{channel_id}/logos")
+def logo_choices(channel_id: int, s: Session = Depends(get_session)):
+    """Everything the channel's logo can be: each mapped source's (one entry per image, naming every
+    source that has it), iptv-org's matches, and Dispatcharr's own (to compare; not a choice)."""
+    ch = _channel(s, channel_id)
+    sources = {src.id: src for src in s.scalars(select(Source))}
+    icons = logos.icon_lookup(s, [ch])
+    by_url: dict[str, dict[str, Any]] = {}
+    for rank, m in enumerate(ch.mappings):
+        url = icons.get((m.source_id, m.xmltv_id))
+        src = sources.get(m.source_id)
+        if not url or src is None:
+            continue
+        entry = by_url.setdefault(url, {"url": url, "source_id": m.source_id, "xmltv_id": m.xmltv_id, "sources": []})
+        entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
+    values = settings_store.get_all(s)
+    current = _logos(s, [ch])[ch.id]
+    return {
+        "choice": ch.logo,
+        "current": _logo_out(current, ch.logo),
+        "sources": list(by_url.values()),
+        "unmapped": [{"source_id": m.source_id, "name": sources[m.source_id].name, "rank": i + 1}
+                     for i, m in enumerate(ch.mappings) if m.source_id in sources and not icons.get((m.source_id, m.xmltv_id))],
+        "iptv": logos.iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]),
+        "iptv_list": logos.iptv_status(),
+        "dispatcharr": f"/api/channels/{ch.id}/dispatcharr-logo" if ch.dispatcharr_logo_id else None,
+        "fill": bool(values.get("logo_fill_iptv")),
+        "has_address": bool(values.get("public_base_url")),
+    }
+
+
+class LogoBody(BaseModel):
+    choice: dict | None = None  # None: automatic
+
+
+def _set_logo(s: Session, ch: OutputChannel, choice: dict | None) -> dict:
+    try:
+        ch.logo = logos.clean_choice(choice)
+    except logos.LogoError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if ch.logo and ch.logo["kind"] == "source" and not any(
+            (m.source_id, m.xmltv_id) == (ch.logo["source_id"], ch.logo["xmltv_id"]) for m in ch.mappings):
+        raise HTTPException(400, "The channel isn't mapped to that source")
+    s.flush()
+    logos.remove_unused(c["file"] for c in s.scalars(select(OutputChannel.logo)) if c and c.get("kind") == "upload")
+    s.commit()
+    scheduler.request_build(delay=5)
+    return _logo_out(_logos(s, [ch])[ch.id], ch.logo)
+
+
+@router.put("/{channel_id}/logo")
+def set_logo(channel_id: int, body: LogoBody, s: Session = Depends(get_session)):
+    return _set_logo(s, _channel(s, channel_id), body.choice)
+
+
+@router.post("/{channel_id}/logo/upload")
+def upload_logo(channel_id: int, file: UploadFile, s: Session = Depends(get_session)):
+    ch = _channel(s, channel_id)
+    data = file.file.read(logos.MAX_UPLOAD + 1)
+    try:
+        name = logos.save_upload(data)
+    except logos.LogoError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return _set_logo(s, ch, {"kind": "upload", "file": name})
+
+
+@router.get("/{channel_id}/dispatcharr-logo")
+def dispatcharr_logo(channel_id: int, s: Session = Depends(get_session)):
+    """Dispatcharr's own logo for the channel, fetched from Dispatcharr (the browser may not reach it)."""
+    from ..dispatcharr.client import DispatcharrClient, DispatcharrError
+
+    ch = _channel(s, channel_id)
+    if not ch.dispatcharr_logo_id:
+        raise HTTPException(404, "Dispatcharr has no logo for this channel")
+    try:
+        with DispatcharrClient.from_settings(settings_store.get_all(s)) as client:
+            data, media_type = client.logo_image(ch.dispatcharr_logo_id)
+    except DispatcharrError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return Response(data, media_type=media_type, headers={"Cache-Control": "private, max-age=3600", **logos.IMAGE_HEADERS})

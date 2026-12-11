@@ -309,6 +309,40 @@ back as it was. Two settings, under Settings → Ignored channels:
 The reason is stored on the channel and recomputed after each sync and build, and whenever
 these settings change.
 
+### Channel logos (`backend/app/logos.py`)
+
+Each channel's `<icon>` in the output is its choice on the Channels page (`OutputChannel.logo`):
+
+- **Automatic** (None, the default): its best-ranked mapped source, among those turned on, that
+  has a logo for it (the source channel's `<icon>`).
+- **A source's** (`{"kind": "source", "source_id", "xmltv_id"}`): that source channel's logo,
+  whatever its address becomes. If the channel is no longer mapped to it, or it has no logo any
+  more, the channel goes back to automatic and the build adds a warning.
+- **An upload** (`{"kind": "upload", "file"}`): PNG, JPEG, WebP or SVG up to 2 MB, checked by its
+  first bytes and kept in `/config/logos` named by a hash of its contents. `/logos/<file>` serves
+  it without a login, like `epg.xml`, with a sandboxing Content-Security-Policy so an SVG can't
+  run scripts. The guide links it through `public_base_url`; without that the channel falls back
+  to automatic, with a warning. Uploads no channel uses are deleted when a logo is saved.
+- **An address** (`url`), **one of iptv-org's** (`iptv`), or **none**.
+
+**Filling in** (`logo_fill_iptv`, on by default): a channel left with no logo by automatic gets
+iptv-org's (github.com/iptv-org/database, public domain). Its channel and logo lists (about 8 MB
+and 6 MB) are downloaded again once 20 hours old, checked every 4 hours (the `iptv-logos` job), and
+cut down to `/config/iptv-org/index.json`: channels that have logos and aren't closed, with up to
+4 logos each (the main feed's first, then those iptv-org uses, SVG and PNG before others, wider
+first; GIF and AVIF left out). A channel matches by its sources' channel ids, which are often
+iptv-org's ("ESPN.us", "ESPN.us@East"), or else by its name ("US: ESPN 2 HD" → `espn2`), only
+within the countries those ids name and only when the name picks out one channel.
+
+The picker (`GET /api/channels/{id}/logos`) lists each source's logo once per image, naming every
+source that has it with its rank, iptv-org's matches, and Dispatcharr's own logo for the channel.
+That one is read at the channel sync (`effective_logo_id`) and fetched through
+`/api/channels/{id}/dispatcharr-logo`, only to compare: the app never sets logos in Dispatcharr.
+Dispatcharr's M3U and its own guide output use its channel logos, so players that go through
+Dispatcharr see these only when Dispatcharr's "apply logos from EPG" option
+(`auto_apply_epg_logos`) is on for this app's EPG source. Saving a logo or the fill-in setting
+starts a build.
+
 ### Channel ids in the output
 
 Every output channel is written as `epgagg.<dispatcharr channel id>`. The id stays the
@@ -1141,7 +1175,8 @@ entry in Dispatcharr), the formats, the sources (by name, with order, refresh, o
 and their Dispatcharr link), each channel that has a guide, mappings or the Manual mark (by
 Dispatcharr channel id, uuid and name, with its mappings as source name + the source's channel
 id, in order, and the guide Dispatcharr had picked for it before auto-assign as
-`dispatcharr_pick`), and TMDB fixes. A fresh install can't learn that pick from Dispatcharr, which
+`dispatcharr_pick`, and its logo choice, a source's by name, with uploaded images in
+`logo_files` as base64), and TMDB fixes. A fresh install can't learn that pick from Dispatcharr, which
 points at this app by then, so an import sets it on channels that have none (never over one
 Dispatcharr gave the install). Channels Dispatcharr no longer has (old Teamarr game channels) and channels
 Settings › Ignored channels hides (Teamarr's, by either setting) are left out, and Replace leaves

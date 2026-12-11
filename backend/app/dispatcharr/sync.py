@@ -85,6 +85,7 @@ def sync_channels(values: dict | None = None) -> dict:
                 "group_name": groups.get(_eff(ch, "channel_group_id")),
                 "tvg_id": _eff(ch, "tvg_id"),
                 "epg_data_id": _eff(ch, "epg_data_id"),
+                "dispatcharr_logo_id": _eff(ch, "logo_id"),  # shown beside ours; never changed from here
                 "present": True,
             }
             # Remember the guide the user had picked. Once auto-assign points the channel at this app,

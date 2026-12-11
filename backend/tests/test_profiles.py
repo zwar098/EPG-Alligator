@@ -19,7 +19,7 @@ class FakeClient:
         return False
 
     def list_channels(self):
-        return [{"id": 1, "name": "TSN 1", "channel_number": 1, "channel_group_id": 10},
+        return [{"id": 1, "name": "TSN 1", "channel_number": 1, "channel_group_id": 10, "logo_id": 55, "effective_logo_id": 56},
                 {"id": 2, "name": "TSN 2", "channel_number": 2, "channel_group_id": 10},
                 {"id": 3, "name": "TSN 3", "channel_number": 3, "channel_group_id": 20}]
 
@@ -56,6 +56,11 @@ def test_profiles_are_read_at_the_sync(synced):
     synced.profiles = None  # an older Dispatcharr without profiles: what was read stays
     sync.sync_channels()
     assert profiles_of()["TSN 1"] == ["Testing", "Default"]
+
+
+def test_dispatcharrs_own_logo_is_noted(synced):
+    with db.session_scope() as s:  # its effective one (a profile's override wins), to show beside ours
+        assert {c.name: c.dispatcharr_logo_id for c in s.query(OutputChannel)} == {"TSN 1": 56, "TSN 2": None, "TSN 3": None}
 
 
 def test_the_guide_filters_by_profile(synced):

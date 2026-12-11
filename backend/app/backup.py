@@ -5,8 +5,8 @@ settings (passwords and keys only when asked for), formats, sources (by name), t
 and mappings (by Dispatcharr channel id, then uuid, then name; mappings by source name and the
 source's channel id; not channels Dispatcharr no longer has or Settings › Ignored channels hides),
 with the guide Dispatcharr had picked for each before auto-assign (`epg_hint`, which a fresh install
-can't learn: Dispatcharr points at this app by then)
-and TMDB fixes. Downloaded data, caches and history are left out: the app
+can't learn: Dispatcharr points at this app by then) and each channel's logo choice (with the
+images uploaded for them, in `logo_files`), and TMDB fixes. Downloaded data, caches and history are left out: the app
 rebuilds them.
 
 Importing either replaces the setup (what the file lacks is removed, deselected or reset) or merges
@@ -18,6 +18,8 @@ saved to the backups folder.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import re
@@ -28,7 +30,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import config, settings_store
+from . import config, logos, settings_store
 from .formatting.formats import normalize_formats, validate_formats
 from .models import ChannelMapping, OutputChannel, Source, TmdbTitle
 
@@ -70,8 +72,9 @@ def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
     sources = s.scalars(select(Source).order_by(Source.priority, Source.id)).all()
     names = {src.id: src.name for src in sources}
     channels = []
+    uploads: set[str] = set()
     for ch in s.scalars(select(OutputChannel).order_by(OutputChannel.number, OutputChannel.name)):
-        if not ch.present or ch.ignored or not (ch.selected or ch.mappings or ch.mapping_edited):
+        if not ch.present or ch.ignored or not (ch.selected or ch.mappings or ch.mapping_edited or ch.logo):
             continue  # gone from Dispatcharr, hidden by Settings › Ignored channels (Teamarr's), or nothing to keep
         channels.append({
             "dispatcharr_id": ch.dispatcharr_id, "uuid": ch.uuid, "name": ch.name, "selected": bool(ch.selected),
@@ -79,7 +82,10 @@ def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
             **({"dispatcharr_pick": ch.epg_hint} if ch.epg_hint else {}),
             "mappings": [{"source": names.get(m.source_id), "xmltv_id": m.xmltv_id, "auto": bool(m.auto)}
                          for m in ch.mappings if m.source_id in names],
+            **({"logo": _logo_out(ch.logo, names)} if ch.logo else {}),
         })
+        if ch.logo and ch.logo.get("kind") == "upload":
+            uploads.add(ch.logo["file"])
     fixes = [{"key": t.key, "title": t.title, "media": t.media, "pin": t.pin}
              for t in s.scalars(select(TmdbTitle).where(TmdbTitle.pin.is_not(None)).order_by(TmdbTitle.key))]
     return {
@@ -89,8 +95,47 @@ def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
         "settings": settings,
         "sources": [{"name": src.name, **{f: getattr(src, f) for f in SOURCE_FIELDS}} for src in sources],
         "channels": channels,
+        "logo_files": {name: base64.b64encode(path.read_bytes()).decode("ascii")
+                       for name in sorted(uploads) if (path := logos.upload_path(name))},
         "tmdb_fixes": fixes,
     }
+
+
+def _logo_out(choice: dict, source_names: dict[int, str]) -> dict:
+    """A logo choice for the file: a source by its name, as mappings are."""
+    if choice.get("kind") == "source":
+        return {"kind": "source", "source": source_names.get(choice.get("source_id")), "xmltv_id": choice.get("xmltv_id")}
+    return dict(choice)
+
+
+def _logo_in(item: Any, source_ids: dict[str, int], files: dict[str, str]) -> dict | None:
+    """A logo choice from the file, or None (automatic) when it can't be used here."""
+    if not isinstance(item, dict):
+        return None
+    item = dict(item)
+    if item.get("kind") == "source":
+        item["source_id"] = source_ids.get(item.pop("source", None))
+    elif item.get("kind") == "upload":
+        item["file"] = files.get(item.get("file"))
+    try:
+        return logos.clean_choice(item)
+    except logos.LogoError:
+        return None
+
+
+def _restore_logo_files(data: dict[str, Any], warnings: list[str]) -> dict[str, str]:
+    """Save the file's uploaded logos here: the file's name -> the name it has here."""
+    out: dict[str, str] = {}
+    bad = 0
+    for name, encoded in (data.get("logo_files") or {}).items():
+        try:
+            out[name] = logos.save_upload(base64.b64decode(str(encoded), validate=True))
+        except (binascii.Error, ValueError):
+            bad += 1
+    if bad:
+        warnings.append(f"{bad} uploaded logo{'s' if bad != 1 else ''} in the file couldn't be read; "
+                        "those channels use their automatic logo")
+    return out
 
 
 def file_name(kind: str = "setup") -> str:
@@ -106,7 +151,8 @@ def read(data: Any) -> dict[str, Any]:
         raise ImportProblem("This isn't an EPG Alligator setup file")
     if not isinstance(data.get("format"), int) or data["format"] > FORMAT:
         raise ImportProblem("This file comes from a newer version of EPG Alligator; update this one first")
-    for key, kind in (("settings", dict), ("sources", list), ("channels", list), ("tmdb_fixes", list)):
+    for key, kind in (("settings", dict), ("sources", list), ("channels", list), ("tmdb_fixes", list),
+                      ("logo_files", dict)):
         if not isinstance(data.get(key, kind()), kind):
             raise ImportProblem(f"The file's {key} are damaged")
     names = [src.get("name") for src in data.get("sources") or [] if isinstance(src, dict)]
@@ -228,7 +274,8 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> d
     for c in channels:
         by_name.setdefault(c.name.strip().lower(), []).append(c)
     matched, unmatched, missing_sources = set(), [], set()
-    selected = mappings = 0
+    selected = mappings = logo_choices = 0
+    logo_files = _restore_logo_files(data, out["warnings"])
     for item in data.get("channels") or []:
         if not isinstance(item, dict):
             continue
@@ -262,16 +309,21 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> d
             ch.mappings.append(ChannelMapping(source_id=sid, xmltv_id=str(m["xmltv_id"]), rank=len(ch.mappings),
                                               auto=bool(m.get("auto"))))
             mappings += 1
+        if "logo" in item or replace:
+            ch.logo = _logo_in(item.get("logo"), source_ids, logo_files)
+            logo_choices += ch.logo is not None
     cleared = 0
     if replace:
         for ch in channels:
-            if ch.id not in matched and ch.present and not ch.ignored and (ch.selected or ch.mappings or ch.mapping_edited):
-                ch.selected, ch.mapping_edited = False, False
+            if ch.id not in matched and ch.present and not ch.ignored and (ch.selected or ch.mappings or ch.mapping_edited
+                                                                             or ch.logo):
+                ch.selected, ch.mapping_edited, ch.logo = False, False, None
                 for m in list(ch.mappings):
                     ch.mappings.remove(m)
                 cleared += 1
     s.flush()
-    out["channels"] = {"matched": len(matched), "selected": selected, "mappings": mappings, "unmatched": unmatched,
+    out["channels"] = {"matched": len(matched), "selected": selected, "mappings": mappings, "logos": logo_choices,
+                       "unmatched": unmatched,
                        "cleared": cleared, "in_app": len(channels)}
     if missing_sources:
         out["warnings"].append("Mappings to sources the file doesn't have were skipped: " + ", ".join(sorted(missing_sources)))

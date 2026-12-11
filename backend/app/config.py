@@ -7,6 +7,8 @@ from pathlib import Path
 DATA_DIR = Path(os.environ.get("EPGAGG_DATA_DIR", "/config")).resolve()
 SOURCES_DIR = DATA_DIR / "sources"  # last good copy of every source
 OUTPUT_DIR = DATA_DIR / "output"  # generated XMLTV
+LOGOS_DIR = DATA_DIR / "logos"  # channel logos uploaded in the app, served at /logos/
+IPTV_DIR = DATA_DIR / "iptv-org"  # the iptv-org logo list, for filling in missing logos
 DB_PATH = DATA_DIR / "epg-alligator.db"
 
 # Built frontend (copied into the image by the Dockerfile).
@@ -25,5 +27,5 @@ UA_VERSION = header_version(APP_VERSION)
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, SOURCES_DIR, OUTPUT_DIR):
+    for d in (DATA_DIR, SOURCES_DIR, OUTPUT_DIR, LOGOS_DIR, IPTV_DIR):
         d.mkdir(parents=True, exist_ok=True)

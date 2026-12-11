@@ -1,0 +1,248 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, ChannelLogo, LogoChoice, LogoChoices } from "../api";
+import { ErrorNote, Modal, useAction } from "./ui";
+
+/** What the guide gives a channel, in words. */
+export function logoHow(logo: ChannelLogo): string {
+  switch (logo.how) {
+    case "auto":
+      return "Automatic: its best-ranked source's";
+    case "source":
+      return "Picked from a source";
+    case "upload":
+      return "Your upload";
+    case "url":
+      return "From an address you gave";
+    case "iptv":
+      return "Picked from iptv-org";
+    case "fill":
+      return "Filled in from iptv-org: none of its sources has one";
+    case "none":
+      return "No logo, as chosen";
+    case "missing":
+      return "No logo: none of its sources has one";
+  }
+}
+
+/** A channel's logo in the table: the image on a dark tile, or a dash. */
+export function LogoThumb({ logo }: { logo?: ChannelLogo }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [logo?.url]);
+  if (!logo?.url) return <span className="logo-thumb none" title={logo ? logoHow(logo) : undefined}>—</span>;
+  return (
+    <span className={`logo-thumb ${broken ? "broken" : ""}`} title={broken ? "This logo doesn't load" : logoHow(logo)}>
+      {broken ? "!" : <img src={logo.url} alt="" loading="lazy" onError={() => setBroken(true)} />}
+    </span>
+  );
+}
+
+type Option = { key: string; choice: LogoChoice | null; url: string | null; label: string; detail?: string };
+
+function keyOf(choice: LogoChoice | null, data: LogoChoices): string {
+  if (!choice) return "auto";
+  switch (choice.kind) {
+    case "source": {
+      // Several sources can share one image: the pick is that image's entry.
+      const entry = data.sources.find((e) => e.sources.some((s) => s.id === choice.source_id));
+      return entry ? `source:${entry.url}` : `source:${choice.source_id}`;
+    }
+    case "upload":
+      return `upload:${choice.file}`;
+    case "url":
+    case "iptv":
+      return `${choice.kind}:${choice.url}`;
+    case "none":
+      return "none";
+  }
+}
+
+function size(w: number | null, h: number | null) {
+  return w && h ? `${w}×${h}` : null;
+}
+
+/** Choose a channel's logo: automatic, one of its sources', iptv-org's, an upload or an address, or none. */
+export default function LogoPicker({ channel, onClose, onSaved }: { channel: { id: number; name: string }; onClose: () => void; onSaved: () => void }) {
+  const [data, setData] = useState<LogoChoices | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [staged, setStaged] = useState<LogoChoice | null | undefined>(undefined); // undefined: unchanged
+  const [address, setAddress] = useState("");
+  const [broken, setBroken] = useState<Set<string>>(new Set());
+  const file = useRef<HTMLInputElement>(null);
+  const save = useAction();
+
+  const load = () => api.get<LogoChoices>(`/api/channels/${channel.id}/logos`).then(setData, (e) => setLoadError(e.message));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel.id]);
+
+  if (!data) {
+    return (
+      <Modal title={`Logo · ${channel.name}`} onClose={onClose} wide>
+        {loadError ? <ErrorNote error={loadError} /> : <p className="muted">Loading…</p>}
+      </Modal>
+    );
+  }
+
+  // Automatic: the best-ranked source with a logo whose source is on; else iptv-org's, when filling in.
+  const autoSource = data.sources.find((e) => e.sources.some((s) => s.enabled));
+  const autoUrl = autoSource?.url ?? (data.fill ? data.iptv[0]?.url ?? null : null);
+  const autoDetail = autoSource
+    ? `Now ${autoSource.sources.find((s) => s.enabled)?.name}'s, its best-ranked source with a logo`
+    : autoUrl
+      ? "Now iptv-org's: none of its sources has one"
+      : "None of its sources has one";
+
+  const fromSources: Option[] = data.sources.map((e) => ({
+    key: `source:${e.url}`,
+    choice: { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id },
+    url: e.url,
+    label: e.sources.map((s) => `${s.name} #${s.rank}${s.enabled ? "" : " (off)"}`).join(", "),
+  }));
+  const fromIptv: Option[] = data.iptv.map((l) => ({
+    key: `iptv:${l.url}`,
+    choice: { kind: "iptv", url: l.url },
+    url: l.url,
+    label: `${l.name}${l.feed ? ` (${l.feed})` : ""}`,
+    detail: [size(l.width, l.height), l.format, l.match === "name" ? "matched by name" : null].filter(Boolean).join(" · "),
+  }));
+  const own: Option[] = [];
+  const saved = data.choice;
+  if (saved?.kind === "upload") own.push({ key: keyOf(saved, data), choice: saved, url: `/logos/${saved.file}`, label: "Your upload" });
+  if (saved?.kind === "url") own.push({ key: keyOf(saved, data), choice: saved, url: saved.url, label: "Your address", detail: saved.url });
+  if (staged?.kind === "url" && keyOf(staged, data) !== keyOf(saved, data))
+    own.push({ key: keyOf(staged, data), choice: staged, url: staged.url, label: "Your address", detail: staged.url });
+
+  const current = keyOf(saved, data);
+  const chosen = staged === undefined ? current : keyOf(staged, data);
+  const dirty = staged !== undefined && chosen !== current;
+
+  const submit = () =>
+    save.run(async () => {
+      await api.put(`/api/channels/${channel.id}/logo`, { choice: staged ?? null });
+      onSaved();
+      onClose();
+    });
+
+  const upload = (f: File) =>
+    save.run(async () => {
+      const form = new FormData();
+      form.append("file", f);
+      await api.post(`/api/channels/${channel.id}/logo/upload`, form);
+      setStaged(undefined);
+      await load();
+      onSaved();
+    });
+
+  const useAddress = () => {
+    const url = address.trim();
+    if (/^https?:\/\/\S+$/i.test(url)) {
+      setStaged({ kind: "url", url });
+      setAddress("");
+    }
+  };
+
+  const tile = (o: Option) => (
+    <button key={o.key} type="button" className={`logo-tile ${chosen === o.key ? "active" : ""}`} onClick={() => setStaged(o.choice)} aria-pressed={chosen === o.key}>
+      <Previews url={o.url} broken={!!o.url && broken.has(o.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
+      <span className="logo-tile-label">{o.label}</span>
+      {o.url && broken.has(o.url) ? <span className="error-text small">Doesn't load</span> : o.detail && <span className="muted small">{o.detail}</span>}
+    </button>
+  );
+
+  return (
+    <Modal title={`Logo · ${channel.name}`} onClose={onClose} wide>
+      <div className="row gap logo-current">
+        <Previews url={data.current.url} broken={!!data.current.url && broken.has(data.current.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
+        <div>
+          <div>{logoHow(data.current)}</div>
+          {data.current.note && <div className="note small">{data.current.note}</div>}
+        </div>
+      </div>
+
+      <div className="logo-grid">
+        {tile({ key: "auto", choice: null, url: autoUrl, label: "Automatic", detail: autoDetail })}
+        {tile({ key: "none", choice: { kind: "none" }, url: null, label: "No logo" })}
+      </div>
+
+      <section className="stack-sm">
+        <h4>From its sources</h4>
+        {fromSources.length ? <div className="logo-grid">{fromSources.map(tile)}</div> : <p className="muted small">None of its sources has a logo for it.</p>}
+        {data.unmapped.length > 0 && data.sources.length > 0 && (
+          <p className="muted small">No logo from {data.unmapped.map((u) => `${u.name} #${u.rank}`).join(", ")}.</p>
+        )}
+      </section>
+
+      <section className="stack-sm">
+        <h4>From iptv-org</h4>
+        {fromIptv.length ? (
+          <div className="logo-grid">{fromIptv.map(tile)}</div>
+        ) : (
+          <p className="muted small">
+            {data.iptv_list.channels ? "No match in iptv-org's list for this channel." : "iptv-org's list hasn't been downloaded yet; it's fetched a minute after the app starts, then daily."}
+          </p>
+        )}
+      </section>
+
+      <section className="stack-sm">
+        <h4>Your own</h4>
+        {own.length > 0 && <div className="logo-grid">{own.map(tile)}</div>}
+        <div className="row gap wrap">
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <button type="button" className="btn small" disabled={save.busy} onClick={() => file.current?.click()} title="PNG, JPEG, WebP or SVG, up to 2 MB. Used as soon as it's uploaded.">
+            Upload and use an image…
+          </button>
+          <input className="grow" value={address} onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === "Enter" && useAddress()} placeholder="Or an image's address: https://…" />
+          <button type="button" className="btn small" disabled={!/^https?:\/\/\S+$/i.test(address.trim())} onClick={useAddress}>
+            Use this address
+          </button>
+        </div>
+        {!data.has_address && (
+          <p className="muted small">
+            An uploaded logo is linked from the guide through this app's address, which isn't set: set it in <Link to="/settings">Settings › Dispatcharr</Link>.
+          </p>
+        )}
+      </section>
+
+      {data.dispatcharr && (
+        <section className="stack-sm">
+          <h4>In Dispatcharr now</h4>
+          <div className="logo-grid">
+            <div className="logo-tile static">
+              <Previews url={data.dispatcharr} broken={broken.has(data.dispatcharr)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
+              <span className="muted small">To compare. This app doesn't change Dispatcharr's logos.</span>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <p className="muted small">
+        Players that get the guide through Dispatcharr show these logos once Dispatcharr applies logos from the EPG for the EPG Alligator source (an option on that source in Dispatcharr).
+      </p>
+
+      <ErrorNote error={save.error} />
+      <div className="row gap end">
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn primary" disabled={!dirty || save.busy} onClick={submit}>
+          {save.busy ? "Saving…" : "Save logo"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** A logo on a dark and a light background, so one that only works on one of them shows. */
+function Previews({ url, broken, onBroken }: { url: string | null; broken: boolean; onBroken: (url: string) => void }) {
+  return (
+    <span className="logo-previews">
+      {(["dark", "light"] as const).map((bg) => (
+        <span key={bg} className={`logo-bg ${bg}`}>
+          {url && !broken ? <img src={url} alt="" loading="lazy" onError={() => onBroken(url)} /> : <span className="muted small">{url ? "!" : "—"}</span>}
+        </span>
+      ))}
+    </span>
+  );
+}

@@ -114,6 +114,16 @@ def job_daily_backup() -> None:
         log.exception("Saving the daily backup failed")
 
 
+def job_iptv_logos() -> None:
+    """iptv-org's logo list, downloaded again once it's a day old."""
+    from . import logos
+
+    try:
+        logos.refresh_iptv()
+    except Exception:  # noqa: BLE001 - the copy already here (or none) will do
+        log.exception("Updating iptv-org's logo list failed")
+
+
 def job_check_alerts() -> None:
     try:
         alerts.check()
@@ -475,7 +485,8 @@ def reschedule() -> None:
 
     enabled = {f"retry-source-{sid}" for sid, _, _ in sources}
     for job in scheduler.get_jobs():
-        if job.id.startswith("source-") or job.id in ("build-interval", "dispatcharr-sync", "alerts-check", "daily-backup"):
+        if job.id.startswith("source-") or job.id in ("build-interval", "dispatcharr-sync", "alerts-check", "daily-backup",
+                                                     "iptv-logos"):
             job.remove()
         elif job.id.startswith("retry-source-") and job.id not in enabled:
             job.remove()  # the source was turned off or deleted
@@ -494,6 +505,10 @@ def reschedule() -> None:
     # Checked every few hours, saved once a day (backup.daily).
     scheduler.add_job(job_daily_backup, "interval", hours=3, id="daily-backup",
                       next_run_time=datetime.now() + timedelta(minutes=2))
+    # iptv-org's logo list, for the Channels page's logo picker and filling in missing logos: looked
+    # at every few hours, downloaded once a day (logos.refresh_iptv). The next build uses it.
+    scheduler.add_job(job_iptv_logos, "interval", hours=4, id="iptv-logos",
+                      next_run_time=datetime.now() + timedelta(seconds=30))
     try:
         build_times = cron.trigger(values.get("build_cron") or cron.DEFAULT, values.get("timezone"))
     except cron.CronError as exc:  # saved before it was checked, or by hand: the default will do

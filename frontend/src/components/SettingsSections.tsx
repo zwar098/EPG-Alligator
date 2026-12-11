@@ -29,6 +29,12 @@ export function GuideSettings({ s, set, advanced }: Props) {
       )}
     </div>
     <RebuildSchedule s={s} set={set} />
+    <Toggle
+      checked={s.logo_fill_iptv}
+      onChange={(v) => set({ logo_fill_iptv: v })}
+      label="Fill in missing logos from iptv-org"
+      hint="A channel none of whose sources has a logo gets iptv-org's (a free, public-domain list, downloaded once a day). Pick or upload logos on the Channels page."
+    />
     </div>
   );
 }

@@ -1,0 +1,347 @@
+"""Channel logos: each source's, the one picked, uploads, iptv-org's fill-ins, the guide's output
+and backups."""
+
+import json
+import time
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from lxml import etree
+from sqlalchemy import select
+
+from app import backup, config, db, logos, pipeline, scheduler, settings_store
+from app.models import ChannelMapping, OutputChannel, Source, SourceChannel
+from app.sources.ingest import refresh_source
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+SVG = b'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'
+HOUR = 3600
+
+
+@pytest.fixture
+def dirs(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setattr(config, "LOGOS_DIR", tmp_path / "logos")
+    monkeypatch.setattr(config, "IPTV_DIR", tmp_path / "iptv-org")
+    config.ensure_dirs()
+    logos._cache.update(mtime=None, index=None)
+    yield tmp_path
+    logos._cache.update(mtime=None, index=None)
+
+
+def iptv_list(channels, logo_rows):
+    """iptv-org's list as refresh_iptv would save it."""
+    index = logos.build_index(channels, logo_rows)
+    index["fetched_at"] = 1
+    (config.IPTV_DIR / "index.json").write_text(json.dumps(index), encoding="utf-8")
+
+
+IPTV_CHANNELS = [
+    {"id": "ESPN.us", "name": "ESPN", "alt_names": [], "country": "US"},
+    {"id": "ESPN2.us", "name": "ESPN 2", "alt_names": ["ESPN2"], "country": "US"},
+    {"id": "SkySportsMainEvent.uk", "name": "Sky Sports Main Event", "alt_names": [], "country": "UK"},
+    {"id": "TSN1.ca", "name": "TSN 1", "alt_names": [], "country": "CA"},
+    {"id": "TSN1.xx", "name": "TSN 1", "alt_names": [], "country": "XX"},
+    {"id": "Gone.us", "name": "Gone", "alt_names": [], "country": "US", "closed": "2020-01-01"},
+]
+IPTV_LOGOS = [
+    {"channel": "ESPN.us", "feed": "HD", "in_use": True, "width": 900, "height": 200, "format": "PNG", "url": "https://i/espn-hd.png"},
+    {"channel": "ESPN.us", "feed": None, "in_use": True, "width": 512, "height": 512, "format": "PNG", "url": "https://i/espn.png"},
+    {"channel": "ESPN.us", "feed": None, "in_use": True, "width": 300, "height": 100, "format": "GIF", "url": "https://i/espn.gif"},
+    {"channel": "ESPN2.us", "feed": None, "in_use": True, "width": 512, "height": 512, "format": "PNG", "url": "https://i/espn2.png"},
+    {"channel": "SkySportsMainEvent.uk", "feed": None, "in_use": True, "width": 512, "height": 89, "format": "PNG", "url": "https://i/skyme.png"},
+    {"channel": "TSN1.ca", "feed": None, "in_use": True, "width": 400, "height": 400, "format": "PNG", "url": "https://i/tsn1.png"},
+    {"channel": "TSN1.xx", "feed": None, "in_use": True, "width": 400, "height": 400, "format": "PNG", "url": "https://i/tsn1x.png"},
+    {"channel": "Gone.us", "feed": None, "in_use": True, "width": 400, "height": 400, "format": "PNG", "url": "https://i/gone.png"},
+]
+
+
+# ------------------------------------------------------------------ choosing
+
+
+def resolve(choice, maps=((1, "a"), (2, "b")), icons=None, **kw):
+    icons = {(1, "a"): "https://a/logo.png", (2, "b"): "https://b/logo.png"} if icons is None else icons
+    kw.setdefault("fill", False)
+    return logos.resolve(choice, list(maps), lambda sid, xid: icons.get((sid, xid)), **kw)
+
+
+def test_automatic_is_the_best_ranked_source_with_a_logo():
+    assert (resolve(None).url, resolve(None).how) == ("https://a/logo.png", "auto")
+    only_b = {(2, "b"): "https://b/logo.png"}
+    assert resolve(None, icons=only_b).url == "https://b/logo.png"  # A has none: B's
+    assert resolve(None, maps=[(2, "b"), (1, "a")]).url == "https://b/logo.png"  # ranked the other way
+    assert (resolve(None, icons={}).url, resolve(None, icons={}).how) == (None, "missing")
+
+
+def test_a_picked_source_and_the_other_kinds():
+    picked = resolve({"kind": "source", "source_id": 2, "xmltv_id": "b"})
+    assert (picked.url, picked.how, picked.note) == ("https://b/logo.png", "source", None)
+    assert resolve({"kind": "url", "url": "https://x/y.png"}).url == "https://x/y.png"
+    assert resolve({"kind": "iptv", "url": "https://i/espn.png"}).how == "iptv"
+    assert (resolve({"kind": "none"}).url, resolve({"kind": "none"}).how) == (None, "none")
+
+
+def test_a_pick_that_cant_be_followed_goes_back_to_automatic():
+    gone = resolve({"kind": "source", "source_id": 3, "xmltv_id": "c"})
+    assert gone.url == "https://a/logo.png" and gone.how == "auto" and "isn't mapped to that source" in gone.note
+    no_logo = resolve({"kind": "source", "source_id": 2, "xmltv_id": "b"}, icons={(1, "a"): "https://a/logo.png"})
+    assert no_logo.url == "https://a/logo.png" and "no longer has a logo" in no_logo.note
+
+
+def test_uploads_link_through_the_apps_address(dirs):
+    name = logos.save_upload(PNG)
+    choice = {"kind": "upload", "file": name}
+    assert resolve(choice).url == f"/logos/{name}"  # the page's own link
+    assert resolve(choice, base="http://192.168.1.60:8080/").url == f"http://192.168.1.60:8080/logos/{name}"
+    unset = resolve(choice, base="")  # the guide, with no address set: the automatic one, and why
+    assert unset.url == "https://a/logo.png" and "app's address" in unset.note
+    (config.LOGOS_DIR / name).unlink()
+    assert "missing" in resolve(choice, base="http://h").note
+
+
+def test_fill_in_only_when_no_source_has_one():
+    iptv = lambda: [{"url": "https://i/espn.png"}]  # noqa: E731
+    assert resolve(None, iptv=iptv, fill=True).url == "https://a/logo.png"
+    filled = resolve(None, icons={}, iptv=iptv, fill=True)
+    assert (filled.url, filled.how) == ("https://i/espn.png", "fill")
+    assert resolve(None, icons={}, iptv=iptv, fill=False).url is None
+    assert resolve({"kind": "none"}, icons={}, iptv=iptv, fill=True).url is None  # "no logo" means none
+
+
+def test_choices_are_checked(dirs):
+    assert logos.clean_choice(None) is None
+    assert logos.clean_choice({"kind": "url", "url": " https://x/y.png "}) == {"kind": "url", "url": "https://x/y.png"}
+    for bad in ({"kind": "url", "url": "javascript:alert(1)"}, {"kind": "what"}, {"kind": "source", "source_id": "1"},
+                {"kind": "upload", "file": "../epg-alligator.db"}, {"kind": "upload", "file": "0123456789abcdef.png"}):
+        with pytest.raises(logos.LogoError):
+            logos.clean_choice(bad)
+
+
+# ------------------------------------------------------------------ uploads
+
+
+def test_uploads_are_images_kept_once(dirs):
+    assert logos.sniff(PNG) == ".png" and logos.sniff(SVG) == ".svg"
+    assert logos.sniff(b"\xff\xd8\xff\xe0" + b"\0" * 8) == ".jpg" and logos.sniff(b"RIFF\0\0\0\0WEBPVP8 ") == ".webp"
+    assert logos.sniff(b"<html><body>hi</body></html>") is None
+    name = logos.save_upload(PNG)
+    assert name.endswith(".png") and logos.save_upload(PNG) == name and len(list(config.LOGOS_DIR.iterdir())) == 1
+    for bad, why in ((b"", "empty"), (b"GIF89a" + b"\0" * 10, "PNG, JPEG"), (PNG + b"\0" * logos.MAX_UPLOAD, "2 MB")):
+        with pytest.raises(logos.LogoError, match=why):
+            logos.save_upload(bad)
+    other = logos.save_upload(SVG)
+    assert logos.remove_unused([other]) == 1 and logos.upload_path(name) is None and logos.upload_path(other)
+
+
+# ------------------------------------------------------------------ iptv-org
+
+
+def test_names_for_matching():
+    assert logos.norm("US: ESPN 2 HD") == logos.norm("ESPN2") == "espn2"
+    assert logos.norm("Sky Sports Main Event (UK)") == "skysportsmainevent"
+    assert logos.norm("AMC+ FHD") == "amcplus"
+
+
+def test_iptv_org_matches_by_id_then_by_name_in_the_country(dirs):
+    iptv_list(IPTV_CHANNELS, IPTV_LOGOS)
+    by_id = logos.iptv_matches(["espn.us@East", "other"], ["Whatever"])
+    # The main feed's logo first, then the HD feed's; GIFs left out.
+    assert [m["url"] for m in by_id] == ["https://i/espn.png", "https://i/espn-hd.png"] and by_id[0]["match"] == "id"
+    by_name = logos.iptv_matches(["espn2.hd"], ["US: ESPN 2 HD"])
+    assert [m["url"] for m in by_name] == ["https://i/espn2.png"] and by_name[0]["match"] == "name"
+    assert logos.iptv_matches(["x.ca"], ["TSN1"])[0]["url"] == "https://i/tsn1.png"  # Canada's, from ".ca"
+    assert logos.iptv_matches(["x"], ["TSN 1"]) == []  # two countries have a "TSN 1": no guess
+    assert logos.iptv_matches(["x.us"], ["Sky Sports Main Event"]) == []  # not in the US
+    assert logos.iptv_matches(["Gone.us"], ["Gone"]) == []  # closed channels are left out
+    assert logos.iptv_status()["channels"] == 5
+
+
+def test_no_list_yet_means_no_matches(dirs):
+    assert logos.iptv_matches(["ESPN.us"], ["ESPN"]) == [] and logos.iptv_status() == {"channels": 0, "fetched_at": None}
+
+
+def test_the_list_is_downloaded_once_a_day(dirs, monkeypatch):
+    calls = []
+
+    class Reply:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.data
+
+    class Client:
+        def __init__(self, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def get(self, url):
+            calls.append(url)
+            return Reply(IPTV_CHANNELS if url == logos.IPTV_CHANNELS else IPTV_LOGOS)
+
+    monkeypatch.setattr(logos.httpx, "Client", Client)
+    assert logos.refresh_iptv() is True and len(calls) == 2
+    assert logos.refresh_iptv() is False and len(calls) == 2  # fresh enough
+    assert logos.iptv_matches(["ESPN.us"], [])[0]["url"] == "https://i/espn.png"
+
+
+# ------------------------------------------------------------------ the Channels page
+
+
+@pytest.fixture
+def client(dirs, monkeypatch):
+    db.init_engine(f"sqlite:///{dirs / 'logos.db'}")
+    builds = []
+    monkeypatch.setattr(scheduler, "request_build", lambda **kw: builds.append(kw))
+    monkeypatch.setattr(scheduler, "request_reload", lambda **kw: None)
+    with db.session_scope() as s:
+        s.add_all([Source(id=1, name="Guru", kind="url", location="http://g", priority=10),
+                   Source(id=2, name="Ganja", kind="url", location="http://j", priority=20),
+                   Source(id=3, name="Off", kind="url", location="http://o", priority=30, enabled=False)])
+        s.add_all([OutputChannel(id=1, dispatcharr_id=101, name="ESPN", selected=True, dispatcharr_logo_id=7),
+                   OutputChannel(id=2, dispatcharr_id=102, name="Local 5", selected=True)])
+        s.flush()
+        s.add_all([ChannelMapping(channel_id=1, source_id=1, xmltv_id="ESPN.us", rank=0),
+                   ChannelMapping(channel_id=1, source_id=2, xmltv_id="espn", rank=1),
+                   ChannelMapping(channel_id=1, source_id=3, xmltv_id="espn-off", rank=2),
+                   ChannelMapping(channel_id=2, source_id=2, xmltv_id="local5", rank=0)])
+        s.add_all([SourceChannel(source_id=1, xmltv_id="ESPN.us", names=["ESPN"], icon="https://g/espn.png"),
+                   SourceChannel(source_id=2, xmltv_id="espn", names=["ESPN"], icon="https://g/espn.png"),
+                   SourceChannel(source_id=3, xmltv_id="espn-off", names=["ESPN"], icon="https://o/espn.png"),
+                   SourceChannel(source_id=2, xmltv_id="local5", names=["Local 5"], icon=None)])
+    from app.main import app
+
+    return TestClient(app), builds
+
+
+def test_the_channel_list_shows_each_logo_and_finds_the_missing(client):
+    c, _ = client
+    rows = {r["name"]: r["logo"] for r in c.get("/api/channels").json()}
+    assert rows["ESPN"] == {"url": "https://g/espn.png", "how": "auto", "note": None, "choice": None}
+    assert rows["Local 5"]["url"] is None and rows["Local 5"]["how"] == "missing"
+    assert [r["name"] for r in c.get("/api/channels", params={"logo": "missing"}).json()] == ["Local 5"]
+
+
+def test_the_picker_lists_each_image_once(client):
+    c, _ = client
+    data = c.get("/api/channels/1/logos").json()
+    # Guru and Ganja share one image; the turned-off source's is there too, marked so.
+    assert [(e["url"], [x["name"] for x in e["sources"]]) for e in data["sources"]] == [
+        ("https://g/espn.png", ["Guru", "Ganja"]), ("https://o/espn.png", ["Off"])]
+    assert data["sources"][1]["sources"][0]["enabled"] is False
+    assert data["dispatcharr"] == "/api/channels/1/dispatcharr-logo" and data["current"]["how"] == "auto"
+    assert c.get("/api/channels/2/logos").json()["unmapped"] == [{"source_id": 2, "name": "Ganja", "rank": 1}]
+    assert c.get("/api/channels/2/dispatcharr-logo").status_code == 404
+
+
+def test_picking_saving_and_uploading(client):
+    c, builds = client
+    r = c.put("/api/channels/1/logo", json={"choice": {"kind": "source", "source_id": 3, "xmltv_id": "espn-off"}})
+    # Picked, but its source is turned off: the guide keeps the automatic one, and says why.
+    assert r.status_code == 200 and r.json()["url"] == "https://g/espn.png" and r.json()["note"] and builds
+    bad = c.put("/api/channels/1/logo", json={"choice": {"kind": "source", "source_id": 2, "xmltv_id": "local5"}})
+    assert bad.status_code == 400 and "isn't mapped" in bad.json()["detail"]
+    assert c.put("/api/channels/1/logo", json={"choice": {"kind": "url", "url": "ftp://x"}}).status_code == 400
+
+    up = c.post("/api/channels/2/logo/upload", files={"file": ("mine.png", PNG, "image/png")})
+    assert up.status_code == 200 and up.json()["how"] == "upload"
+    link = up.json()["url"]
+    served = c.get(link)
+    assert served.status_code == 200 and served.content == PNG and served.headers["content-type"] == "image/png"
+    assert "sandbox" in served.headers["content-security-policy"]
+    assert c.post("/api/channels/2/logo/upload", files={"file": ("x.txt", b"hello", "text/plain")}).status_code == 400
+
+    # Back to automatic: the upload no channel uses any more is deleted.
+    assert c.put("/api/channels/2/logo", json={"choice": None}).json()["how"] == "missing"
+    assert c.get(link).status_code == 404 and list(config.LOGOS_DIR.iterdir()) == []
+
+
+# ------------------------------------------------------------------ the guide
+
+
+def ts(epoch: int) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y%m%d%H%M%S +0000")
+
+
+def test_the_guide_writes_the_chosen_logo(dirs):
+    db.init_engine(f"sqlite:///{dirs / 'guide.db'}")
+    base = int(time.time()) // HOUR * HOUR
+    files = {}
+    for name, cid, icon in (("a", "espn.a", "https://a/espn.png"), ("b", "ESPN.b", "https://b/espn.png")):
+        files[name] = dirs / f"{name}.xml"
+        files[name].write_text(
+            f'<?xml version="1.0"?><tv><channel id="{cid}"><display-name>ESPN</display-name><icon src="{icon}"/></channel>'
+            f'<programme start="{ts(base)}" stop="{ts(base + HOUR)}" channel="{cid}"><title>SportsCenter</title></programme></tv>')
+    with db.session_scope() as s:
+        s.add_all([Source(id=1, name="A", kind="file", location=str(files["a"]), priority=10),
+                   Source(id=2, name="B", kind="file", location=str(files["b"]), priority=20)])
+        s.add(OutputChannel(id=1, dispatcharr_id=42, name="ESPN", number=206, selected=True))
+        s.flush()
+        s.add_all([ChannelMapping(channel_id=1, source_id=1, xmltv_id="espn.a", rank=0),
+                   ChannelMapping(channel_id=1, source_id=2, xmltv_id="ESPN.b", rank=1)])
+    assert refresh_source(1) and refresh_source(2)
+
+    def icon():
+        pipeline.build()
+        return etree.parse(str(config.OUTPUT_DIR / "epg.xml")).xpath("/tv/channel/icon/@src")
+
+    assert icon() == ["https://a/espn.png"]  # automatic: A, the best-ranked
+    with db.session_scope() as s:
+        s.get(OutputChannel, 1).logo = {"kind": "source", "source_id": 2, "xmltv_id": "ESPN.b"}
+    assert icon() == ["https://b/espn.png"]
+    name = logos.save_upload(PNG)
+    with db.session_scope() as s:
+        s.get(OutputChannel, 1).logo = {"kind": "upload", "file": name}
+        settings_store.set_many(s, {"public_base_url": "http://192.168.1.60:8080/"})
+    assert icon() == [f"http://192.168.1.60:8080/logos/{name}"]
+    with db.session_scope() as s:
+        s.get(OutputChannel, 1).logo = {"kind": "none"}
+    assert icon() == []
+
+
+# ------------------------------------------------------------------ backups
+
+
+def test_logo_choices_and_uploads_move_with_a_backup(dirs):
+    db.init_engine(f"sqlite:///{dirs / 'old.db'}")
+    name = logos.save_upload(PNG)
+    with db.session_scope() as s:
+        s.add_all([Source(id=1, name="Guru", kind="url", location="http://g"),
+                   Source(id=2, name="Ganja", kind="url", location="http://j")])
+        s.add_all([OutputChannel(id=1, dispatcharr_id=101, name="ESPN", selected=True,
+                                 logo={"kind": "source", "source_id": 2, "xmltv_id": "espn"}),
+                   OutputChannel(id=2, dispatcharr_id=102, name="Local 5", selected=True, logo={"kind": "upload", "file": name}),
+                   OutputChannel(id=3, dispatcharr_id=103, name="QVC", logo={"kind": "none"})])
+        s.flush()
+        s.add_all([ChannelMapping(channel_id=1, source_id=1, xmltv_id="ESPN.us", rank=0),
+                   ChannelMapping(channel_id=1, source_id=2, xmltv_id="espn", rank=1)])
+        data = backup.export(s)
+    by_name = {c["name"]: c for c in data["channels"]}
+    assert by_name["ESPN"]["logo"] == {"kind": "source", "source": "Ganja", "xmltv_id": "espn"}
+    assert by_name["QVC"]["logo"] == {"kind": "none"}  # kept for its logo alone
+    assert list(data["logo_files"]) == [name]
+
+    (config.LOGOS_DIR / name).unlink()  # a fresh install, without the file
+    db.init_engine(f"sqlite:///{dirs / 'new.db'}")
+    with db.session_scope() as s:
+        s.add(Source(id=5, name="Ganja", kind="url", location="http://j"))  # other ids here
+        s.add_all([OutputChannel(id=7, dispatcharr_id=101, name="ESPN"), OutputChannel(id=8, dispatcharr_id=102, name="Local 5"),
+                   OutputChannel(id=9, dispatcharr_id=103, name="QVC")])
+    with db.session_scope() as s:
+        result = backup.apply(s, data, "replace")
+    assert result["channels"]["logos"] == 3 and not result["warnings"]
+    with db.session_scope() as s:
+        got = {c.name: c.logo for c in s.scalars(select(OutputChannel))}
+    assert got["ESPN"] == {"kind": "source", "source_id": 5, "xmltv_id": "espn"}  # Ganja, by name
+    assert got["Local 5"] == {"kind": "upload", "file": name} and logos.upload_path(name).read_bytes() == PNG
+    assert got["QVC"] == {"kind": "none"}

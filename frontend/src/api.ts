@@ -112,6 +112,7 @@ export type Settings = {
   guide_past_hours: number;
   build_cron: string;
   skip_build_if_recent: boolean;
+  logo_fill_iptv: boolean;
   max_parallel_downloads: number;
   merge_mode: "priority" | "majority";
   title_similarity: number;
@@ -227,6 +228,37 @@ export type Channel = {
   /** Mapped by hand: background auto-mapping and source reordering leave it alone. */
   manual: boolean;
   mappings: Mapping[];
+  logo?: ChannelLogo;
+};
+
+/** A channel's logo choice (see backend logos.py); null is automatic. */
+export type LogoChoice =
+  | { kind: "source"; source_id: number; xmltv_id: string }
+  | { kind: "upload"; file: string }
+  | { kind: "url" | "iptv"; url: string }
+  | { kind: "none" };
+
+/** The logo the guide gives a channel, and how it got it. */
+export type ChannelLogo = {
+  url: string | null;
+  how: "auto" | "source" | "upload" | "url" | "iptv" | "fill" | "none" | "missing";
+  note: string | null;
+  choice: LogoChoice | null;
+};
+
+export type IptvLogo = { url: string; width: number | null; height: number | null; format: string | null; feed: string | null; channel: string; name: string; match: "id" | "name" };
+
+export type LogoChoices = {
+  choice: LogoChoice | null;
+  current: ChannelLogo;
+  /** One per image, best-ranked first, naming every source that has it. */
+  sources: { url: string; source_id: number; xmltv_id: string; sources: { id: number; name: string; rank: number; enabled: boolean }[] }[];
+  unmapped: { source_id: number; name: string; rank: number }[];
+  iptv: IptvLogo[];
+  iptv_list: { channels: number; fetched_at: number | null };
+  dispatcharr: string | null;
+  fill: boolean;
+  has_address: boolean;
 };
 
 export type IgnoredSummary = { count: number; reasons: Record<string, number> };

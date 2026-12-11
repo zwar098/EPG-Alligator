@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import selectinload
 
-from . import preview, progress, settings_store
+from . import logos, preview, progress, settings_store
 from .db import session_scope
 from .formatting import flags, guessing, notetext, sports, sportsort
 from .formatting.formats import ART_TYPES as ART_TYPE_IDS
@@ -22,7 +22,7 @@ from .metadata import enrich as tmdb_enrich
 from .metadata import store as tmdb_store
 from .metadata import tmdb
 from .metadata.tmdb import Tmdb
-from .models import BuildRun, OutputChannel, OutputProgramme, Source, SourceChannel, SourceProgramme
+from .models import BuildRun, OutputChannel, OutputProgramme, Source, SourceProgramme
 from .output.xmltv_writer import OutChannel, write_xmltv
 from .sources import ingest
 from .sources.ingest import guide_window, is_stale, load_lock
@@ -206,6 +206,10 @@ def _build() -> int:
                 .options(selectinload(OutputChannel.mappings))
                 .order_by(OutputChannel.number, OutputChannel.name)
             ).all()
+            icons = logos.icon_lookup(s, channels)
+            enabled = {sid for sid, src in sources.items() if src.enabled}
+            fill_logos = bool(values.get("logo_fill_iptv", True))
+            logo_base = values.get("public_base_url") or ""
 
             progress.update(stage="Merging channels", done=0, total=len(channels), unit="channels")
             for n, ch in enumerate(channels):
@@ -218,7 +222,6 @@ def _build() -> int:
                 use = fresh or mappings
 
                 per_source: list[list[Prog]] = []
-                icon = None
                 for rank, m in enumerate(use):
                     rows = s.execute(
                         select(SourceProgramme.start, SourceProgramme.stop, SourceProgramme.data).where(
@@ -233,13 +236,6 @@ def _build() -> int:
                     per_source.append([Prog(m.source_id, rank, r.start, r.stop,
                                             sports.matchup_in_description(guessing.from_description(r.data)))
                                        for r in rows])
-                    if icon is None:
-                        sc = s.scalar(
-                            select(SourceChannel).where(
-                                SourceChannel.source_id == m.source_id, SourceChannel.xmltv_id == m.xmltv_id
-                            )
-                        )
-                        icon = sc.icon if sc else None
 
                 # Drop a source whose schedule clearly belongs to a different channel.
                 outliers = find_outliers(per_source, opts.title_similarity)
@@ -258,8 +254,12 @@ def _build() -> int:
                 elif not merged:
                     warnings.append(f"{ch.name}: sources have no programmes in the guide window")
 
+                # Its logo: the one picked on the Channels page, or its best-ranked source's (logos.py).
+                logo = logos.for_channel(ch, enabled, icons, fill=fill_logos, base=logo_base)
+                if logo.note:
+                    warnings.append(f"{ch.name}: {logo.note}")
                 number = _fmt_number(ch.number)
-                out_channels.append(OutChannel(ch.output_id, ch.name, icon, number))
+                out_channels.append(OutChannel(ch.output_id, ch.name, logo.url, number))
                 merged_all.append((ch, number, merged))
 
         # "Teams TBA" in the top source, the teams in another: take them from there.

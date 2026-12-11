@@ -101,6 +101,16 @@ class DispatcharrClient:
     def list_channels(self) -> list[dict]:
         return self._items(self.request("GET", "/api/channels/channels/"))
 
+    def logo_image(self, logo_id: int) -> tuple[bytes, str]:
+        """A channel logo as Dispatcharr serves it (its cached copy): the image and its media type."""
+        try:
+            r = self._http.get(f"{self.base}/api/channels/logos/{logo_id}/cache/", headers=self._headers())
+        except httpx.HTTPError as exc:
+            raise DispatcharrError(f"Could not reach Dispatcharr: {exc}") from exc
+        if r.status_code >= 400:
+            raise DispatcharrError(f"Dispatcharr has no image for logo {logo_id} ({r.status_code})")
+        return r.content, r.headers.get("content-type", "application/octet-stream")
+
     def list_groups(self) -> dict[int, str]:
         return {g["id"]: g.get("name", "") for g in self._items(self.request("GET", "/api/channels/groups/"))}
 

@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from . import config, db, pipeline, scheduler
+from . import config, db, logos, pipeline, scheduler
 from .api import activity, backup, channels, espn, formats, guide, sources, system, tmdb
 
 logging.basicConfig(
@@ -57,6 +57,16 @@ def epg_xml():
 @app.api_route("/output/epg.xml.gz", methods=["GET", "HEAD"], include_in_schema=False)
 def epg_xml_gz():
     return _output("epg.xml.gz", "application/gzip")
+
+
+@app.api_route("/logos/{name}", methods=["GET", "HEAD"], include_in_schema=False)
+def logo_file(name: str):
+    """A logo uploaded on the Channels page; the guide links it, so no login, like epg.xml."""
+    path = logos.upload_path(name)
+    if path is None:
+        raise HTTPException(404, "No such logo")
+    return FileResponse(path, media_type=logos.MEDIA_TYPES[path.suffix],
+                        headers={"Cache-Control": "public, max-age=86400", **logos.IMAGE_HEADERS})
 
 
 # ------------------------------------------------------------------ web UI (single-page app)

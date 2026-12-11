@@ -51,6 +51,8 @@ DEFAULTS: dict[str, Any] = {
     "public_base_url": "",  # how Dispatcharr reaches this app, e.g. http://epg-alligator:8080
     "auto_assign_enabled": False,
     "auto_assign_overwrite": False,
+    # Channel logos (logos.py): a channel none of whose sources has a logo gets iptv-org's
+    "logo_fill_iptv": True,
     "dispatcharr_epg_source_name": "EPG Alligator",
     "dispatcharr_epg_source_id": None,
     # Output formatting

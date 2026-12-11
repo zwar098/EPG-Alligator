@@ -439,3 +439,23 @@ textarea { resize: vertical; }
 .tpl-suggest-row.active, .tpl-suggest-row:hover { background: var(--bg-2); outline: 1px solid var(--accent); }
 .tpl-suggest .tpl-foot { margin: 4px -4px -4px; }
 .manual-badge { margin-right: 6px; }
+
+/* ------------------------------------------------------------ channel logos */
+.logo-btn { background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; }
+.logo-btn:hover .logo-thumb, .logo-btn:focus-visible .logo-thumb { border-color: var(--accent); }
+.logo-thumb { width: 48px; height: 28px; display: inline-grid; place-items: center; background: #0a0d12; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 12px; flex: none; }
+.logo-thumb img { max-width: 44px; max-height: 24px; object-fit: contain; }
+.logo-thumb.broken { color: var(--error); border-color: var(--error); }
+.logo-summary { align-items: center; margin-top: 8px; }
+.logo-current { align-items: center; }
+.logo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.logo-tile { display: flex; flex-direction: column; gap: 6px; align-items: stretch; text-align: left; padding: 8px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer; }
+.logo-tile:hover { border-color: var(--muted); }
+.logo-tile.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.logo-tile.static { cursor: default; }
+.logo-tile-label { font-size: 13px; }
+.logo-previews { display: grid; grid-template-columns: 1fr 1fr; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); min-width: 150px; }
+.logo-bg { height: 56px; display: grid; place-items: center; padding: 6px; }
+.logo-bg.dark { background: #0a0d12; }
+.logo-bg.light { background: #eef1f5; }
+.logo-bg img { max-width: 100%; max-height: 44px; object-fit: contain; }

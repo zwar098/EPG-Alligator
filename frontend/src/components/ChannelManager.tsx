@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, Channel, IgnoredSummary, Mapping, Source, SourceChannel } from "../api";
+import LogoPicker, { LogoThumb, logoHow } from "./LogoPicker";
 import { SortHandle, moved, useSortable } from "./Sortable";
 import { Badge, ErrorNote, useAction, useApi, useDebounced } from "./ui";
 
@@ -11,8 +12,9 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   const [group, setGroup] = useState("");
   const [profile, setProfile] = useState(""); // a Dispatcharr channel profile
   const [source, setSource] = useState(""); // a source id, or "none" for channels with no source
-  const [show, setShow] = useState<"all" | "selected" | "unselected" | "manual">("all");
+  const [show, setShow] = useState<"all" | "selected" | "unselected" | "manual" | "nologo">("all");
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [logoFor, setLogoFor] = useState<Channel | null>(null); // the channel whose logo picker is open
   const dq = useDebounced(q);
 
   const params = new URLSearchParams();
@@ -22,6 +24,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   if (source) params.set("source", source);
   if (show === "selected" || show === "unselected") params.set("selected", String(show === "selected"));
   if (show === "manual") params.set("manual", "true");
+  if (show === "nologo") params.set("logo", "missing");
   const channels = useApi<Channel[]>(`/api/channels?${params}`);
   // Only groups with a channel in the chosen profile; a group that has none drops back to All groups.
   const groups = useApi<string[]>(`/api/channels/groups${profile ? `?${new URLSearchParams({ profile })}` : ""}`);
@@ -102,6 +105,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
           <option value="selected">Selected</option>
           <option value="unselected">Not selected</option>
           <option value="manual">Mapped by hand</option>
+          <option value="nologo">Without a logo</option>
         </select>
       </div>
       <div className="toolbar">
@@ -137,6 +141,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
               <tr>
                 <th style={{ width: 36 }} />
                 <th style={{ width: 70 }}>#</th>
+                <th style={{ width: 64 }}>Logo</th>
                 <th>Channel</th>
                 <th>Group</th>
                 <th>Sources</th>
@@ -149,6 +154,11 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
                     <input type="checkbox" checked={c.selected} aria-label={`Generate guide for ${c.name}`} onChange={(e) => setSelected([c.id], e.target.checked)} />
                   </td>
                   <td className="muted">{c.number ?? ""}</td>
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <button type="button" className="logo-btn" onClick={() => (setActiveId(c.id), setLogoFor(c))} aria-label={`Change ${c.name}'s logo`}>
+                      <LogoThumb logo={c.logo} />
+                    </button>
+                  </td>
                   <td>{c.name}</td>
                   <td className="muted">{c.group}</td>
                   <td>
@@ -169,7 +179,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
               ))}
               {!list.length && !channels.loading && (
                 <tr>
-                  <td colSpan={5} className="empty">
+                  <td colSpan={6} className="empty">
                     {dq || group || profile || source || show !== "all"
                       ? "No channels match these filters."
                       : "No channels. Use “Sync from Dispatcharr” to load them."}
@@ -181,17 +191,18 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
         </div>
         <aside className="panel">
           {active ? (
-            <MappingEditor key={`${active.id}-${active.manual}`} channel={active} sources={sources.data ?? []} onSaved={channels.reload} />
+            <MappingEditor key={`${active.id}-${active.manual}`} channel={active} sources={sources.data ?? []} onSaved={channels.reload} onLogo={() => setLogoFor(active)} />
           ) : (
             <p className="muted">Pick a channel to see and change which source channels feed it.</p>
           )}
         </aside>
       </div>
+      {logoFor && <LogoPicker channel={logoFor} onClose={() => setLogoFor(null)} onSaved={channels.reload} />}
     </div>
   );
 }
 
-function MappingEditor({ channel, sources, onSaved }: { channel: Channel; sources: Source[]; onSaved: () => void }) {
+function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel; sources: Source[]; onSaved: () => void; onLogo: () => void }) {
   const [items, setItems] = useState<Mapping[]>(channel.mappings);
   const [sourceId, setSourceId] = useState<number | "">(sources[0]?.id ?? "");
   useEffect(() => {
@@ -237,6 +248,18 @@ function MappingEditor({ channel, sources, onSaved }: { channel: Channel; source
           {channel.tvg_id ? ` · tvg-id ${channel.tvg_id}` : ""} · output id <code>{channel.output_id}</code>
         </p>
         {!channel.selected && <div className="note">This channel is not selected, so no guide is generated for it.</div>}
+        {channel.logo && (
+          <div className="row gap logo-summary">
+            <LogoThumb logo={channel.logo} />
+            <span className="grow small">
+              {logoHow(channel.logo)}
+              {channel.logo.note && <span className="muted"> · {channel.logo.note}</span>}
+            </span>
+            <button className="btn small" onClick={onLogo}>
+              Change logo
+            </button>
+          </div>
+        )}
         {channel.manual && (
           <div className="note row gap between">
             <span>
