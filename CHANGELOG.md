@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-18
+
+One game, one name: the same game on several channels says the same round on each.
+
 ### Changed
 
 - The same game on several channels says what the game is on each of them: a listing that
@@ -188,7 +192,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.2.0...v0.2.1
