@@ -91,6 +91,8 @@ _BY_CODE: dict[str, list[Target]] = {
     "europa": [("soccer/uefa.europa", ())],
     "laliga": [("soccer/esp.1", ())],
     "copadelrey": [("soccer/esp.copa_del_rey", ())],
+    "esp.super_cup": [("soccer/esp.super_cup", ())],
+    "ita.super_cup": [("soccer/ita.super_cup", ())],
     "bundesliga": [("soccer/ger.1", ())],
     "seriea": [("soccer/ita.1", ())],
     "ligue1": [("soccer/fra.1", ())],

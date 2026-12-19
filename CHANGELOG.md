@@ -6,6 +6,22 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- A title naming the game over a subtitle of just the teams is the game's note: EPG Guru's
+  "2026 MLS Cup" over "New England Revolution at Vancouver Whitecaps FC" now shows as "MLS Soccer
+  - MLS Cup". A note's year is left out in the year the game airs.
+- The Italian, Spanish and Saudi Super Cups are competitions of their own: "Italian Super Cup
+  Soccer: Internazionale vs. Lazio" was filed as a Serie A game.
+- A league's game with the teams not listed yet takes its note from the subtitle: "Saudi Super
+  Cup Football - Final", "NBA G League Basketball - Winter Showcase Cup".
+
+### Fixed
+
+- A broadcast named "with" its hosts ("Field Pass with The Pat McAfee Show CFP First Round")
+  had the hosts taken as the round, and its "Show" made the game a show. It's now "College
+  Football - CFP First Round (Field Pass with The Pat McAfee Show)".
+
 ## [0.3.2] - 2026-12-18
 
 One game, one name: the same game on several channels says the same round on each.

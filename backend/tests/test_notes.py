@@ -35,6 +35,8 @@ def test_notes_from_the_listing():
         ("College Football", "CFP First Round ManningCast: Indiana at BYU"): ("CFP First Round", "ManningCast"),
         ("NFL Football", "Bills at Giants - Peyton and Eli ManningCast"): (None, "Peyton and Eli ManningCast"),
         ("College Football", "Command Center: Indiana at BYU"): (None, "Command Center"),
+        ("College Football", "Field Pass with The Pat McAfee Show CFP First Round: Iowa at Tennessee"):
+            ("CFP First Round", "Field Pass with The Pat McAfee Show"),
     }
     for (title, sub), want in cases.items():
         assert note(title, sub) == want, (title, sub)
@@ -67,6 +69,40 @@ def test_college_football_playoff_rounds_are_shortened():
     d = {"title": "College Football", "sub_title": "Indiana at BYU", "categories": ["Sports"],
          "_espn_note": "College Football Playoff Quarterfinal at the Rose Bowl Presented by Prudential"}
     assert values(d)["event_note"] == "CFP Quarterfinal at the Rose Bowl"  # sponsors out too
+
+
+def test_a_title_over_the_teams_says_what_the_game_is():
+    def title_note(title, sub, desc=None, start=T0):
+        d = {"title": title, "sub_title": sub, "categories": ["Sports", "Soccer"], "desc": desc}
+        f = Formatter(normalize_formats(None), "UTC")
+        return f.variables(d, f.classify(d, start, start + 7200), start, start + 7200)["event_note"]
+
+    dec_2026 = 1_797_600_000
+    mls = ("2026 MLS Cup", "New England Revolution at Vancouver Whitecaps FC")
+    assert parse_sports(*mls, ["Sports"]).title_note == "2026 MLS Cup"
+    assert title_note(*mls, start=dec_2026) == "MLS Cup"  # this year's: no year
+    assert title_note(*mls, start=dec_2026 + 366 * 86400) == "2026 MLS Cup"  # a replay a year on keeps it
+    # A league's or show's name, a promotion's, or a league the app doesn't know: none.
+    assert parse_sports("MLS Soccer", "Revolution at Whitecaps", ["Sports"]).title_note is None
+    assert parse_sports("College Football", "Iowa at Tennessee", ["Sports"]).title_note is None
+    assert parse_sports("Live: ONE Championship Mixed Martial Arts", "Ricardo Bravo v Bampara Kouyate", ["Sports"]).title_note is None
+    assert title_note("Big Time Cup", "Ajax vs. PSV") is None
+    # The listing's other words first: the description's "Final." before the title's.
+    assert title_note("2026 MLS Cup", "Revolution at Whitecaps", "Final.", start=dec_2026) == "Final"
+    assert parse_sports("Soccer", "2026 MLS Cup: Revolution at Whitecaps", ["Sports"]).title_note is None  # said already
+
+
+def test_super_cups_are_their_own_competitions():
+    for title, code, name in [("Italian Super Cup Soccer", "ita.super_cup", "Italian Super Cup"),
+                              ("Supercopa de España", "esp.super_cup", "Spanish Super Cup"),
+                              ("Saudi Super Cup Soccer", "ksa.super_cup", "Saudi Super Cup")]:
+        info = parse_sports(title, "Internazionale vs. Lazio", ["Sports"])
+        assert (info.league, info.league_name, info.sport, info.title_note) == (code, name, "Soccer", None), title
+    assert espn.targets_for("Italian Super Cup Soccer", "ita.super_cup") == [("soccer/ita.super_cup", ())]
+    assert parse_sports("Serie A Soccer", "Internazionale vs. Lazio", ["Sports"]).league == "seriea"
+    # A cup's game with the teams not listed yet: its subtitle says which.
+    assert note("Saudi Super Cup Soccer", "Final") == ("Final", None)
+    assert note("NBA G League Basketball", "Winter Showcase Cup: Teams TBA") == ("Winter Showcase Cup", None)
 
 
 def test_the_same_game_elsewhere_gives_its_note():

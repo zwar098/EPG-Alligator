@@ -107,6 +107,11 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("", "TGL", r"\bW?TGL\b"),
     ("mls", "MLS", r"\bMLS\b|Major League Soccer"),
     ("aus.1", "A-League", r"\bA-?League\b"),  # ESPN league id
+    # Super cups before their leagues: Inter and Lazio both play in Serie A, but "Italian Super Cup
+    # Soccer" isn't a Serie A game. ESPN league ids (no ESPN league for the Saudi one).
+    ("ita.super_cup", "Italian Super Cup", r"Italian Super ?Cup|Supercoppa(?: Italiana)?"),
+    ("esp.super_cup", "Spanish Super Cup", r"Spanish Super ?Cup|Supercopa(?: de Espa[nñ]a)?"),
+    ("ksa.super_cup", "Saudi Super Cup", r"Saudi Super ?Cup"),
     ("ksa.1", "Saudi Pro League", r"Saudi (?:Pro )?League|Roshn Saudi"),  # ESPN league id
     ("usa.nwsl", "NWSL", r"\bNWSL\b"),  # ESPN league id; game-thumbs looks those up directly
     ("epl", "Premier League", r"(?<!Welsh )(?<!Irish )Premier League(?! Darts)|\bEPL\b|\bPL\b"),
@@ -263,6 +268,9 @@ class SportsInfo:
     sport: str | None = None  # "Football", "Soccer", "Tennis"...
     event_note: str | None = None  # what the game is, as the listing says: "Sun Belt Championship", "2nd Test"
     broadcast_note: str | None = None  # which broadcast it is: "Prime Vision Alt Cast", "SkyCast"
+    # What the game is by the title, when the teams are in the subtitle ("2026 MLS Cup" over "New
+    # England Revolution at Vancouver Whitecaps FC"): {event_note} when nothing else says.
+    title_note: str | None = None
     tournament: str | None = None  # a tournament's name and year, for {league_sport}: "2026 CONCACAF W Championship"
 
     def matchup(self, style: str = "listing", naming: str = "viewer") -> str | None:
@@ -485,10 +493,12 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         if info.league_name in TOURNAMENTS:
             _tournament(info, league[2], title, sub_title)
 
-    candidates: list[tuple[str, str]] = []  # (text that may be the matchup, the lead-in before it)
+    # (text that may be the matchup, the lead-in before it, whether it's the subtitle's)
+    candidates: list[tuple[str, str, bool]] = []
     for text in (sub_title, title):
         if not text:
             continue
+        in_sub = text is sub_title
         text = _strip_when(text.strip())
         text = re.sub(r"(?<=\S):(?=[^\s\d/])", ": ", text)  # "EFL 15/16:AFC Wimbledon v Plymouth"
         # "SEC Championship: Texas vs. Georgia", "College Football - North Texas at UTSA":
@@ -496,22 +506,28 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         for sep in (": ", " - ", " – ", " | "):
             if sep in text:
                 lead, rest = text.rsplit(sep, 1)
-                candidates.append((rest, lead))
-        candidates.append((text, ""))
+                candidates.append((rest, lead, in_sub))
+        candidates.append((text, "", in_sub))
+
     def found(split, known_only=False):
-        for text, lead in candidates:
+        for text, lead, in_sub in candidates:
             teams = split(text)
             if teams:
                 teams = tuple(_strip_league(t, league[2] if league else None) for t in teams)
             if teams and all(teams) and all(_plausible_team(t) for t in teams):
                 if not known_only or all(teamindex.leagues_for(t) for t in teams):
-                    return teams, _separator(text), text, lead
+                    return teams, _separator(text), text, lead, in_sub
         return None
 
     teams = None
     if hit := found(_split_matchup) or found(_split_slash, known_only=True):
-        teams, info.separator, text, lead = hit
+        teams, info.separator, text, lead, in_sub = hit
         info.event_note, info.broadcast_note = _notes(lead, _tail(text))
+        if in_sub and title and not info.event_note:
+            info.title_note = _title_note(title)  # "2026 MLS Cup" over the teams
+    elif sub_title and info.league:
+        # A league's game with the teams not listed yet: "Saudi Super Cup Soccer" over "Final".
+        info.event_note, info.broadcast_note = _notes(sub_title, "")
     if teams:
         if info.league in _COMBAT:
             teams = tuple(_REMATCH.sub("", t) for t in teams)
@@ -589,17 +605,53 @@ def _is_event(part: str) -> bool:
     return bool(_EVENT_WORDS.search(rest))
 
 
+# Words that belong to a broadcast's name, not the game's: "Field Pass with The Pat McAfee Show".
+_FEED_WORDS = re.compile(r"\b(?:with|show)\b", re.I)
+
+
+def _event_words(words: list[str], from_end: bool) -> int:
+    """How many words at the end (or start) of `words` name the game: the most that do without
+    taking a broadcast's own words ("with ...", "... Show"); 0 when none do."""
+    for n in range(len(words), 0, -1):
+        part = " ".join(words[-n:] if from_end else words[:n])
+        if _is_event(part) and not _BROADCAST.search(part) and not _FEED_WORDS.search(part):
+            return n
+    return 0
+
+
+# A sport's name after a title's note: "Italian Super Cup Soccer", "ONE Championship Mixed Martial Arts".
+_TITLE_SPORT = re.compile(
+    r"\s+(?:soccer|football|basketball|baseball|hockey|ice hockey|softball|volleyball|lacrosse|rugby(?: union| league)?|"
+    r"cricket|tennis|golf|boxing|mma|mixed martial arts|wrestling)$", re.I)
+# Fight promotions and other organisations whose names say "championship": not what the game is.
+_NOT_A_NOTE = re.compile(r"^(?:ONE Championship|ONE Friday Fights|Ultimate Fighting Championship)$", re.I)
+
+
+def _title_note(title: str) -> str | None:
+    """What the game is by the title, for a listing with the teams in its subtitle: "2026 MLS Cup".
+    Not a league's or show's name ("MLS Soccer", "College Football"), a fight promotion's ("ONE
+    Championship Mixed Martial Arts"), or a sport."""
+    note = _notes(title, "")[0]
+    if not note:
+        return None
+    note = _TITLE_SPORT.sub("", note).strip()
+    if not note or _NOT_A_NOTE.match(note) or not _is_event(note):
+        return None
+    return note
+
+
 def _split_broadcast(part: str) -> tuple[str, str | None]:
     """(broadcast, event) of a part naming both with no separator: "SkyCast+ CFP First Round" ->
-    ("SkyCast+", "CFP First Round"), "CFP First Round ManningCast" the other way round. Only when
-    the rest names the game: "Peyton and Eli ManningCast" stays whole."""
+    ("SkyCast+", "CFP First Round"), "Field Pass with The Pat McAfee Show CFP First Round" ->
+    ("Field Pass with The Pat McAfee Show", "CFP First Round"), "CFP First Round ManningCast" the
+    other way round. Only when the rest names the game: "Peyton and Eli ManningCast" stays whole."""
     m = _BROADCAST.search(part)
     end = m.end() + len(re.match(r"\+*", part[m.end():])[0])  # "SkyCast+"
-    after, before = part[end:].strip(" -–:|,"), part[:m.start()].strip(" -–:|,")
-    if after and _is_event(after) and not _BROADCAST.search(after):
-        return part[:end].strip(), after
-    if before and _is_event(before) and not _BROADCAST.search(before):
-        return part[m.start():].strip(), before
+    after, before = part[end:].split(), part[:m.start()].split()
+    if n := _event_words(after, from_end=True):
+        return " ".join(part.split()[:-n]).strip(" -–:|,"), " ".join(after[-n:]).strip(" -–:|,")
+    if n := _event_words(before, from_end=False):
+        return " ".join(part.split()[n:]).strip(" -–:|,"), " ".join(before[:n]).strip(" -–:|,")
     return part, None
 
 
@@ -670,7 +722,7 @@ _LEAGUE_SPORTS = {
     "Softball": "ncaasbw",
     "Hockey": "nhl ahl pwhl ncaah ncaawh",
     "Field Hockey": "ncaawfh",
-    "Soccer": "mls aus.1 ksa.1 usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
+    "Soccer": "mls aus.1 ksa.1 ksa.super_cup ita.super_cup esp.super_cup usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
               "fifa.wworld.u17 fifa.world.u17 fifa.world.u20 fifa.cwc fifa.wwc worldcup championship league-one "
               "league-two engleaguecup engfa scup slcup sch sl1 sl2 spfl ncaas ncaaws",
     "Rugby": "6n rwc urc",

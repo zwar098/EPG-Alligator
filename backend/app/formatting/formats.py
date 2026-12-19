@@ -538,6 +538,7 @@ class Formatter:
             # The listing's, or the one the same game's listings on other channels give (share_notes).
             listing_note = self.listing_note(d, info) or notetext.clean(d.get("_shared_note"))
             note = (espn_note or listing_note) if self.event_note_source == "espn" else (listing_note or espn_note)
+            note = self.this_years(note, start)
             values["event_note"] = self.sponsors.note(note) if self.sponsors else note
             if t["id"] == SHOWS:  # "Bills vs. Patriots Postgame" is a show about a game, not the game
                 values.update({k: None for k in ("home_team", "away_team", "matchup", *RANK_VARS)})
@@ -552,11 +553,15 @@ class Formatter:
 
     @staticmethod
     def listing_note(d: dict, info) -> str | None:
-        """What the game is, as the listing says ({event_note} before ESPN's): from its title and
-        subtitle, or for a game the description's first sentence ("Last 16.")."""
+        """What the game is, as the listing says ({event_note} before ESPN's): around its matchup,
+        else for a game the description's first sentence ("Last 16."), else a title over the teams
+        ("2026 MLS Cup"). Not a title when the league isn't known: the guide shows that title as
+        it is already."""
         note = info.event_note
         if not note and info.home_team:
             note = desc_note(d.get("desc"))
+        if not note and info.title_note and info.league_sport_name():
+            note = info.title_note
         return notetext.clean(note)
 
     def share_notes(self, listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, str]:
@@ -603,6 +608,15 @@ class Formatter:
             "away_team_ranked": named(info.away_team, a), "home_team_ranked": named(info.home_team, h),
             "matchup_ranked": ranked.matchup(self.matchup_style, self.sport_naming),
         }
+
+    def this_years(self, note: str | None, start: int | None) -> str | None:
+        """The note without its year when that's the year it airs: "2026 MLS Cup" -> "MLS Cup" in
+        2026; a classic's "2001 World Series, Game 7" keeps it."""
+        if not note or not start:
+            return note
+        year = str(datetime.fromtimestamp(start, self.ctx.tz).year)
+        m = re.match(rf"{year}(?:[/-]\d\d)?\s+(?=\S)", note)
+        return note[m.end():] if m else note
 
     def old_film(self, d: dict, start: int) -> bool:
         """Whether a film is too old to call its showing a premiere. Sources mark a film's first

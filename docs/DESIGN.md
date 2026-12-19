@@ -708,9 +708,22 @@ leagues. Lead-ins naming only a league, season or show ("NFL Football", "EFL 26/
 in 30") are neither. A broadcast note after the teams ("Bills at Giants - ManningCast") isn't
 taken into the team's name. A part naming both with nothing between is split when the rest
 names the game: "SkyCast+ CFP First Round" gives "SkyCast+" and "CFP First Round" ("CFP First
-Round ManningCast" too), while "Peyton and Eli ManningCast" stays one broadcast note. A game's
+Round ManningCast" too), while "Peyton and Eli ManningCast" stays one broadcast note. The note
+is the most words at the end that name the game without a broadcast's own "with ..." or "...
+Show": "Field Pass with The Pat McAfee Show CFP First Round" gives "Field Pass with The Pat
+McAfee Show" and "CFP First Round". A game's
 broadcast note doesn't count for the Sports Shows words either: "Command Center: Indiana at
 BYU" is a game, not a show for its "center".
+
+A title over a subtitle of just the teams can say what the game is: "2026 MLS Cup" over "New
+England Revolution at Vancouver Whitecaps FC" (`SportsInfo.title_note`), by the same rule, less
+a sport's name at its end ("Italian Super Cup Soccer"). Fight promotions ("ONE Championship
+Mixed Martial Arts") aren't notes, nor are titles of a league the app doesn't know (the guide
+shows those titles whole already). It's the last the listing gives, after the description's.
+A league's game with no teams listed yet takes both notes from its subtitle ("Saudi Super Cup
+Soccer" over "Final", "NBA G League Basketball" over "Winter Showcase Cup: Teams TBA").
+A note starting with the year it airs loses it: "MLS Cup" in 2026, while a classic's "2001
+World Series, Game 7" keeps its.
 
 When the title and subtitle give no event note, a game's description can: its first sentence,
 when that is short (up to 8 words), in title case and names the game by the same rule ("Last
@@ -964,6 +977,11 @@ game-thumbs finds teams only in the league the URL names (and that league's feed
   Championship, lacrosse, football tournaments it lacks) get flags from its `country` league, only when both sides are
   countries (`countries.py`): game-thumbs matches loosely ("SA" comes out as Saudi Arabia,
   "Kent" as Kentucky). Cricket's short forms ("SA V BAN") become country names.
+- **Super cups** are competitions of their own, ahead of their leagues: the Italian Super Cup
+  (`ita.super_cup`, also "Supercoppa"), Spanish Super Cup (`esp.super_cup`, "Supercopa") and
+  Saudi Super Cup (`ksa.super_cup`). Their teams all play in one league, so without these
+  "Italian Super Cup Soccer: Internazionale vs. Lazio" was a Serie A game. ESPN has the first
+  two; art falls back to the league's teams (`thumbs.CUPS`), as Copa del Rey's does to La Liga's.
 - Also mapped: the Scottish divisions (`sch`, `sl1`, `sl2`), the Saudi Pro League (`ksa.1`),
   franchise cricket (`ipl`, `bbl`, `psl`, `sa20`, `cpl`, `t20blast`, `mlc`) and college
   soccer, water polo, lacrosse, softball, field hockey and women's hockey.

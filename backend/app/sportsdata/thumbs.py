@@ -51,7 +51,7 @@ TIMEOUT = 20
 
 # Cups and the league whose teams (and feeders) cover theirs.
 CUPS = {"engfa": "epl", "engleaguecup": "epl", "engcommunityshield": "epl", "scup": "spfl", "slcup": "spfl",
-        "copadelrey": "laliga"}
+        "copadelrey": "laliga", "esp.super_cup": "laliga", "ita.super_cup": "seriea", "ksa.super_cup": "ksa.1"}
 # Words that don't tell teams apart: "Man United" is no "Carlisle United".
 _GENERIC = {"united", "city", "town", "county", "rovers", "athletic", "wanderers", "albion", "fc", "afc", "sc", "cf",
             "the", "of", "state", "university", "college", "club", "st", "saint", "real", "sporting", "football"}
