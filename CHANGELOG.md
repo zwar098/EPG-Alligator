@@ -6,11 +6,15 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-19
+
+Games named by their titles, super cups of their own, and alternate broadcasts named with their hosts.
+
 ### Added
 
 - A title naming the game over a subtitle of just the teams is the game's note: EPG Guru's
-  "2026 MLS Cup" over "New England Revolution at Vancouver Whitecaps FC" now shows as "MLS Soccer
-  - MLS Cup". A note's year is left out in the year the game airs.
+  "2026 MLS Cup" over "New England Revolution at Vancouver Whitecaps FC" now shows as
+  "MLS Soccer - MLS Cup". A note's year is left out in the year the game airs.
 - The Italian, Spanish and Saudi Super Cups are competitions of their own: "Italian Super Cup
   Soccer: Internazionale vs. Lazio" was filed as a Serie A game.
 - A league's game with the teams not listed yet takes its note from the subtitle: "Saudi Super
@@ -208,7 +212,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.2.1...v0.3.0
