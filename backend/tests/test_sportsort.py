@@ -78,6 +78,14 @@ def test_team_names_dont_count_as_words(fm):
     assert kind(fm, "College Basketball: North Carolina Central at Duke") == GAMES
 
 
+def test_an_alternate_broadcasts_name_doesnt_count_as_words(fm):
+    # "Center" and "Film Room" are Sports Shows words, but here they name a broadcast of the game.
+    assert kind(fm, "College Football", "Command Center: Indiana at BYU") == GAMES
+    assert kind(fm, "College Football", "Film Room: Indiana at BYU") == GAMES
+    assert kind(fm, "College Football", "Command Center") != GAMES  # no game: a show
+    assert kind(fm, "College Football", "Postgame Watch Party: Indiana at BYU") != GAMES
+
+
 def test_recent_replays_are_games_older_are_classics(fm):
     # In December 2026 the NFL season is 2026; last season (2025) still counts as Games.
     assert kind(fm, "NFL Football", "Bills at Chiefs", original_air_date="2025-10-12") == GAMES

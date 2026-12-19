@@ -706,7 +706,11 @@ playoffs, tournament, classic, series, derby, a numbered Test or ODI and the lik
 league's own name: "Big Ten Championship" is a note, "United Rugby Championship" and "FA Cup" are
 leagues. Lead-ins naming only a league, season or show ("NFL Football", "EFL 26/27", "TSN Raptors
 in 30") are neither. A broadcast note after the teams ("Bills at Giants - ManningCast") isn't
-taken into the team's name.
+taken into the team's name. A part naming both with nothing between is split when the rest
+names the game: "SkyCast+ CFP First Round" gives "SkyCast+" and "CFP First Round" ("CFP First
+Round ManningCast" too), while "Peyton and Eli ManningCast" stays one broadcast note. A game's
+broadcast note doesn't count for the Sports Shows words either: "Command Center: Indiana at
+BYU" is a game, not a show for its "center".
 
 When the title and subtitle give no event note, a game's description can: its first sentence,
 when that is short (up to 8 words), in title case and names the game by the same rule ("Last
@@ -721,12 +725,22 @@ from or a live listing was matched to, else the game with the listing's teams on
 up to four hours before it. Settings › Sports, artwork and time › Event notes picks which comes
 first: **the listing, ESPN fills gaps** (default) or **ESPN, the listing fills gaps**.
 
+The same game on other channels: a game's listing that gives no event note takes the one
+another listing of the same game gives (Games and Game Replays with the same league and teams,
+starting within 15 minutes; `Formatter.share_notes`), kept by the build as `_shared_note` and
+counted as the listing's own. The main broadcast's note (a listing with no broadcast note) comes
+first. So ESPNews's "Command Center: Indiana at BYU" gets ESPN's "CFP First Round", ahead of
+ESPN's own note for the game; a listing's own words are never replaced.
+
 Notes are tidied (`formatting/notetext.py`), each part between " - " (or note between "; ") on
 its own. Results never show: ESPN adds them once a game is played ("Liverpool win 6-5 on
 penalties", "2nd Leg - Aston Villa advance 1-0 on aggregate" becomes "2nd Leg"). Neither do
 scheduling memos ("Flex Game: 1/9 or 1/10", "Makeup from July 18", "May be played on Dec. 9",
 "Rain"), bare numbers ("109") or venue bits ("AT TOKYO"). All-capitals notes are tidied
-("WORLD SERIES" to "World Series", "ALCS" stays).
+("WORLD SERIES" to "World Series", "ALCS" stays). College Football Playoff rounds are shortened,
+since the title says College Football already: "College Football Playoff First Round Game"
+becomes "CFP First Round", "College Football Playoff Quarterfinal at the Rose Bowl" "CFP
+Quarterfinal at the Rose Bowl".
 
 Sponsors: with Settings › Drop sponsor names on (default), `event_note` loses its title sponsor,
 and so do the finished title, subtitle and description of every listing of a sports type (Games,

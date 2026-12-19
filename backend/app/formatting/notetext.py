@@ -43,13 +43,27 @@ def _uncap(part: str) -> str:
     return " ".join(w if w in _ACRONYMS or not w.isalpha() else w.capitalize() for w in part.split())
 
 
+# "College Football Playoff First Round Game" -> "CFP First Round": the title already says
+# College Football.
+_CFP = re.compile(r"^(?:the\s+)?College Football Playoff\b", re.I)
+_CFP_GAME = re.compile(r"\s+Game$", re.I)
+
+
+def _short(part: str) -> str:
+    """A College Football Playoff round, as "CFP ..." without a trailing "Game"."""
+    if not _CFP.match(part):
+        return part
+    return _CFP_GAME.sub("", _CFP.sub("CFP", part)).strip() or part
+
+
 def clean(note: str | None) -> str | None:
     """The note without results, scheduling memos or stray codes. Notes joined by "; " and parts
     joined by " - " are each kept or dropped on their own: "2nd Leg - Aston Villa advance 1-0 on
-    aggregate" -> "2nd Leg"; a note that's only a result is gone."""
+    aggregate" -> "2nd Leg"; a note that's only a result is gone. College Football Playoff rounds
+    are shortened: "CFP First Round"."""
     notes = []
     for one in (note or "").split(";"):
-        parts = [_uncap(p.strip()) for p in _PARTS.split(one.strip())]
+        parts = [_short(_uncap(p.strip())) for p in _PARTS.split(one.strip())]
         parts = [p for p in parts if p and not _RESULT.search(p) and not _MEMO.search(p)]
         if parts:
             notes.append(" - ".join(parts))

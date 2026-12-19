@@ -39,7 +39,7 @@ _STORED = {"_out", "_prov", "_sources", "_method"}
 
 def raw(data: dict) -> dict:
     """The programme as the build formatted it. The build's own notes stay, since formatting reads
-    them (`_league`, `_espn_note`, `_espn_dated`, `_played`, `_tmdb`): without them a preview could
+    them (`_league`, `_espn_note`, `_shared_note`, `_espn_dated`, `_played`, `_tmdb`): without them a preview could
     differ from the guide."""
     return {k: v for k, v in data.items() if k not in _STORED}
 

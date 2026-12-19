@@ -466,6 +466,16 @@ def _build() -> int:
             log.info("Ranks: %d games ranked from ESPN's game, %d from the current poll",
                      ranker.from_games, ranker.from_polls)
 
+        # What a game is ({event_note}), for its listings on other channels that don't say:
+        # ESPNews's "Command Center: Indiana at BYU" gets ESPN's "CFP First Round".
+        if formatter.uses("event_note"):
+            notes = formatter.share_notes([(data, mp.start) for _, _, mp, data, _ in ready],
+                                          [t in (sportsort.GAMES, sportsort.GAME_REPLAYS) for t in types])
+            for i, note in notes.items():
+                ch, number, mp, data, prov = ready[i]
+                ready[i] = (ch, number, mp, {**data, "_shared_note": note}, prov)
+            log.info("Event notes: %d games given the note of the same game on another channel", len(notes))
+
         # Artwork: ask game-thumbs about the teams as they'll be formatted (after ESPN's fills).
         if formatter.art_base:
             progress.update(stage="Checking artwork with game-thumbs", done=None, total=None, unit="")

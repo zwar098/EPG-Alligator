@@ -29,6 +29,12 @@ def test_notes_from_the_listing():
         ("Cricket", "2nd Test Review: New Zealand v India"): ("2nd Test", None),
         ("Cricket", "Live 1st Test: New Zealand v India"): ("1st Test", None),
         ("FIFA U-17 World Cup", "Last 16: Japan U17 vs. Colombia U17"): ("Last 16", None),
+        # A broadcast and the game named together, with nothing between.
+        ("College Football", "SkyCast+ CFP First Round: Indiana at BYU"): ("CFP First Round", "SkyCast+"),
+        ("College Football - SkyCast+ CFP First Round: Indiana at BYU", None): ("CFP First Round", "SkyCast+"),
+        ("College Football", "CFP First Round ManningCast: Indiana at BYU"): ("CFP First Round", "ManningCast"),
+        ("NFL Football", "Bills at Giants - Peyton and Eli ManningCast"): (None, "Peyton and Eli ManningCast"),
+        ("College Football", "Command Center: Indiana at BYU"): (None, "Command Center"),
     }
     for (title, sub), want in cases.items():
         assert note(title, sub) == want, (title, sub)
@@ -51,6 +57,36 @@ def test_espn_scheduling_memos_are_left_out():
     assert clean("WORLD SERIES") == "World Series" and clean("ALCS") == "ALCS"
     assert clean("Time TBD; NBA Cup - Quarterfinals") == "NBA Cup - Quarterfinals"
     assert clean(None) is None
+
+
+def test_college_football_playoff_rounds_are_shortened():
+    assert clean("College Football Playoff First Round Game") == "CFP First Round"
+    assert clean("College Football Playoff Semifinal at the Vrbo Fiesta Bowl") == "CFP Semifinal at the Vrbo Fiesta Bowl"
+    assert clean("College Football Playoff National Championship") == "CFP National Championship"
+    assert clean("World Series, Game 7") == "World Series, Game 7" and clean("Big Ten Championship Game") == "Big Ten Championship Game"
+    d = {"title": "College Football", "sub_title": "Indiana at BYU", "categories": ["Sports"],
+         "_espn_note": "College Football Playoff Quarterfinal at the Rose Bowl Presented by Prudential"}
+    assert values(d)["event_note"] == "CFP Quarterfinal at the Rose Bowl"  # sponsors out too
+
+
+def test_the_same_game_elsewhere_gives_its_note():
+    f = Formatter(normalize_formats(None), "UTC")
+    game = lambda sub, start=T0, **kw: ({"title": "College Football", "sub_title": sub, "categories": ["Sports"], **kw}, start)  # noqa: E731
+    listings = [
+        game("Command Center: Indiana at BYU"),  # ESPNews: says no round
+        game("CFP First Round: Indiana at BYU", T0 + 60),  # ESPN
+        game("SkyCast+ CFP Opening Round: Indiana at BYU"),  # ESPN2, in other words: its own stay
+        game("Indiana at BYU", T0 + 20 * 60),  # starting too far apart: another showing
+        game("Ohio State at Indiana"),  # another game
+        game("Command Center: Indiana at BYU"),  # not eligible
+    ]
+    assert f.share_notes(listings, [True] * 5 + [False]) == {0: "CFP First Round"}
+    # The main broadcast's note first, whichever comes first.
+    alt_first = [game("Indiana at BYU"), game("SkyCast+ CFP Opening Round: Indiana at BYU"), game("CFP First Round: Indiana at BYU")]
+    assert f.share_notes(alt_first, [True] * 3) == {0: "CFP First Round"}
+    shared = {**listings[0][0], "_shared_note": "CFP First Round", "_espn_note": "College Football Playoff First Round Game"}
+    assert f.classify(shared, T0, T0 + 3 * 3600)["id"] == "sports"  # a game, not a show
+    assert values(shared)["event_note"] == "CFP First Round" and values(shared)["broadcast_note"] == "Command Center"
 
 
 def values(d, **kw):

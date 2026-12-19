@@ -6,6 +6,22 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Changed
+
+- The same game on several channels says what the game is on each of them: a listing that
+  doesn't name the round (ESPNews's "Command Center: Indiana at BYU") takes it from the same
+  game's listing on another channel ("CFP First Round" on ESPN), ahead of ESPN's own note.
+- College Football Playoff rounds are shortened: "College Football Playoff First Round Game"
+  becomes "CFP First Round".
+
+### Fixed
+
+- A broadcast's name joined to the round ("SkyCast+ CFP First Round") was all taken as the
+  broadcast, so the title said "College Football - College Football Playoff First Round Game
+  (SkyCast+ CFP First Round)". It's now "College Football - CFP First Round (SkyCast+)".
+- An alternate broadcast whose name has a Sports Shows word ("Command Center", "Film Room") was
+  sorted as a show, not the game it is.
+
 ## [0.3.1] - 2026-12-11
 
 Newer logos: Gracenote's newest version of a channel's logo, or iptv-org's ahead of the sources'.

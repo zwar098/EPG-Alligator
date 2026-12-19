@@ -589,6 +589,20 @@ def _is_event(part: str) -> bool:
     return bool(_EVENT_WORDS.search(rest))
 
 
+def _split_broadcast(part: str) -> tuple[str, str | None]:
+    """(broadcast, event) of a part naming both with no separator: "SkyCast+ CFP First Round" ->
+    ("SkyCast+", "CFP First Round"), "CFP First Round ManningCast" the other way round. Only when
+    the rest names the game: "Peyton and Eli ManningCast" stays whole."""
+    m = _BROADCAST.search(part)
+    end = m.end() + len(re.match(r"\+*", part[m.end():])[0])  # "SkyCast+"
+    after, before = part[end:].strip(" -–:|,"), part[:m.start()].strip(" -–:|,")
+    if after and _is_event(after) and not _BROADCAST.search(after):
+        return part[:end].strip(), after
+    if before and _is_event(before) and not _BROADCAST.search(before):
+        return part[m.start():].strip(), before
+    return part, None
+
+
 def _notes(lead: str, tail: str) -> tuple[str | None, str | None]:
     """(event note, broadcast note) from the text before and after a matchup. "SkyCast - SEC
     Championship" gives both; "College Football - Pac-12 Championship" the second part."""
@@ -600,7 +614,10 @@ def _notes(lead: str, tail: str) -> tuple[str | None, str | None]:
         if not part:
             continue
         if _BROADCAST.search(part):
-            broadcasts.append(part)
+            broadcast, event = _split_broadcast(part)
+            broadcasts.append(broadcast)
+            if event:
+                events.append(event)
         elif _is_event(part):
             events.append(part)
     return " - ".join(events) or None, " - ".join(broadcasts) or None

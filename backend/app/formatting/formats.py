@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections import defaultdict
 from datetime import datetime
 from typing import Any
 
@@ -28,6 +29,8 @@ RANK_STYLES = ("hash", "no")  # "#7 Wake Forest", "No. 7 Wake Forest"
 RANK_VARS = ("away_rank", "home_rank", "left_rank", "right_rank", "away_team_ranked", "home_team_ranked", "matchup_ranked")
 # Where {event_note} comes from first (Settings): the listing's own words, or ESPN's note.
 NOTE_SOURCES = ("listing", "espn")
+# Listings of one game on other channels start within this of each other (seconds).
+SAME_GAME_WITHIN = 15 * 60
 # Series and Kids subtitles: "S01E05 · The Rains of Castamere". The default before
 # {season_episode} said {se}; saved formats still holding it get the new one.
 SE_SUBTITLE = "[{season_episode} · ]{sub_title}"
@@ -532,10 +535,8 @@ class Formatter:
             # |fullteams, through the render context (_ctx): not a variable.
             values["_fullteams"] = self.team_names.replacer(info.home_team, info.away_team, info.league, info.sport)
             espn_note = notetext.clean(d.get("_espn_note"))  # ESPN's, kept by the build
-            listing_note = values.get("event_note")
-            if not listing_note and values.get("home_team"):
-                listing_note = desc_note(d.get("desc"))  # "Last 16." as the description's first sentence
-            listing_note = notetext.clean(listing_note)
+            # The listing's, or the one the same game's listings on other channels give (share_notes).
+            listing_note = self.listing_note(d, info) or notetext.clean(d.get("_shared_note"))
             note = (espn_note or listing_note) if self.event_note_source == "espn" else (listing_note or espn_note)
             values["event_note"] = self.sponsors.note(note) if self.sponsors else note
             if t["id"] == SHOWS:  # "Bills vs. Patriots Postgame" is a show about a game, not the game
@@ -548,6 +549,41 @@ class Formatter:
                 values["thumb_path"] = thumbs.art_path(values.get("league"), first, second)
             values["played"] = sportsort.played_text(d, start, self.ctx.tz)
         return values
+
+    @staticmethod
+    def listing_note(d: dict, info) -> str | None:
+        """What the game is, as the listing says ({event_note} before ESPN's): from its title and
+        subtitle, or for a game the description's first sentence ("Last 16.")."""
+        note = info.event_note
+        if not note and info.home_team:
+            note = desc_note(d.get("desc"))
+        return notetext.clean(note)
+
+    def share_notes(self, listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, str]:
+        """Eligible games (data, start) whose listing doesn't say what the game is, when another
+        listing of the same game (its league and teams, starting within 15 minutes) does: index ->
+        that note. An alternate broadcast's listing often doesn't ("Command Center: Indiana at
+        BYU" beside ESPN's "CFP First Round: Indiana at BYU"); the main broadcast's note comes
+        first, so a channel's own words are never replaced."""
+        def team(name: str) -> str:
+            return re.sub(r"[^a-z0-9]+", "", name.lower())
+
+        games: dict[tuple, list[tuple[int, int, str | None, bool]]] = defaultdict(list)
+        for i, ((d, start), ok) in enumerate(zip(listings, eligible)):
+            if not ok:
+                continue
+            info = espn.with_school_names(parse_sports(d.get("title"), d.get("sub_title"), d.get("categories"),
+                                                       d.get("_league")))
+            if info.home_team and info.away_team:
+                key = (info.league or "", frozenset((team(info.home_team), team(info.away_team))))
+                games[key].append((i, start, self.listing_note(d, info), bool(info.broadcast_note)))
+        out = {}
+        for same in games.values():
+            for i, start, note, _ in same:
+                near = [(alt, n) for j, s, n, alt in same if j != i and n and abs(s - start) <= SAME_GAME_WITHIN]
+                if not note and near:
+                    out[i] = min(near, key=lambda x: x[0])[1]  # the main broadcast's, else the first
+        return out
 
     def rank_vars(self, info, ranks: dict) -> dict:
         """{away_rank}, {home_rank}, {left_rank} and {right_rank} (as the artwork shows the teams,

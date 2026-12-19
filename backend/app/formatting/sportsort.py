@@ -278,9 +278,12 @@ class SportsSorter:
         text = " | ".join(x for x in (d.get("title"), d.get("sub_title")) if x)
         info = parse_sports(d.get("title"), d.get("sub_title"), d.get("categories"), d.get("_league"))
         teams = bool(info.home_team and info.away_team)
-        # Words count outside the team names: "North Carolina Central" is a team, not a show.
-        for team in (info.away_team, info.home_team) if teams else ():
-            text = re.sub(rf"(?<!\w){re.escape(team)}(?!\w)", " · ", text, flags=re.I)
+        # Words count outside the team names: "North Carolina Central" is a team, not a show. And
+        # outside a game's alternate broadcast: "Command Center: Indiana at BYU" is the game.
+        feeds = (info.broadcast_note or "").split(" - ") if teams else []
+        for name in [info.away_team, info.home_team, *feeds] if teams else ():
+            if name:
+                text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", " · ", text, flags=re.I)
 
         def word(tid):
             rx = self.words[tid]
