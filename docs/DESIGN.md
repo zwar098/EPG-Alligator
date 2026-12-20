@@ -677,7 +677,7 @@ Variables, listed under these headers on the Formats page (`VARIABLE_GROUPS`):
   `broadcast_note`, `played`.
   `league_sport` is the league and sport as US guides title games: "College Football",
   "Women's College Basketball" (college leagues: "College" and the sport; men's events don't
-  say so), "NFL Football", "Premier League Soccer"; just the league's name when it already says
+  say so), "NFL Football", "English Premier League Soccer"; just the league's name when it already says
   the sport ("Boxing") or is a fight promotion ("UFC"); a tournament's name and year (see
   International football below); empty with no league, so
   `{league_sport||title}` falls back to the listing's title. Sports Shows leave the teams and
@@ -689,7 +689,7 @@ Variables, listed under these headers on the Formats page (`VARIABLE_GROUPS`):
 `sport` and `league_sport` follow Settings › Sports, artwork and time › Sport naming: **Where
 you watch (US)** (default) says "Soccer" everywhere; **Where the league plays** says
 "Football" for a soccer league outside the US and Canada and for competitions with no single
-home country (Champions League, World Cup, internationals), so "Premier League Football" but
+home country (Champions League, World Cup, internationals), so "English Premier League Football" but
 still "MLS Soccer". Every other sport reads the same either way, and a listing with no league
 keeps "Soccer".
 

@@ -6,6 +6,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Changed
+
+- The Premier League is named "English Premier League": its games read "English Premier League
+  Football" (or "… Soccer"), whatever the listing calls it ("Premier League", "EPL").
+
 ## [0.3.4] - 2026-12-19
 
 Reruns marked New by every source are caught by the date in their description.

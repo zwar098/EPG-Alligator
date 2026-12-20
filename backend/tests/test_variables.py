@@ -99,7 +99,7 @@ def test_league_sport_reads_like_a_guide_title():
         ("Women's College Basketball", "UConn at South Carolina"): "Women's College Basketball",
         ("College Softball", "Texas at Oklahoma"): "College Softball",
         ("NFL Football", "Bills at Chiefs"): "NFL Football",
-        ("Premier League", "Arsenal v Chelsea"): "Premier League Soccer",
+        ("Premier League", "Arsenal v Chelsea"): "English Premier League Soccer",
         ("UFC 310", "Pantoja vs. Asakura"): "UFC",
         ("Boxing", "Canelo vs. Crawford"): "Boxing",
         ("ATP Tennis", "Sinner vs. Alcaraz"): "ATP Tennis",
@@ -125,7 +125,7 @@ def test_league_sport_odd_cases():
 
 def test_sport_naming_where_you_watch_or_where_the_league_plays():
     cases = [  # (title, subtitle, where you watch, where the league plays)
-        ("Premier League", "Arsenal v Chelsea", "Premier League Soccer", "Premier League Football"),
+        ("Premier League", "Arsenal v Chelsea", "English Premier League Soccer", "English Premier League Football"),
         ("MLS", "LAFC at Galaxy", "MLS Soccer", "MLS Soccer"),
         ("NWSL", "Thorns at Spirit", "NWSL Soccer", "NWSL Soccer"),
         ("College Soccer", "Duke at UNC", "College Soccer", "College Soccer"),
@@ -136,9 +136,9 @@ def test_sport_naming_where_you_watch_or_where_the_league_plays():
         info = parse_sports(title, sub, ["Sports"])
         assert (info.league_sport_name(), info.league_sport_name("league")) == (viewer, league), title
     d = {"title": "Premier League", "sub_title": "Arsenal v Chelsea", "categories": ["Sports"]}
-    assert (values(d)["sport"], values(d)["league_sport"]) == ("Soccer", "Premier League Soccer")
+    assert (values(d)["sport"], values(d)["league_sport"]) == ("Soccer", "English Premier League Soccer")
     v = values(d, sport_naming="league")
-    assert (v["sport"], v["league_sport"]) == ("Football", "Premier League Football")
+    assert (v["sport"], v["league_sport"]) == ("Football", "English Premier League Football")
     assert values(d, sport_naming="league", matchup_style="sport")["matchup"] == "Arsenal v Chelsea"  # still soccer
     # No league to go by: the American name.
     assert values({"title": "Soccer Saturday", "categories": ["Sports", "Soccer"]}, sport_naming="league")["sport"] == "Soccer"

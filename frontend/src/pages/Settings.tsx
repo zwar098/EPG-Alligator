@@ -42,7 +42,7 @@ export default function Settings() {
             />
             <Field
               label="Sport naming ({sport} and {league_sport} in Formats)"
-              hint="Where you watch uses the US names: “Premier League Soccer”. Where the league plays uses the name in the league's own country: “Premier League Football”, but still “MLS Soccer”. Competitions with no single home country (Champions League, World Cup) say Football. Only soccer reads differently. It also steers matchups set to one style per sport: leagues in the US and Canada go “Away at Home” (“LAFC at Galaxy”)."
+              hint="Where you watch uses the US names: “English Premier League Soccer”. Where the league plays uses the name in the league's own country: “English Premier League Football”, but still “MLS Soccer”. Competitions with no single home country (Champions League, World Cup) say Football. Only soccer reads differently. It also steers matchups set to one style per sport: leagues in the US and Canada go “Away at Home” (“LAFC at Galaxy”)."
             >
               <select value={s.sport_naming} onChange={(e) => set({ sport_naming: e.target.value as SettingsData["sport_naming"] })}>
                 <option value="viewer">Where you watch (US)</option>

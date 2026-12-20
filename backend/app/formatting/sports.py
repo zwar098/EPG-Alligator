@@ -114,7 +114,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("ksa.super_cup", "Saudi Super Cup", r"Saudi Super ?Cup"),
     ("ksa.1", "Saudi Pro League", r"Saudi (?:Pro )?League|Roshn Saudi"),  # ESPN league id
     ("usa.nwsl", "NWSL", r"\bNWSL\b"),  # ESPN league id; game-thumbs looks those up directly
-    ("epl", "Premier League", r"(?<!Welsh )(?<!Irish )Premier League(?! Darts)|\bEPL\b|\bPL\b"),
+    ("epl", "English Premier League", r"(?<!Welsh )(?<!Irish )Premier League(?! Darts)|\bEPL\b|\bPL\b"),
     ("uefa", "UEFA Champions League", r"Champions League|\bUCL\b"),
     ("europa", "UEFA Europa League", r"Europa League|\bUEL\b"),
     ("segunda", "Segunda División", r"Segunda Divisi[oó]n|La ?Liga ?2\b|LaLiga Hypermotion"),
@@ -311,7 +311,7 @@ class SportsInfo:
 
     def league_sport_name(self, naming: str = "viewer") -> str | None:
         """The league and sport as US guides title games: "College Football", "Women's College
-        Basketball", "NFL Football", "Premier League Soccer" (or "Premier League Football", named
+        Basketball", "NFL Football", "English Premier League Soccer" (or "… Football", named
         where the league plays). A league whose name already says the sport ("Boxing") or a
         fight promotion ("UFC") is just its name, a tournament its name and year ("2026 FIFA World
         Cup"); no league, nothing."""
