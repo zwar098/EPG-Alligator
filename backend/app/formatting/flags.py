@@ -14,6 +14,10 @@ on listings already merged and typed.
 - **First aired before today** (`repeat_by_date`): an episode whose first-aired date is before the
   day it airs is a repeat, unless the source calls it New, Live or a Premiere. Not a listing that
   isn't an episode: a daily show's date can be when the show began.
+- **Dated in the description** (`dated_in_desc`): a listing whose description begins "From Dec. 7,
+  2019; …" (Gracenote's way of saying an episode is a rerun) is a repeat from that date, even when
+  the sources call it New and date it today: NBC's 10 PM "Saturday Night Live" rerun comes with a
+  new date-numbered episode (2026 episode 1219) that Gracenote marks New.
 - **Live news** (`live_news`): a news listing marked New is live (local newscasts, morning and
   evening news), except taped news magazines (Nightline, Dateline, 20/20, …).
 
@@ -156,6 +160,49 @@ def repeat_by_date(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
     if any(d.get(f) for f in ("is_new", "is_live", "is_premiere", "previously_shown")):
         return None
     return {**d, "previously_shown": True}, ["previously_shown"]
+
+
+_MONTHS = {m: i for i, m in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+FROM_DATE = re.compile(r"^\s*From\s+(Jan(?:uary)?|Feb(?:ruary)?|March|Mar|April|Apr|May|June?|July?|"
+                       r"Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2}),\s+(\d{4})\b")
+
+
+def desc_date(desc: str | None) -> str | None:
+    """The date ("YYYY-MM-DD") a description begins by saying the listing is from: "From Dec. 7,
+    2019; host Jennifer Lopez" gives "2019-12-07"."""
+    m = FROM_DATE.match(desc or "")
+    month = m and _MONTHS.get(m.group(1)[:3].lower())
+    if not month:
+        return None
+    day, year = int(m.group(2)), int(m.group(3))
+    if not 1 <= day <= 31:
+        return None
+    return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+def dated_in_desc(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
+    """`d` marked a repeat from the date its description begins with ("From Dec. 7, 2019; …") when
+    that's before `local_day` (the day it airs), even if the sources call it New. Not when it's
+    already a repeat, Live or a Premiere. The date becomes its first-aired date, unless the source
+    gives an earlier one."""
+    when = desc_date(d.get("desc"))
+    if not when or when >= local_day:
+        return None
+    if any(d.get(f) for f in ("is_live", "is_premiere", "previously_shown")):
+        return None
+    out = {**d, "previously_shown": True, "previously_shown_date": when}
+    changed = ["previously_shown", "previously_shown_date"]
+    if out.pop("is_new", None):
+        changed.append("is_new")
+    aired = d.get("original_air_date") or ""
+    if len(aired) < 10 or aired[:10] > when:
+        out["original_air_date"] = when
+        changed.append("original_air_date")
+        if d.get("year") and d["year"] != int(when[:4]):
+            out["year"] = int(when[:4])
+            changed.append("year")
+    return out, changed
 
 
 def live_news(d: dict, type_id: str | None) -> tuple[dict, list[str]] | None:

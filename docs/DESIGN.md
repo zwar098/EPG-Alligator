@@ -204,7 +204,12 @@ matches anything).
    Repeat: sources call every airing of the day's SportsCenter New, the overnight loop of the
    midnight show included. An episode (subtitle, season and episode, or episode id) first aired before
    the day it airs is a repeat unless it's New, Live or a Premiere (a daily show's date can be
-   when the show began: EPGenius dates "Sportsnet Central" 2014-10-08). A news listing marked New is live, except taped news magazines (Nightline,
+   when the show began: EPGenius dates "Sportsnet Central" 2014-10-08). A description that
+   begins "From Dec. 7, 2019; …" (Gracenote's word that it's a rerun) with a date before the
+   airing day makes a Repeat from that date even when the sources say New: NBC's 10 PM "Saturday
+   Night Live" rerun comes numbered 2026 episode 1219, marked New and dated the day it airs. Its
+   New flag goes, and the date becomes its first-aired date unless the source gives an earlier
+   one (not a listing already a Repeat, Live or a Premiere). A news listing marked New is live, except taped news magazines (Nightline,
    Dateline, 20/20, …). Games and events the sources give no flag at all: the same title on
    another channel within 15 minutes marked Live (or New) lends it that (GSOC curling on
    Sportsnet Pacific); a game or event the source dates before the airing day is a Repeat (the

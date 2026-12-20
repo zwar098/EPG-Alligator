@@ -6,6 +6,12 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Fixed
+
+- A rerun whose description says when it's from ("From Dec. 7, 2019; host Jennifer Lopez") is
+  a Repeat from that date, even when every source calls it New and dates it today: NBC's 10 PM
+  "Saturday Night Live" showed as New and "First aired" today.
+
 ## [0.3.3] - 2026-12-19
 
 Games named by their titles, super cups of their own, and alternate broadcasts named with their hosts.

@@ -384,8 +384,8 @@ def _build() -> int:
         tmdb_note = f", {tmdb_filled} filled from TMDB" if tmdb_filled else ""
 
         # Flags beyond what sources say, now that TMDB has added episodes and dates: the same
-        # episode on other channels, replays of a show that aired live, repeats by their
-        # first-aired date, and live newscasts; for games and events with no flags, the same
+        # episode on other channels, replays of a show that aired live, repeats by the date their
+        # description says they're from or their first-aired date, and live newscasts; for games and events with no flags, the same
         # broadcast on another channel, a date before today, an earlier showing, and classics.
         # First, air dates that are only a previous showing's (when the game was played: {played},
         # and whether it's a classic).
@@ -413,6 +413,10 @@ def _build() -> int:
             if i in replayed:  # not New, and not flagged Repeat either
                 data, fields = replayed[i]
                 why.update({f: "guess:aired live earlier" for f in fields})
+            elif got := flags.dated_in_desc(data, local_day(mp.start)):
+                data, fields = got
+                why.update({f: "guess:the description says when it's from" for f in fields})
+                flagged["repeats"] += 1
             elif got := flags.repeat_by_date(data, local_day(mp.start)):
                 data, fields = got
                 why.update({f: "guess:first aired before this day" for f in fields})

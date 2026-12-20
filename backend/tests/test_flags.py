@@ -80,6 +80,34 @@ def test_repeat_by_date():
     assert flags.repeat_by_date({"title": "Sportsnet Central", "original_air_date": "2014-10-08"}, "2026-12-05") is None
 
 
+def snl(**d):
+    return {"title": "Saturday Night Live", "sub_title": "Jennifer Lopez; DaBaby", "season": 2026, "episode": 1219,
+            "desc": "From Dec. 7, 2019; host Jennifer Lopez; DaBaby performs.", "original_air_date": "2026-12-19",
+            "year": 2026, "is_new": True, **d}
+
+
+def test_a_description_dated_earlier_makes_a_repeat():
+    # NBC's 10 PM rerun: every source calls it New and dates it today; Gracenote's description doesn't.
+    out, fields = flags.dated_in_desc(snl(), "2026-12-19")
+    assert out["previously_shown"] and "is_new" not in out
+    assert out["previously_shown_date"] == out["original_air_date"] == "2019-12-07" and out["year"] == 2019
+    assert set(fields) == {"previously_shown", "previously_shown_date", "is_new", "original_air_date", "year"}
+    # Shown that day (the Raptors' game recap at 11 PM): left alone.
+    assert flags.dated_in_desc(snl(desc="From Dec. 19, 2026; recap."), "2026-12-19") is None
+    # Already a repeat, Live or a Premiere: left alone.
+    for flag in ("previously_shown", "is_live", "is_premiere"):
+        assert flags.dated_in_desc(snl(**{flag: True}), "2026-12-19") is None
+    # The source's own earlier date stays (the FA Cup Classics episode vs the match it shows).
+    out, fields = flags.dated_in_desc(snl(original_air_date="2018-05-01", is_new=False), "2026-12-19")
+    assert out["original_air_date"] == "2018-05-01" and out["year"] == 2026 and "original_air_date" not in fields
+    # Only a date at the start, spelled out.
+    assert flags.dated_in_desc(snl(desc="Highlights from Dec. 7, 2019."), "2026-12-19") is None
+    assert flags.dated_in_desc(snl(desc="From 2019: the best sketches."), "2026-12-19") is None
+    assert flags.desc_date("From Sept. 30, 2023; a classic.") == "2023-09-30"
+    assert flags.desc_date("From June 18, 2014") == "2014-06-18"
+    assert flags.desc_date("From Mars 1, 2014") is None
+
+
 def test_live_news():
     out, fields = flags.live_news({"title": "Eyewitness News at 11", "is_new": True}, "news")
     assert out["is_live"] and fields == ["is_live"]
