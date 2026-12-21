@@ -6,6 +6,12 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Fixed
+
+- Daily soaps no longer take an episode name that's only a date from TMDB: "The Young and the
+  Restless" read "S54E51 · Monday, December 21, 2026", and "General Hospital" a July date. They
+  now read "S54E51".
+
 ## [0.3.6] - 2026-12-21
 
 Matchup pictures for college schools ESPN names differently and for rugby teams named with their sponsors.

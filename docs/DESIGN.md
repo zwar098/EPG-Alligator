@@ -1225,7 +1225,9 @@ TMDB's end dates go stale ("Open House NYC" ended in 2008 there) and sources mar
 give each showing's own date, which would rule out every show that has ended. An episode is found by its season and episode numbers
 (unless its name contradicts the listing's episode title), else by its title across the seasons,
 else by its first air date in the season running then. Daily shows numbered by date (season
-2026) are matched by title or date only. Generic names ("Episode 12") are never used.
+2026) are matched by title or date only. Generic names ("Episode 12") are never used, nor a
+name that's only a date: TMDB names daily soaps' episodes by the day they aired ("Monday,
+December 21, 2026"; General Hospital's by July dates, as its numbering differs).
 
 **Filling (`enrich.py`).** Only where the sources left a field empty: episode title, plot,
 season and episode numbers, first air date; the show's plot where there's no plot at all; a

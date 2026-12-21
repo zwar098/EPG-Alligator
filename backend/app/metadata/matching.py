@@ -24,6 +24,14 @@ import unicodedata
 _TAG = re.compile(r"\s*\((\d{4}|[A-Za-z]{2})\)\s*$")
 _COUNTRY = {"US": "US", "USA": "US", "UK": "GB", "GB": "GB", "CA": "CA", "AU": "AU", "NZ": "NZ", "IE": "IE"}
 _GENERIC_EPISODE = re.compile(r"^(episode|ep|part|chapter|show|program+e?)\s*#?\d+$|^\d+$|^episode \d+ ?: ?$", re.I)
+# Only a date: TMDB names daily soaps' episodes by the day they air ("Monday, December 21, 2026").
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
+_DATE_EPISODE = re.compile(
+    r"^(?:(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\.?,?\s+)?"
+    r"(?:" + _MONTH + r"\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}"  # December 21, 2026
+    r"|\d{1,2}\s+" + _MONTH + r",?\s+\d{4}"  # 21 December 2026
+    r"|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}"  # 12/21/2026
+    r"|\d{4}-\d{2}-\d{2})$", re.I)  # 2026-12-21
 
 
 @functools.lru_cache(maxsize=1 << 16)  # the same titles come up again and again in a build
@@ -168,8 +176,9 @@ def airs_then(show: dict, latest: str | None, new: bool, today: str) -> bool:
 
 
 def generic_episode_name(name: str | None) -> bool:
-    """'Episode 12' tells nothing; don't use it as an episode title."""
-    return not name or bool(_GENERIC_EPISODE.match(name.strip()))
+    """'Episode 12', or only a date ("Monday, December 21, 2026"), tells nothing; don't use it as
+    an episode title."""
+    return not name or bool(_GENERIC_EPISODE.match(name.strip()) or _DATE_EPISODE.match(name.strip()))
 
 
 def episode_by_number(episodes: list[dict], season: int, episode: int) -> dict | None:

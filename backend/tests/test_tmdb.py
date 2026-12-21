@@ -150,6 +150,12 @@ def test_generic_episode_names_are_ignored():
     for name in ("Episode 12", "Ep 3", "Part 2", "17", ""):
         assert matching.generic_episode_name(name)
     assert not matching.generic_episode_name("Diversity Day")
+    # TMDB names daily soaps' episodes by their air date: "S54E51 · Monday, December 21, 2026".
+    for name in ("Monday, December 21, 2026", "December 21, 2026", "Dec. 21, 2026", "Thu Dec 24 2026",
+                 "21 December 2026", "12/21/2026", "12-21-26", "2026-12-21"):
+        assert matching.generic_episode_name(name), name
+    for name in ("December 1941", "Monday Night Football", "May 21, 2026: A Retrospective", "The Day of the Doctor"):
+        assert not matching.generic_episode_name(name), name
 
 
 def test_season_choice_by_date():
