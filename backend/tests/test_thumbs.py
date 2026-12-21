@@ -173,6 +173,24 @@ def test_a_college_is_tried_by_its_full_name(monkeypatch):
     assert thumbs.art_path("ncaaf", "Louisiana Tech", "Georgia Southern") == "ncaaf"
 
 
+def test_sponsors_in_rugby_team_names():
+    """game-thumbs takes "DHL Stormers", "Hollywoodbets Sharks" and "Zebre Parma" for Benetton
+    Treviso, but knows "Stormers", "Sharks" and "Zebre"."""
+    assert thumbs._names("DHL Stormers", "urc") == ["DHL Stormers", "Stormers"]
+    assert thumbs._names("Zebre Parma", "urc") == ["Zebre Parma", "Zebre", "Parma"]
+    assert thumbs._names("10bet Lions", "urc") == ["10bet Lions", "Lions"]
+    assert thumbs._names("Cardiff Rugby", "urc") == ["Cardiff Rugby", "Cardiff"]
+    assert thumbs._names("Benetton", "urc") == ["Benetton"]
+    assert thumbs._names("Manchester United", "epl") == ["Manchester United"]  # only where sponsors lead
+    answers(urc__DHL_Stormers="wrong", urc__Stormers="ok", urc__Zebre_Parma="wrong", urc__Zebre="ok",
+            urc__Parma="wrong", urc__Benetton="ok", urc__="ok")
+    assert thumbs.art_path("urc", "Benetton", "Zebre Parma") == "urc/Benetton/Zebre"
+    assert thumbs.art_path("urc", "DHL Stormers", "Benetton") == "urc/Stormers/Benetton"
+    assert "urc|Stormers" in thumbs.wanted("urc", "DHL Stormers", "Benetton")
+    # "Rugby" says no team: "Cardiff Rugby" isn't "Benetton Rugby".
+    assert not thumbs.same_team("Rugby", {"fullName": "Benetton Rugby"})
+
+
 def test_a_college_espn_names_otherwise(monkeypatch):
     """The Myrtle Beach Bowl showed the league's picture: ESPN and game-thumbs call Appalachian State
     "App State", and Grambling State, Austin Peay State and Stephen F. Austin State lose the "State"."""

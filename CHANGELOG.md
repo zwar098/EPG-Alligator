@@ -12,6 +12,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   the league's: "Appalachian State" (ESPN's "App State"), and "Grambling State", "Austin Peay
   State" and "Stephen F. Austin State" (ESPN's names leave out "State"). The Myrtle Beach Bowl
   showed only the College Football picture.
+- United Rugby Championship games with sponsors in the team names ("DHL Stormers vs. 10bet
+  Lions", "Hollywoodbets Sharks", "Zebre Parma") get their matchup picture, not just the
+  league's: game-thumbs took those names for Benetton.
 
 ## [0.3.5] - 2026-12-20
 

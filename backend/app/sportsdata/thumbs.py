@@ -54,7 +54,12 @@ CUPS = {"engfa": "epl", "engleaguecup": "epl", "engcommunityshield": "epl", "scu
         "copadelrey": "laliga", "esp.super_cup": "laliga", "ita.super_cup": "seriea", "ksa.super_cup": "ksa.1"}
 # Words that don't tell teams apart: "Man United" is no "Carlisle United".
 _GENERIC = {"united", "city", "town", "county", "rovers", "athletic", "wanderers", "albion", "fc", "afc", "sc", "cf",
-            "the", "of", "state", "university", "college", "club", "st", "saint", "real", "sporting", "football"}
+            "the", "of", "state", "university", "college", "club", "st", "saint", "real", "sporting", "football",
+            "rugby", "rfc"}
+# Leagues whose listings put a sponsor in a team's name ("DHL Stormers", "Hollywoodbets Sharks",
+# "Zebre Parma"): game-thumbs knows the team by its plain name and takes the rest for another team
+# (Benetton). Each distinctive word of the name is tried on its own too.
+SPONSORED_NAMES = {"urc"}
 
 _lock = threading.Lock()
 _answers: dict[str, list] | None = None  # "league|name" (or "league|" for its picture) -> [answer, checked at]
@@ -184,12 +189,15 @@ def college_full_name(team: str, league: str) -> str | None:
 def _names(team: str, league: str) -> list[str]:
     """Names to try for a team in a league: the listing's, the team index's full name in a league
     the team plays in or a cup ("Man United" -> "Manchester United"; a college "Miami" isn't
-    Inter Miami), "State" in full ("Ohio St" is no "Ohio Bobcats"), and a college's full name from
-    ESPN ("Georgia Southern Eagles")."""
+    Inter Miami), "State" in full ("Ohio St" is no "Ohio Bobcats"), a college's full name from
+    ESPN ("Georgia Southern Eagles"), and in a league whose teams carry sponsors, each distinctive
+    word of the name ("DHL Stormers" -> "Stormers")."""
     full = teamindex.full_name(team)
     if full and not (league in CUPS or league in CUPS.values() or league in teamindex.leagues_for(team)):
         full = None
     names = [team, full, _ST.sub("State", team)]
+    if league in SPONSORED_NAMES and len(words := team.split()) > 1:
+        names += [w for w in words if len(w) >= 4 and w.isalpha() and w.lower() not in _GENERIC]
     try:
         names.append(college_full_name(team, league))
     except Exception:  # noqa: BLE001 - a lookup that fails just isn't tried

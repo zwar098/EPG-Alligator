@@ -1006,7 +1006,10 @@ one school fits (game-thumbs takes "Georgia Southern" for the Southern Jaguars, 
 "Georgia Southern Eagles"; the team index leaves colleges out, since their short names can't
 tell a league; a school listed with a "State" ESPN leaves out is looked for without it when no
 team in the list has the name with it: "Grambling State" is "Grambling Tigers", and
-"Appalachian State" is ESPN's "App State Mountaineers" by an alias), then the teams' own league (one both play in now; for an English cup the
+"Appalachian State" is ESPN's "App State Mountaineers" by an alias), in the United Rugby
+Championship, whose listings put sponsors in team names, each distinctive word of the name
+("DHL Stormers" as "Stormers", "Zebre Parma" as "Zebre": game-thumbs takes the sponsored names
+for Benetton), then the teams' own league (one both play in now; for an English cup the
 Premier League, which also searches the divisions below). A team game-thumbs only can't find
 keeps the matchup (a grey placeholder on that side); initials count ("C. Palace" is Crystal
 Palace, "V. Plzen" Viktoria Plzeň); one it would show as another team gets
