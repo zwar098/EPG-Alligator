@@ -1004,7 +1004,9 @@ to themselves: the listing's names, the team index's full names ("Manchester Uni
 St" as "Ohio State"), a college's full name from ESPN's team list for its league when exactly
 one school fits (game-thumbs takes "Georgia Southern" for the Southern Jaguars, but finds
 "Georgia Southern Eagles"; the team index leaves colleges out, since their short names can't
-tell a league), then the teams' own league (one both play in now; for an English cup the
+tell a league; a school listed with a "State" ESPN leaves out is looked for without it when no
+team in the list has the name with it: "Grambling State" is "Grambling Tigers", and
+"Appalachian State" is ESPN's "App State Mountaineers" by an alias), then the teams' own league (one both play in now; for an English cup the
 Premier League, which also searches the divisions below). A team game-thumbs only can't find
 keeps the matchup (a grey placeholder on that side); initials count ("C. Palace" is Crystal
 Palace, "V. Plzen" Viktoria Plzeň); one it would show as another team gets

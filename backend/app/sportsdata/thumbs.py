@@ -151,6 +151,8 @@ def same_team(name: str, found: dict) -> bool:
 
 
 _ST = re.compile(r"\bSt\.?$")
+# A trailing "State" ESPN's name for the school doesn't have: "Grambling State" is its "Grambling".
+_STATE = re.compile(r"\s+St(?:ate|\.)?$", re.I)
 
 
 _college: dict[tuple[str, str], str | None] = {}
@@ -160,7 +162,10 @@ def college_full_name(team: str, league: str) -> str | None:
     """ESPN's full name for a college team ("Georgia Southern" -> "Georgia Southern Eagles"), when
     exactly one of the league's teams fits. game-thumbs takes a school's short name for another
     school ("Georgia Southern" is its "Southern Jaguars"), but not the full one. The team index
-    leaves colleges out (their short names say no league), so this asks ESPN's team list."""
+    leaves colleges out (their short names say no league), so this asks ESPN's team list. A
+    school listed with a "State" that ESPN leaves out ("Grambling State", "Austin Peay State") is
+    looked for without it, but only when no team in ESPN's list fits the name with it: Kansas
+    State is in the list, so it's never Kansas."""
     path = espn.team_list_path(league) if league.startswith("ncaa") else None
     if not path:
         return None
@@ -169,6 +174,9 @@ def college_full_name(team: str, league: str) -> str | None:
         if espn.teams(path) is None:
             return None  # ESPN unreachable: ask again next time
         found = espn.find_team(path, team)
+        short = _STATE.sub("", team)
+        if not found and short != team and not any(t.score(team) >= espn.MATCH_SCORE for t in espn.teams(path) or []):
+            found = espn.find_team(path, short)
         _college[key] = found.display if found else None
     return _college[key]
 

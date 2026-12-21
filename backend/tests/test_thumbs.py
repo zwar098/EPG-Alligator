@@ -173,6 +173,37 @@ def test_a_college_is_tried_by_its_full_name(monkeypatch):
     assert thumbs.art_path("ncaaf", "Louisiana Tech", "Georgia Southern") == "ncaaf"
 
 
+def test_a_college_espn_names_otherwise(monkeypatch):
+    """The Myrtle Beach Bowl showed the league's picture: ESPN and game-thumbs call Appalachian State
+    "App State", and Grambling State, Austin Peay State and Stephen F. Austin State lose the "State"."""
+    from app.sportsdata import espn
+
+    schools = [Team(display="App State Mountaineers", location="App State", short="App State", nickname="Mountaineers"),
+               Team(display="Middle Tennessee Blue Raiders", location="Middle Tennessee", short="MTSU", nickname="Blue Raiders"),
+               Team(display="Grambling Tigers", location="Grambling", short="Grambling", nickname="Tigers"),
+               Team(display="Kansas Jayhawks", location="Kansas", short="Kansas", nickname="Jayhawks"),
+               Team(display="Kansas State Wildcats", location="Kansas State", short="Kansas St", nickname="Wildcats"),
+               Team(display="Ohio Bobcats", location="Ohio", short="Ohio", nickname="Bobcats"),
+               Team(display="Ohio State Buckeyes", location="Ohio State", short="Ohio State", nickname="Buckeyes")]
+    monkeypatch.setattr(thumbs, "college_full_name", college_full_name)
+    monkeypatch.setattr(espn, "teams", lambda path: schools)
+    thumbs._college.clear()
+    assert thumbs.college_full_name("Appalachian State", "ncaaf") == "App State Mountaineers"
+    assert thumbs.college_full_name("Grambling State", "ncaam") == "Grambling Tigers"
+    assert thumbs.college_full_name("Grambling St.", "ncaam") == "Grambling Tigers"
+    assert thumbs.college_full_name("Kansas State", "ncaaf") == "Kansas State Wildcats"  # not Kansas
+    assert thumbs.college_full_name("Ohio State", "ncaaf") == "Ohio State Buckeyes"
+    # game-thumbs answers "App State Mountaineers" for "Appalachian State": the same school.
+    assert thumbs.same_team("Appalachian State", {"fullName": "App State Mountaineers", "name": "App State"})
+    answers(ncaaf__Middle_Tennessee="wrong", ncaaf__Middle_Tennessee_Blue_Raiders="ok",
+            ncaaf__Appalachian_State="ok", ncaaf__="ok")
+    assert thumbs.art_path("ncaaf", "Appalachian State", "Middle Tennessee") == \
+        "ncaaf/Appalachian%20State/Middle%20Tennessee%20Blue%20Raiders"
+    # The listing keeps its own name: ESPN's school name is the same once aliased.
+    assert espn.school_name("ncaaf", "Appalachian State") is None
+    thumbs._college.clear()
+
+
 def test_ncaa_com_answers_are_judged_by_their_school():
     """game-thumbs' NCAA.com list repeats the name asked; its school slug says who it really is."""
     def ncaa(asked, slug):

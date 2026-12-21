@@ -6,6 +6,13 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Fixed
+
+- College games whose schools ESPN names differently get their matchup picture again, not just
+  the league's: "Appalachian State" (ESPN's "App State"), and "Grambling State", "Austin Peay
+  State" and "Stephen F. Austin State" (ESPN's names leave out "State"). The Myrtle Beach Bowl
+  showed only the College Football picture.
+
 ## [0.3.5] - 2026-12-20
 
 The Premier League's games are named "English Premier League".

@@ -148,6 +148,8 @@ _ALIASES = {
     "wolves": "wolverhampton wanderers", "psg": "paris saint germain", "paris st germain": "paris saint germain",
     "sheff utd": "sheffield united", "sheff wed": "sheffield wednesday", "qpr": "queens park rangers",
     "nottm forest": "nottingham forest", "leipzig": "rb leipzig", "uconn": "connecticut",
+    # Schools ESPN (and game-thumbs) know by a newer name: "App State Mountaineers".
+    "appalachian state": "app state", "appalachian state mountaineers": "app state mountaineers",
     # Sky's short forms in archive listings ("PL Greatest: Newc/Leics '97").
     "man u": "manchester united", "lpool": "liverpool", "whu": "west ham united", "leics": "leicester city",
     "newc": "newcastle united", "bmouth": "afc bournemouth", "mboro": "middlesbrough", "soton": "southampton",
