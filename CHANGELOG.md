@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-21
+
+Matchup pictures for college schools ESPN names differently and for rugby teams named with their sponsors.
+
 ### Fixed
 
 - College games whose schools ESPN names differently get their matchup picture again, not just
@@ -241,7 +245,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.5...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.6...HEAD
+[0.3.6]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.2...v0.3.3
