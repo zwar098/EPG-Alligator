@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-21
+
+Daily soaps' episodes are no longer named by a date from TMDB.
+
 ### Fixed
 
 - Daily soaps no longer take an episode name that's only a date from TMDB: "The Young and the
@@ -251,7 +255,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.6...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.7...HEAD
+[0.3.7]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.3...v0.3.4
