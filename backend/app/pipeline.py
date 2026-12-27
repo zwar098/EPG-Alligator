@@ -221,8 +221,8 @@ def _build() -> int:
     formatter = make_formatter(values)
     choices = rulebook.Choices(values)  # the Rules page's switches and limits
     # What ESPN is asked depends on the rules that use its answers.
-    tba = TbaFiller() if choices.on("espn_teams") or choices.on("espn_encore") else None
-    replays = ReplayFinder(values.get("timezone"), choices.live_early_start) \
+    tba = TbaFiller(choices.tba_window) if choices.on("espn_teams") or choices.on("espn_encore") else None
+    replays = ReplayFinder(values.get("timezone"), choices.live_early_start, *choices.game_hours) \
         if any(choices.on(r) for r in ("espn_live", "espn_replay", "espn_joined")) else None
     college = CollegeFinder() if choices.on("college_league") else None
     note_finder = NoteFinder() if formatter.uses("event_note") else None  # ESPN's notes, only when a format shows them

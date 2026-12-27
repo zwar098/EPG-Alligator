@@ -42,6 +42,9 @@ DEFAULTS: dict[str, Any] = {
     # The Rules page (rulebook.py): rules switched off, and what some of them go by. All of these are
     # saved through /api/rules.
     "rules_off": [],
+    "tba_minutes": 30,  # how far a "Teams TBA" listing may start from the game that fills it in
+    "game_hours": 3,  # a game may still be on this long after it starts, so a listing then isn't a repeat
+    "long_game_hours": 4,  # the same for football and baseball
     "live_early_minutes": 45,  # a game ESPN has on is live when it starts up to this long before the listing
     "aired_earlier_hours": 12,  # a game shown again within this long of a showing is a repeat
     "simulcast_minutes": 15,  # how far apart two channels' listings of one broadcast may start

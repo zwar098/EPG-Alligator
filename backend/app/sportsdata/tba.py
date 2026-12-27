@@ -19,7 +19,7 @@ from . import espn
 
 log = logging.getLogger(__name__)
 
-WINDOW = 30 * 60  # how far the listing start may be from the game's start
+WINDOW = 30 * 60  # how far the listing start may be from the game's start (the default)
 CLEAR_LEAD = 20 * 60  # with several candidates, the closest must be this much closer than the next
 ESPN_DAY_TZ = ZoneInfo("America/New_York")  # ESPN files games under the US Eastern date
 
@@ -208,7 +208,8 @@ def teams_from_sources(d: dict, alts: list[dict]) -> tuple[dict, str, int] | Non
 class TbaFiller:
     """Fills TBA matchups during one build. ESPN days are cached across builds by espn.fetch_day."""
 
-    def __init__(self) -> None:
+    def __init__(self, window: int = WINDOW) -> None:
+        self.window = window
         self.filled = 0
         self.checked = 0
         # Why the last `fill` came out as it did: None (not a TBA game ESPN covers), "filled",
@@ -216,8 +217,7 @@ class TbaFiller:
         # sure) or "espn_down".
         self.last_reason: str | None = None
 
-    @staticmethod
-    def days_needed(listings: list[tuple[dict, int, int]]) -> set:
+    def days_needed(self, listings: list[tuple[dict, int, int]]) -> set:
         """The scoreboard days (path, params, day) that `fill` would read for these listings."""
         jobs = set()
         for d, start, _stop in listings:
@@ -226,7 +226,7 @@ class TbaFiller:
             text = " | ".join(x for x in (d.get("title"), d.get("sub_title"), *(d.get("categories") or [])) if x)
             league = detect_league(text)
             for path, params in espn.targets_for(text, league[0] if league else None):
-                for day in espn.espn_days(start - WINDOW, start + WINDOW):
+                for day in espn.espn_days(start - self.window, start + self.window):
                     jobs.add((path, params, day))
         return jobs
 
@@ -245,7 +245,7 @@ class TbaFiller:
         fld, prefix, segment = spot
         known, connector = _known_team(segment)
 
-        days = {datetime.fromtimestamp(t, ESPN_DAY_TZ).strftime("%Y%m%d") for t in (start - WINDOW, start + WINDOW)}
+        days = {datetime.fromtimestamp(t, ESPN_DAY_TZ).strftime("%Y%m%d") for t in (start - self.window, start + self.window)}
         events: list[espn.Event] = []
         reached = False
         for path, params in targets:
@@ -257,9 +257,9 @@ class TbaFiller:
             self.last_reason = "espn_down"
             return None
         round_ = playoff_round(" | ".join(x for x in (d.get("title"), d.get("sub_title")) if x))
-        event = pick_event(events, start, stop, channel_networks(channel), known, round_)
+        event = pick_event(events, start, stop, channel_networks(channel), known, round_, self.window)
         if event is None or event.home.tbd or event.away.tbd:
-            near = any(abs(e.start - start) <= WINDOW for e in events)
+            near = any(abs(e.start - start) <= self.window for e in events)
             self.last_reason = "unsure" if near else "no_game"
             return None
 
@@ -275,7 +275,7 @@ class TbaFiller:
 
 
 def pick_event(events: list[espn.Event], start: int, stop: int, networks: set[str] | None,
-               known: str | None, round_: tuple[str | None, int] | None = None) -> espn.Event | None:
+               known: str | None, round_: tuple[str | None, int] | None = None, window: int = WINDOW) -> espn.Event | None:
     """The one game this listing must be, or None when it can't be told apart."""
     seen: set[str] = set()
     fits: list[tuple[int, bool, espn.Event]] = []
@@ -284,7 +284,7 @@ def pick_event(events: list[espn.Event], start: int, stop: int, networks: set[st
             continue
         seen.add(e.id)
         gap = abs(e.start - start)
-        if gap > WINDOW or e.start >= stop:
+        if gap > window or e.start >= stop:
             continue
         on_network = bool(networks and e.networks and networks & e.networks)
         if networks and e.networks and not on_network:

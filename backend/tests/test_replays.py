@@ -479,6 +479,17 @@ def test_how_early_a_live_game_may_start(espn_data):
         assert bool(finder.check(d, start, start + 7200)) == (reason == "live") and finder.last_reason == reason
 
 
+def test_how_long_a_game_may_still_be_on(espn_data):
+    def reason(sub, cats, start, **hours):
+        finder = replays.ReplayFinder("America/New_York", **hours)
+        finder.check({"title": cats, "sub_title": sub, "categories": ["Sports"]}, ts(start), ts(start) + 3 * 3600)
+        return finder.last_reason
+
+    basketball = ("West Virginia vs. Pittsburgh", "College Basketball", "2026-12-10T00:30")  # 90 minutes in
+    assert reason(*basketball) == "in_progress" and reason(*basketball, long_game_hours=1) == "in_progress"
+    assert reason(*basketball, game_hours=1) == "marked"
+
+
 def test_why_a_game_was_left_alone(espn_data, monkeypatch):
     assert why("UCL: Liverpool v Porto", None, "2026-12-09T19:45") == "live"
     assert why("UCL: Liverpool v Porto", None, "2026-12-10T01:00") == "marked"

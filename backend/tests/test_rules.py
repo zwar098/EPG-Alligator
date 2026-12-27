@@ -12,7 +12,7 @@ from app.formatting import flags, guessing
 from app.models import OutputChannel, OutputProgramme
 from app.pipeline import formatter_inputs
 from app.settings_store import DEFAULTS
-from app.sportsdata import replays
+from app.sportsdata import replays, tba
 
 
 def test_every_rule_is_in_one_group_and_explained():
@@ -58,6 +58,7 @@ def test_limits_come_from_the_settings_and_code():
     default = rulebook.Choices(DEFAULTS)
     assert (default.aired_earlier_within, default.simulcast_within, default.live_early_start) == \
         (flags.REAIRED_WITHIN, flags.SIMULCAST_WITHIN, replays.EARLY_START)
+    assert (default.tba_window, default.game_hours) == (tba.WINDOW, (replays.GAME_HOURS, replays.LONG_GAME_HOURS))
     assert rulebook.Choices({"live_early_minutes": 0}).live_early_start == 0
     assert default.taped.pattern == flags.TAPED_NEWS.pattern
     assert not re.search(r"\d+ seconds", str(rulebook.explain(DEFAULTS)))
@@ -119,7 +120,7 @@ def test_saving_from_the_page(tmp_path, monkeypatch):
         assert by_id["merged"]["switch"] is None
         api.save(api.RulesBody(rules_off=[]), s)  # switched back on; the rest stays
         assert settings_store.get(s, "rules_off") == [] and settings_store.get(s, "aired_earlier_hours") == 6
-        for bad in ({"aired_earlier_hours": 0}, {"aired_earlier_hours": 1.5}, {"simulcast_minutes": 61}, {"live_early_minutes": 181},
+        for bad in ({"aired_earlier_hours": 0}, {"aired_earlier_hours": 1.5}, {"simulcast_minutes": 61}, {"live_early_minutes": 181}, {"game_hours": 0}, {"tba_minutes": 0},
                     {"event_note_source": "nonsense"}, {"new_film_years": 101}):
             with pytest.raises(HTTPException):
                 api.save(api.RulesBody(**bad), s)

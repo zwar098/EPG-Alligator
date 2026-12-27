@@ -80,7 +80,10 @@ OFF = {
 ESPN = ("college_league", "espn_teams", "espn_encore", "espn_live", "espn_replay", "espn_joined", "ranks")
 # Limits edited on the Rules page: setting -> (rule, label, lowest, highest).
 NUMBERS = {
+    "tba_minutes": ("espn_teams", "Minutes from the listing", 5, 180),
     "live_early_minutes": ("espn_live", "Minutes before the listing", 0, 180),
+    "game_hours": ("espn_replay", "Hours a game may last", 1, 12),
+    "long_game_hours": ("espn_replay", "Hours a football or baseball game may last", 1, 12),
     "aired_earlier_hours": ("aired_earlier", "Hours to look back", 1, 48),
     "simulcast_minutes": ("simulcast", "Minutes apart", 1, 60),
     "new_film_years": ("old_film", "Years a film keeps Premiere", 0, 100),
@@ -102,6 +105,9 @@ TEXTS = {
 }
 # Their rules' sentences on the page, with the box to edit where {the setting} is.
 SENTENCES = {
+    "espn_teams": "Exactly one game fits the listing's league and network, and starts within {tba_minutes} minutes of it.",
+    "espn_replay": "ESPN doesn't have the game on at the listing's time, and it started at least {game_hours} hours before "
+                   "({long_game_hours} for football and baseball).",
     "espn_live": "ESPN has the game starting during the listing, or up to {live_early_minutes} minutes before it.",
     "aired_earlier": "The same teams were on in the last {aired_earlier_hours} hours.",
     "simulcast": "The same broadcast starts within {simulcast_minutes} minutes on another channel, which marks it.",
@@ -120,6 +126,8 @@ class Choices:
         self.off = set(values.get("rules_off") or [])
         early = values.get("live_early_minutes")
         self.live_early_start = replays.EARLY_START if early is None else int(early) * 60  # 0 is a choice too
+        self.tba_window = int(values.get("tba_minutes") or 30) * 60
+        self.game_hours = (int(values.get("game_hours") or 3), int(values.get("long_game_hours") or 4))
         self.aired_earlier_within = int(values.get("aired_earlier_hours") or 12) * 3600
         self.simulcast_within = int(values.get("simulcast_minutes") or 15) * 60
         self.taped = flags.taped_pattern(flags.taped_shows(values.get("taped_changes")))
@@ -267,7 +275,7 @@ def explain(values: dict) -> dict[str, dict]:
             f"Exactly one college league must have those teams playing within {_time(college.WINDOW)} of the listing.",
         ], [_list("Leagues checked", [sports_name(c) for c in college.LEAGUES])]),
         "espn_teams": ([
-            f"The game must start within {_time(tba.WINDOW)} of the listing, in its league, on its network when ESPN names one, "
+            f"The game must start within {_time(use.tba_window)} of the listing, in its league, on its network when ESPN names one, "
             "and in the round it names.",
             f"If several games fit, the closest must be at least {_time(tba.CLEAR_LEAD)} closer than the next. Otherwise "
             "nothing changes.",
@@ -288,8 +296,8 @@ def explain(values: dict) -> dict[str, dict]:
             "Repeat, New comes off, and the day the game was played becomes its air date.",
             f"The game shown is the teams' latest meeting: first in the last {replays.RECENT_DAYS} days, then earlier this "
             "season, then past seasons. A season, date, “Game 7” or venue in the listing picks a particular one.",
-            f"Not when the game could still be on: {_time(replays._DEFAULT_GAME_HOURS * 3600)} after it starts, or "
-            f"{_time(replays._GAME_HOURS['football'] * 3600)} for football and baseball.",
+            "A game that started more recently could still be on, so its listing is left alone, unless the source calls it New: see "
+            "“Marked Live: the game is on now”.",
             f"Not when the listing is shorter than {_time(replays.GAME_SLOT)} and they play again within "
             f"{replays.UPCOMING_DAYS} days: that's probably a preview.",
             "Listings the source already marks Live, or gives an earlier air date, are left alone.",

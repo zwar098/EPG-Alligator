@@ -112,6 +112,14 @@ def test_fills_the_missing_team_from_the_game_on_that_network(espn_calls):
         "St. Louis CITY SC at FC Dallas", "sub_title")
 
 
+def test_how_far_the_game_may_start_from_the_listing(espn_calls):
+    d = {"title": "MLS Soccer", "sub_title": "TBA at FC Dallas", "categories": ["Sports"]}
+    start = ts("2026-12-06T20:30") - 3600
+    finders = [tba.TbaFiller(), tba.TbaFiller(90 * 60)]
+    assert [bool(f.fill(d, start, start + 3 * 3600, "Fox Sports 1")) for f in finders] == [False, True]
+    assert finders[0].last_reason == "no_game" and finders[1].days_needed([(d, start, start + 7200)])
+
+
 def test_known_team_finds_the_game_when_the_channel_is_unknown(espn_calls):
     # TSN isn't in ESPN's network lists; Columbus Crew is enough. ESPN files it under Dec 5 (Eastern).
     assert fill("MLS Soccer - Columbus Crew at TBA", None, "2026-12-06T00:30", "TSN 2") == (

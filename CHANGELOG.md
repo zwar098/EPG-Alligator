@@ -20,9 +20,11 @@ Click a programme in the Guide to see how its listing was made, step by step.
   its exact limits and word lists, and those listings. A listing's history links to the rules it used.
 - **Switches on the Rules page** for the 10 rules behind New, Live, Premiere and Repeat, and for
   "Live" in a sports title. All are on, as before. You can also edit the taped news shows that
-  aren't marked Live, how long before its listing a live game may start (45 minutes), how far back
-  a repeated game is looked for (12 hours), and how close two channels' listings of one broadcast
-  must start (15 minutes). Saving rebuilds the guide.
+  aren't marked Live, how long before its listing a live game may start (45 minutes), how long a
+  game may still be on (3 hours, or 4 for football and baseball), how close to a "Teams TBA"
+  listing its game must start (30 minutes), how far back a repeated game is looked for (12 hours),
+  and how close two channels' listings of one broadcast must start (15 minutes). Saving rebuilds
+  the guide.
 - **What each source says**: the same details show every source's own version of the listing,
   with the ones that weren't used.
 

@@ -47,8 +47,9 @@ UPCOMING_DAYS = 7  # a meeting this soon after the listing makes it a preview, n
 UNCONFIRMED_SPAN = 24 * 3600  # a game at a placeholder time this close to the listing may be it
 GAME_SLOT = 2 * 3600  # a listing this long shows a game; preview shows are shorter
 # A game this many hours old may still be on, so a listing that starts sooner isn't called a replay.
-_GAME_HOURS = {"football": 4, "baseball": 4}
-_DEFAULT_GAME_HOURS = 3
+GAME_HOURS = 3
+LONG_GAME_HOURS = 4  # for these sports
+LONG_GAMES = ("football", "baseball")
 
 # 24/25, 2018/19, 2013/2014, 07/08, and Sky's "P/O 22-23" (consecutive years only, so no score)
 _SEASON = re.compile(r"(?<![\d/-])((?:19|20)?\d{2})[/-]((?:19|20)?\d{2})(?![\d/-])")
@@ -243,12 +244,14 @@ def live_in_title(d: dict, local_day: str, is_sport=None) -> tuple[dict, list[st
 class ReplayFinder:
     """Marks replays during one build. ESPN data is cached across builds by the espn module."""
 
-    def __init__(self, tz_name: str | None = None, early_start: int = EARLY_START) -> None:
+    def __init__(self, tz_name: str | None = None, early_start: int = EARLY_START,
+                 game_hours: int = GAME_HOURS, long_game_hours: int = LONG_GAME_HOURS) -> None:
         try:
             self.tz = ZoneInfo(tz_name or "UTC")
         except Exception:  # noqa: BLE001 - a bad setting shouldn't stop the build
             self.tz = ZoneInfo("UTC")
         self.early_start = early_start
+        self.game_hours, self.long_game_hours = game_hours, long_game_hours
         self.checked = 0
         self.marked = 0
         self.dated = 0
@@ -306,7 +309,7 @@ class ReplayFinder:
                     jobs.add((path, params, day))
         espn.fetch_days(jobs)
         if games:
-            scratch = ReplayFinder(str(self.tz), self.early_start)
+            scratch = ReplayFinder(str(self.tz), self.early_start, self.game_hours, self.long_game_hours)
             with ThreadPoolExecutor(espn.PARALLEL_REQUESTS, thread_name_prefix="espn") as pool:
                 list(pool.map(lambda g: scratch.check(*g), games))
 
@@ -348,7 +351,8 @@ class ReplayFinder:
         if any(not e.time_valid and abs(e.start - start) < UNCONFIRMED_SPAN for e in games):
             self.last_reason = "time_unset"
             return None  # ESPN has them playing around then but hasn't set the time: likely this game
-        cutoff = start - _GAME_HOURS.get(targets[0][0].split("/")[0], _DEFAULT_GAME_HOURS) * 3600
+        long = targets[0][0].split("/")[0] in LONG_GAMES
+        cutoff = start - (self.long_game_hours if long else self.game_hours) * 3600
         if any(cutoff < e.start < start - self.early_start for e in games):
             self.last_reason = "in_progress"
             return None  # the game may still be on: joined in progress, not a replay

@@ -58,7 +58,10 @@ def _settings(values: dict) -> dict[str, Any]:
 
 class RulesBody(BaseModel):
     rules_off: list[str] | None = None
+    tba_minutes: float | None = None
     live_early_minutes: float | None = None
+    game_hours: float | None = None
+    long_game_hours: float | None = None
     aired_earlier_hours: float | None = None
     simulcast_minutes: float | None = None
     new_film_years: float | None = None
