@@ -7,7 +7,7 @@ import { ErrorNote, PageHeader, fmtDateTime, useAction, useApi, useLeaveWarning 
 import { ProgrammeModal } from "./Guide";
 
 type Filter = "all" | "change" | "off";
-type Draft = Record<string, unknown> & Partial<Omit<RuleSettings, "aired_earlier_hours" | "simulcast_minutes">>; // only what was edited; limits as typed
+type Draft = Record<string, string | string[]> & { rules_off?: string[] }; // only what was edited; limits as typed
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "change", label: "Can be changed" },
@@ -39,7 +39,7 @@ export default function Rules() {
   const save = useAction();
   const [savedNote, setSavedNote] = useState(false);
   const saved = data.data?.settings;
-  const dirty = !!saved && Object.entries(draft).some(([k, v]) => plain(v) !== plain(saved[k as keyof RuleSettings]));
+  const dirty = !!saved && Object.entries(draft).some(([k, v]) => plain(v) !== plain(saved[k]));
   useLeaveWarning(dirty, "rule");
   const change = (d: Draft) => {
     setSavedNote(false);
@@ -77,7 +77,7 @@ export default function Rules() {
   const all = useMemo(() => groups.flatMap((g) => g.rules), [groups]);
   const words = q.trim().toLowerCase();
   const found = (r: Rule) =>
-    !words || [r.name, r.about, ...r.points, ...r.lists.flatMap((l) => [l.label, ...l.items]), r.switch?.text ? saved?.taped_shows : ""].join(" ").toLowerCase().includes(words);
+    !words || [r.name, r.about, ...r.points, ...r.lists.flatMap((l) => [l.label, ...l.items]), r.switch?.text ? saved?.[r.switch.text.key] : ""].join(" ").toLowerCase().includes(words);
   const shown = groups.map((g) => ({ ...g, visible: g.rules.filter((r) => passes(r, filter) && found(r)) })).filter((g) => g.visible.length > 0);
 
   return (
@@ -193,28 +193,36 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
   }, [toText]);
   const off = draft.rules_off ?? settings.rules_off;
   const on = !off.includes(r.id);
-  const taped = draft.taped_shows ?? settings.taped_shows;
+  const value = (key: string) => String(draft[key] ?? settings[key]);
   const box = r.switch?.text;
 
   // The sentence, with what can be edited in its place.
   const part = (key: string) => {
+    const choice = r.switch!.choices.find((x) => x.key === key);
+    if (choice)
+      return (
+        <select key={key} value={value(key)} aria-label={choice.label} onChange={(e) => onChange({ [key]: e.target.value })}>
+          {choice.options.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      );
     const n = r.switch!.numbers.find((x) => x.key === key);
     if (!n) {
-      const count = taped.split("\n").filter((t) => t.trim()).length;
+      const count = value(key).split("\n").filter((t) => t.trim()).length;
       return (
         <button key={key} className="link-btn" title="Edit the list" onClick={() => { setOpen(true); setToText((x) => x + 1); }}>
-          {plural(count, "taped show")} ✎
+          {plural(count, box!.noun)} ✎
         </button>
       );
     }
-    const value = String(draft[n.key] ?? settings[n.key]);
     return (
       <span key={key}>
-        <input type="number" min={n.min} max={n.max} value={value} aria-label={n.label} onChange={(e) => onChange({ [n.key]: e.target.value })} />
+        <input type="number" min={n.min} max={n.max} value={value(key)} aria-label={n.label} onChange={(e) => onChange({ [n.key]: e.target.value })} />
       </span>
     );
   };
-  const resets = (r.switch?.numbers ?? []).filter((n) => String(draft[n.key] ?? settings[n.key]) !== String(n.default));
+  const resets = (r.switch?.numbers ?? []).filter((n) => value(n.key) !== String(n.default));
 
   return (
     <div id={r.id} className="rule">
@@ -235,7 +243,7 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
         {!counted ? "" : r.count === null ? "All" : r.count > 0 ? r.count.toLocaleString() : "–"}
       </span>
       <span className="rule-control">
-        {r.switch ? (
+        {r.switch ? r.switch.off && (
           <label className="toggle" title={on ? "On" : "Off"}>
             <input
               type="checkbox"
@@ -268,16 +276,16 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
           )}
           {box && (
             <div className="field rule-text">
-              <label className="field-label" htmlFor="taped-shows">{box.label}</label>
-              <textarea ref={text} id="taped-shows" rows={8} value={taped} onChange={(e) => onChange({ taped_shows: e.target.value })} />
+              <label className="field-label" htmlFor={`${r.id}-text`}>{box.label}</label>
+              <textarea ref={text} id={`${r.id}-text`} rows={8} value={value(box.key)} onChange={(e) => onChange({ [box.key]: e.target.value })} />
               <span className="field-hint">{box.hint}</span>
-              {taped !== box.default && (
-                <button type="button" className="link-btn small" onClick={() => onChange({ taped_shows: box.default })}>Reset to default</button>
+              {value(box.key) !== box.default && (
+                <button type="button" className="link-btn small" onClick={() => onChange({ [box.key]: box.default })}>Reset to default</button>
               )}
             </div>
           )}
           <p>
-            {r.switch ? (
+            {r.switch ? r.switch.off && (
               <><span className="muted">With this off:</span> {r.switch.off}</>
             ) : r.setting ? (
               <>Change it in <Link to={r.setting.to}>{r.setting.label}</Link>.</>

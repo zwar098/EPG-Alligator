@@ -25,10 +25,18 @@ Click a programme in the Guide to see how its listing was made, step by step.
 - **What each source says**: the same details show every source's own version of the listing,
   with the ones that weren't used.
 
+### Changed
+
+- Settings that switch a rule moved from Settings to the Rules page, next to what they change:
+  Live and Premiere replacing New, how old a film can be and keep Premiere, dropping sponsors and
+  their list, where event notes come from, and what ESPN fills in and marks. Your choices carry
+  over, also from older backup files.
+- The two ESPN settings are now a switch for each of their rules, so you can keep games marked Live
+  without marking replays. Recognising college leagues and looking up rankings have their own too.
+
 ### Fixed
 
-- Two descriptions in Settings: TMDB does change a title that holds both the show and the episode,
-  and the ESPN replay setting named a "Sports" format that no longer exists.
+- A description in Settings: TMDB does change a title that holds both the show and the episode.
 
 ## [0.3.7] - 2026-12-21
 

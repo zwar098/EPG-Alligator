@@ -28,7 +28,7 @@ THUMB_ICON = "[{thumb_path}/thumb.png?logo=true&fallback=true]"
 MATCHUP_STYLES = ("listing", "sport")
 RANK_STYLES = ("hash", "no")  # "#7 Wake Forest", "No. 7 Wake Forest"
 RANK_VARS = ("away_rank", "home_rank", "left_rank", "right_rank", "away_team_ranked", "home_team_ranked", "matchup_ranked")
-# Where {event_note} comes from first (Settings): the listing's own words, or ESPN's note.
+# Where {event_note} comes from first (the Rules page): the listing's own words, or ESPN's note.
 NOTE_SOURCES = ("listing", "espn")
 # Listings of one game on other channels start within this of each other (seconds).
 SAME_GAME_WITHIN = 15 * 60
@@ -275,7 +275,7 @@ KNOWN_VARS = set(VARIABLES) | set(ALIASES)
 # Variables renamed since: saved templates get the new name.
 RENAMED = {"rating": "age_rating", "team1": "away_team", "team2": "home_team"}
 _RENAMED_RE = re.compile(r"(?<=[{|])(" + "|".join(RENAMED) + r")(?=[}|])")
-# Filters since removed: |nosponsor (Settings › Drop sponsor names covers all sports text now).
+# Filters since removed: |nosponsor (the Rules page's sponsor rule covers all sports text now).
 _GONE_FILTERS = re.compile(r"\s*\|\s*nosponsor\s*(?=[}|])")
 
 

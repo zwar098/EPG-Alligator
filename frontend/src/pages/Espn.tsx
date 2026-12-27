@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { EspnGame, EspnListing, Settings } from "../api";
+import { EspnGame, EspnListing, Status } from "../api";
 import { useBuildFinished } from "../components/Activity";
 import { Badge, ErrorNote, PageHeader, fmtShortDate, fmtTime, useApi } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
@@ -40,7 +40,7 @@ function matches(l: EspnListing, f: Filter): boolean {
 type Row = { key: string; listings: EspnListing[] };
 
 export default function Espn() {
-  const settings = useApi<Settings>("/api/settings");
+  const status = useApi<Status>("/api/status");
   const data = useApi<{ listings: EspnListing[] }>("/api/espn/listings");
   useBuildFinished(data.reload);
   const [filter, setFilter] = useState<Filter>("changed");
@@ -101,7 +101,6 @@ export default function Espn() {
       return n;
     });
 
-  const on = settings.data && (settings.data.espn_fill_tba || settings.data.espn_mark_replays);
   return (
     <>
       <PageHeader
@@ -109,9 +108,9 @@ export default function Espn() {
         subtitle="What ESPN's schedules and results changed in the last guide build: games whose teams it filled in, replays it marked with the day the game was played, live games it marked, and college games it recognised. Click a listing for its details."
       />
       <ErrorNote error={data.error} />
-      {settings.data && !on && (
+      {status.data && !status.data.espn_enabled && (
         <div className="note">
-          ESPN lookups are turned off, so builds don't check games. Turn them on in <Link to="/settings">Settings</Link>.
+          ESPN lookups are turned off, so builds don't check games. Turn them on in <Link to="/rules#espn_teams">Rules</Link>.
         </div>
       )}
 

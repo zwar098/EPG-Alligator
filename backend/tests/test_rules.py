@@ -10,6 +10,7 @@ from app.api import rules as api
 from app.api.system import EDITABLE, check_settings
 from app.formatting import flags, guessing
 from app.models import OutputChannel, OutputProgramme
+from app.pipeline import formatter_inputs
 from app.settings_store import DEFAULTS
 
 
@@ -28,15 +29,16 @@ def test_every_rule_is_in_one_group_and_explained():
 def test_switches_are_real_settings_and_have_a_place_to_change_them():
     for rule, keys in rulebook.SWITCHES.items():
         assert history.setting(rule) and all(k in DEFAULTS for k in keys)
-    assert rulebook.is_on("college_league", {"espn_mark_replays": True}) is True
-    assert rulebook.is_on("sponsors", {"drop_sponsors": False}) is False
+    assert rulebook.is_on("tmdb_fill", DEFAULTS) is False and rulebook.is_on("tmdb_fill", {"tmdb_enabled": True}) is True
     assert rulebook.is_on("merged", DEFAULTS) is None
+    assert set(rulebook.ESPN) < set(rulebook.OFF) and rulebook.switch("event_note")["off"] is None
+    for rule in [*rulebook.OFF, "event_note"]:
+        sw = rulebook.switch(rule)  # whatever can be edited has its place in the sentence
+        keys = [n["key"] for n in sw["numbers"] + sw["choices"]] + ([sw["text"]["key"]] if sw["text"] else [])
+        assert re.findall(r"{(\w+)}", sw["sentence"] or "") == keys
     for rule in rulebook.OFF:
         assert rulebook.is_on(rule, DEFAULTS) is True and rulebook.is_on(rule, {"rules_off": [rule]}) is False
         assert history.setting(rule)["to"] == f"/rules#{rule}"
-        sw = rulebook.switch(rule, DEFAULTS)  # whatever can be edited has its place in the sentence
-        keys = [n["key"] for n in sw["numbers"]] + ([sw["text"]["key"]] if sw["text"] else [])
-        assert re.findall(r"{(\w+)}", sw["sentence"] or "") == keys
     assert not set(rulebook.OFF) & set(rulebook.SWITCHES)
 
 
@@ -114,9 +116,39 @@ def test_saving_from_the_page(tmp_path, monkeypatch):
         assert by_id["merged"]["switch"] is None
         api.save(api.RulesBody(rules_off=[]), s)  # switched back on; the rest stays
         assert settings_store.get(s, "rules_off") == [] and settings_store.get(s, "aired_earlier_hours") == 6
-        for bad in ({"aired_earlier_hours": 0}, {"aired_earlier_hours": 1.5}, {"simulcast_minutes": 61}):
+        for bad in ({"aired_earlier_hours": 0}, {"aired_earlier_hours": 1.5}, {"simulcast_minutes": 61},
+                    {"event_note_source": "nonsense"}, {"new_film_years": 101}):
             with pytest.raises(HTTPException):
                 api.save(api.RulesBody(**bad), s)
     assert not EDITABLE & set(rulebook.SETTING_KEYS)  # only here, where saving rebuilds
     with pytest.raises(HTTPException):  # and a setup file's are checked too
         check_settings({"taped_changes": {"added": [1]}})
+
+
+def test_old_settings_become_switches(tmp_path):
+    up = settings_store.upgrade_settings
+    assert "rules_off" not in up({"guide_days": 5})
+    assert up({"espn_fill_tba": True, "espn_mark_replays": True, "drop_sponsors": True})["rules_off"] == []
+    got = up({"espn_fill_tba": True, "espn_mark_replays": False, "live_replaces_new": False})
+    assert got == {"rules_off": ["espn_joined", "espn_live", "espn_replay", "live_replaces_new"]}
+    both = up({"espn_fill_tba": False, "espn_mark_replays": False})["rules_off"]
+    assert sorted(both) == sorted(rulebook.ESPN)  # leagues and rankings ran with either on
+    # Merging an older file keeps the switches it says nothing about.
+    assert up({"drop_sponsors": True}, ["classic", "sponsors"])["rules_off"] == ["classic"]
+    assert all(r in rulebook.OFF for rules in settings_store.NOW_RULES.values() for r in rules)
+
+    db.init_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"drop_sponsors": False, "premiere_replaces_new": True, "rules_off": ["classic"]})
+        for _ in range(2):  # starting again changes nothing more
+            settings_store.rename_old_defaults(s)
+            assert settings_store.get(s, "rules_off") == ["classic", "sponsors"]
+        assert not set(settings_store.NOW_RULES) & set(settings_store.get_all(s))
+
+
+def test_switches_reach_the_formatter():
+    on = formatter_inputs(DEFAULTS)
+    off = formatter_inputs({**DEFAULTS, "rules_off": list(rulebook.OFF)})
+    keys = ("drop_sponsors", "live_replaces_new", "premiere_replaces_new")
+    assert all(on[k] is True and off[k] is False for k in keys)
+    assert on["new_film_years"] == 1 and off["new_film_years"] > 1000  # no film is that old

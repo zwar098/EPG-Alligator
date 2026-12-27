@@ -129,7 +129,7 @@ def _alternation(names) -> str:
 
 # ------------------------------------------------------------------ the user's list
 
-# Settings › Sponsors to drop shows the built-in list as lines, "Allstate" (a sponsor dropped
+# The Rules page shows the built-in list as lines, "Allstate" (a sponsor dropped
 # before an event's name) or "Sky Bet Championship = EFL Championship" (a name replaced). Only the
 # user's changes are saved, {"removed": [...], "added": [...]}, so sponsors added to the built-in
 # list later reach them too, unless they removed one.

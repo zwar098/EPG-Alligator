@@ -152,7 +152,7 @@ def test_history_in_words():
     assert got["merged"]["text"] == "Boston set the time and title, as this channel's best source. US added the description."
     assert got["espn_replay"]["text"] == "This replays the James Madison Dukes and Pittsburgh Panthers game of Dec 26 at 2:00 PM."
     assert got["sorted"]["title"] == "Sorted as Game Replays"
-    assert got["sponsors"]["text"] == "“Wasabi”." and got["sponsors"]["setting"]["to"] == "/settings#sports"
+    assert got["sponsors"]["text"] == "“Wasabi”." and got["sponsors"]["setting"]["to"] == "/rules#sponsors"
     assert h.checked()[0].startswith("Odd was left out") and "12%" in h.checked()[0]
     assert h.checked()[1] == "ESPN, for the teams: ESPN has no game"
 

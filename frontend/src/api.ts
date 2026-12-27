@@ -122,9 +122,6 @@ export type Settings = {
   min_gap_fill_minutes: number;
   description_strategy: "priority" | "longest";
   flag_strategy: "any" | "priority";
-  live_replaces_new: boolean;
-  premiere_replaces_new: boolean;
-  new_film_years: number;
   auto_map_threshold: number;
   public_base_url: string;
   auto_assign_enabled: boolean;
@@ -136,16 +133,8 @@ export type Settings = {
   /** Dispatcharr channel id -> the guide entry it had before auto-assign relinked it. */
   auto_assign_previous?: Record<string, number | null>;
   gamethumbs_base_url: string;
-  espn_fill_tba: boolean;
-  espn_mark_replays: boolean;
   matchup_style: "listing" | "sport";
   rank_style: "hash" | "no";
-  event_note_source: "listing" | "espn";
-  drop_sponsors: boolean;
-  /** One per line: "Allstate", or "Sky Bet Championship = EFL Championship". */
-  sponsors_to_drop: string;
-  /** The built-in list, for Reset to default (read-only). */
-  sponsors_to_drop_default: string;
   own_team_names: string;
   sport_naming: "viewer" | "league";
   tmdb_enabled: boolean;
@@ -451,13 +440,15 @@ export type Rule = {
 };
 
 export type RuleSwitch = {
-  off: string; // what happens with it off
+  off: string | null; // what happens with it off; null: it has no switch
   sentence: string | null; // the rule in a sentence, with {key} where something can be edited
-  numbers: { key: "aired_earlier_hours" | "simulcast_minutes"; label: string; min: number; max: number; default: number }[];
-  text: { key: "taped_shows"; label: string; hint: string; default: string } | null;
+  numbers: { key: string; label: string; min: number; max: number; default: number }[];
+  choices: { key: string; label: string; options: { value: string; label: string }[] }[];
+  text: { key: string; label: string; noun: string; hint: string; default: string } | null; // one entry per line
 };
 
-export type RuleSettings = { rules_off: string[]; aired_earlier_hours: number; simulcast_minutes: number; taped_shows: string };
+/** What the Rules page edits, by key: the rules switched off, the limits and choices, and the lists as text. */
+export type RuleSettings = { rules_off: string[] } & Record<string, string | number | string[]>;
 
 export type RulesData = {
   settings: RuleSettings;

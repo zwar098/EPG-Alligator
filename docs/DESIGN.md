@@ -25,7 +25,7 @@ keeps working from the others.
 | Web UI login | Optional single user, chosen in the first-run wizard. `/epg.xml` always stays public so Dispatcharr can read it. |
 | Alerts | Optional, through [Apprise](https://github.com/caronc/apprise) (Discord, Telegram, ntfy, Pushover, email…): a source down for 6 h, guide data for the channels relying on it under 24 h, daily reminders until it recovers or is acknowledged, and recovery. All three times are settings. |
 | Extra metadata | TMDB, optional and off until turned on with a key: fills what the sources leave empty (see TMDB below). |
-| Sports data | ESPN's public API (no key) fills in TBA teams (and their encores) and marks replays; both can be turned off in Settings. |
+| Sports data | ESPN's public API (no key) fills in TBA teams (and their encores) and marks replays; each can be turned off on the Rules page. |
 | Sports artwork | Optional [game-thumbs](https://github.com/sethwv/game-thumbs) address; artwork templates use relative paths, as Teamarr does (see below). |
 | Stack | Python 3.12 + FastAPI + SQLite + APScheduler, and a React + Vite UI, in one Docker image. |
 
@@ -262,7 +262,8 @@ rule once, with the setting behind it (none: always on).
   checks that for formatting and for a whole build.
 - Rules switched on the Rules page itself are in `rulebook.OFF`, with what happens without them. A
   build asks `rulebook.Choices` (`rules_off`, the limits, the taped shows). These settings are saved
-  only through `PUT /api/rules`, which rebuilds the guide.
+  only through `PUT /api/rules`, which rebuilds the guide. Five on/off settings became switches
+  there (`settings_store.NOW_RULES`); saved ones carry over at startup and from older backup files.
 - Clean-ups made while a source is read (`xmltv_parser.py`) aren't in it: the original isn't kept.
 - "What each source says" is read from the sources when opened, so it can be newer than the build.
 
@@ -759,7 +760,7 @@ ESPN has a note for the games it covers ("Big Ten Championship", "NBA Cup - Quar
 "ALCS", "1st Leg"; `sportsdata/notes.py`). The build keeps it as `_espn_note`, only when a
 format uses `{event_note}`: from the ESPN game a TBA listing was filled from, a replay was dated
 from or a live listing was matched to, else the game with the listing's teams on ESPN's scoreboard starting during the listing or
-up to four hours before it. Settings › Sports, artwork and time › Event notes picks which comes
+up to four hours before it. The Rules page (Event note chosen) picks which comes
 first: **the listing, ESPN fills gaps** (default) or **ESPN, the listing fills gaps**.
 
 The same game on other channels: a game's listing that gives no event note takes the one
@@ -779,7 +780,7 @@ since the title says College Football already: "College Football Playoff First R
 becomes "CFP First Round", "College Football Playoff Quarterfinal at the Rose Bowl" "CFP
 Quarterfinal at the Rose Bowl".
 
-Sponsors: with Settings › Drop sponsor names on (default), `event_note` loses its title sponsor,
+Sponsors: with the rule Sponsor names dropped on (default), `event_note` loses its title sponsor,
 and so do the finished title, subtitle and description of every listing of a sports type (Games,
 Events, both Replays, Classics, Sports Shows), whatever variables made them. Other listings keep
 their text: some brands are names there ("Jimmy Kimmel Live!"). Game-thumbs URLs and badges are
@@ -798,7 +799,7 @@ left alone. (This was the `|nosponsor` filter; saved templates lose it when form
   Series"), as do venues ("Capital One Arena", "Emirates Stadium") and the sport ("Cricket World
   Cup").
 
-Settings › Sponsors to drop shows both lists, one entry per line: a brand ("Allstate") or a
+The Rules page (Sponsor names dropped) shows both lists, one entry per line: a brand ("Allstate") or a
 replacement ("Sky Bet Championship = EFL Championship", case ignored). It starts as the built-in
 lists (`notetext.default_lines`). Only the user's changes are saved, as `sponsor_changes`
 (`{"removed": [...], "added": [...]}`; the API reads and writes the box's text as

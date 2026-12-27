@@ -197,7 +197,8 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> d
 
     # Settings
     portable = _portable_keys()
-    from_file = settings_store.upgrade_settings(data.get("settings") or {})  # an older version's names
+    from_file = settings_store.upgrade_settings(  # an older version's names
+        data.get("settings") or {}, None if replace else settings_store.get(s, "rules_off"))
     given = {k: v for k, v in from_file.items() if k in portable}
     unknown = sorted(set(from_file) - portable - LOCAL_KEYS)
     if unknown:

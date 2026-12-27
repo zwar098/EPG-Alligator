@@ -77,19 +77,20 @@ ART_TYPES = set(ART_TYPE_IDS)
 
 def formatter_inputs(values: dict, formats: dict | None = None) -> dict:
     """Everything a Formatter is made from: the formats and the settings it reads."""
+    rules = rulebook.Choices(values)
     return {
         "formats": formats or normalize_formats(values.get("formats")),
         "timezone": values.get("timezone") or "UTC",
         "gamethumbs_base_url": values.get("gamethumbs_base_url") or "",
-        "new_film_years": values.get("new_film_years", 1),
+        "new_film_years": values.get("new_film_years", 1) if rules.on("old_film") else 10_000,
         "matchup_style": values.get("matchup_style", "listing"),
         "rank_style": values.get("rank_style", "hash"),
         "sport_naming": values.get("sport_naming", "viewer"),
         "event_note_source": values.get("event_note_source", "listing"),
-        "drop_sponsors": values.get("drop_sponsors", True),
+        "drop_sponsors": rules.on("sponsors"),
         "sponsor_lines": notetext.sponsor_lines(values),
-        "live_replaces_new": values.get("live_replaces_new", True),
-        "premiere_replaces_new": values.get("premiere_replaces_new", True),
+        "live_replaces_new": rules.on("live_replaces_new"),
+        "premiere_replaces_new": rules.on("premiere_replaces_new"),
         "own_team_names": values.get("own_team_names") or "",
     }
 
@@ -219,9 +220,11 @@ def _build() -> int:
     opts = merge_options(values)
     formatter = make_formatter(values)
     choices = rulebook.Choices(values)  # the Rules page's switches and limits
-    tba = TbaFiller() if values.get("espn_fill_tba", True) else None
-    replays = ReplayFinder(values.get("timezone")) if values.get("espn_mark_replays", True) else None
-    college = CollegeFinder() if tba or replays else None
+    # What ESPN is asked depends on the rules that use its answers.
+    tba = TbaFiller() if choices.on("espn_teams") or choices.on("espn_encore") else None
+    replays = ReplayFinder(values.get("timezone")) \
+        if any(choices.on(r) for r in ("espn_live", "espn_replay", "espn_joined")) else None
+    college = CollegeFinder() if choices.on("college_league") else None
     note_finder = NoteFinder() if formatter.uses("event_note") else None  # ESPN's notes, only when a format shows them
     window = guide_window()
     encores = EncoreFiller(encore_memory.load(window[0]), values.get("timezone")) if tba else None
@@ -233,7 +236,7 @@ def _build() -> int:
     merged_all: list[tuple[OutputChannel, str | None, list]] = []
 
     try:
-        if values.get("espn_fill_tba", True) or values.get("espn_mark_replays", True):
+        if any(choices.on(r) for r in rulebook.ESPN):
             progress.update(stage="Checking games with ESPN", done=None, total=None, unit="")
             try:
                 teamindex.refresh()  # once a week: tells a listing's league from its team names
@@ -332,16 +335,17 @@ def _build() -> int:
 
         # A show's league, from its listings that say it, for its listings that don't.
         sports.set_show_leagues(sports.learn_show_leagues(mp.data for _, _, merged in merged_all for mp in merged))
-        if tba or replays:
+        if tba or replays or college:
             progress.update(stage="Checking games with ESPN", done=None, total=None, unit="")
-            listings = [(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged]
-            college.prefetch(listings)
+        if college:
+            college.prefetch([(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged])
             for _, _, merged in merged_all:
                 for mp in merged:
                     if code := college.league(mp.data, mp.start, mp.stop):
                         # "Drake at Michigan State": no league said. _espn_league: for the ESPN page.
                         mp.data = {**mp.data, "_league": code, "_espn_league": code}
                         history.record(mp.steps, "college_league", force=True)
+        if tba or replays:
             listings = [(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged]
             if replays:
                 replays.prefetch(listings)
@@ -350,6 +354,7 @@ def _build() -> int:
         if note_finder:
             progress.update(stage="Checking games with ESPN", done=None, total=None, unit="")
             note_finder.prefetch([(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged])
+        teams_filled, marked = 0, {"espn_live": 0, "espn_replay": 0}
         ready = []  # (channel, number, programme, data, provenance): filled in, not yet formatted
         live_titles = tba_live = joined_live = 0
         try:
@@ -372,21 +377,23 @@ def _build() -> int:
                 data, prov = mp.data, mp.provenance
                 check = {}  # why ESPN changed nothing, for the ESPN page
                 filled = tba.fill(data, mp.start, mp.stop, ch.name) if tba else None
-                if filled:
+                if filled and choices.on("espn_teams"):
+                    teams_filled += 1
                     before = data
                     data, field = filled
                     history.record(mp.steps, "espn_teams", before, data)
                     prov = {**prov, field: "espn"}
-                    if replays and not data.get("is_live") and not dated_before(data, local_day(mp.start)):
+                    if choices.on("espn_live") and not data.get("is_live") and not dated_before(data, local_day(mp.start)):
                         # ESPN has the game at the listing's time: the live airing.
                         before = data
                         data, fields = as_live(data)
                         history.record(mp.steps, "espn_live", before, data)
                         prov = {**prov, **{f: "espn" for f in fields}}
                         tba_live += 1
-                elif tba and tba.last_reason:
+                elif tba and tba.last_reason and not filled:
                     # A TBA game ESPN couldn't place: maybe an encore of one this channel aired.
-                    encore = encores.fill(data, mp.start, mp.stop, ch.id, tba.last_reason)
+                    encore = encores.fill(data, mp.start, mp.stop, ch.id, tba.last_reason) \
+                        if choices.on("espn_encore") else None
                     if encore:
                         before = data
                         data, fields = encore
@@ -397,14 +404,16 @@ def _build() -> int:
                 if tba and tba.last_reason:
                     encores.record(ch.id, mp.start, mp.stop, mp.data, data.get("_espn"))
                 replay = replays.check(data, mp.start, mp.stop) if replays else None
-                if replay:
+                by = "espn_live" if replays and replays.last_reason == "live" else "espn_replay"
+                if replay and choices.on(by):
                     before = data
                     data, fields = replay
-                    history.record(mp.steps, "espn_live" if replays.last_reason == "live" else "espn_replay", before, data)
+                    marked[by] += 1
+                    history.record(mp.steps, by, before, data)
                     prov = {**prov, **{f: "espn" for f in fields}}
-                elif replays and replays.last_reason:
+                elif replays and replays.last_reason and not replay:
                     check["replay"] = replays.last_reason
-                if (replays and replays.last_reason == "in_progress" and data.get("is_new")
+                if (choices.on("espn_joined") and replays.last_reason == "in_progress" and data.get("is_new")
                         and not data.get("previously_shown")):
                     # ESPN has the game on now, and the source calls this New: coverage joined in
                     # progress (TSN's 30 minutes of Texans at Steelers), not a replay.
@@ -413,7 +422,8 @@ def _build() -> int:
                     history.record(mp.steps, "espn_joined", before, data)
                     prov = {**prov, **{f: "guess:the game is on now" for f in fields}}
                     joined_live += 1
-                elif choices.on("live_title") and not (replays and replays.last_reason in ("marked", "live")):
+                elif choices.on("live_title") and not (
+                        replays and (replays.last_reason == "marked" or replay and choices.on(by))):
                     # "Live EFL: Bolton v Blackburn", "Live Abu Dhabi F1 GP: Qualifying": live by
                     # its title, ESPN covering it or not.
                     titled = live_in_title(data, local_day(mp.start), lambda d=data, mp=mp: formatter.classify(
@@ -535,7 +545,7 @@ def _build() -> int:
                  flagged["live titles"], len(echoes))
 
         # College teams' poll ranks ({away_rank}, {home_rank}, {matchup_ranked}), from ESPN.
-        if tba or replays:
+        if choices.on("ranks"):
             progress.update(stage="Looking up college rankings", done=None, total=None, unit="")
             ranker = Ranker(tz)
             for i, (ch, number, mp, data, prov) in enumerate(ready):
@@ -591,19 +601,19 @@ def _build() -> int:
             })
 
         notes = []
-        tba_filled = (tba.filled + encores.filled) if tba else 0
+        tba_filled = (teams_filled + encores.filled) if tba else 0
         if tba_filled:
             notes.append(f"{tba_filled} TBA game{'' if tba_filled == 1 else 's'} filled")
         if college and college.found:
             notes.append(f"{college.found} college game{'' if college.found == 1 else 's'} recognised")
-        if replays and replays.marked:
-            notes.append(f"{replays.marked} replay{'' if replays.marked == 1 else 's'} marked")
-        live = (replays.live + tba_live + joined_live) if replays else 0
+        if replayed_games := marked["espn_replay"]:
+            notes.append(f"{replayed_games} replay{'' if replayed_games == 1 else 's'} marked")
+        live = (marked["espn_live"] + tba_live + joined_live) if replays else 0
         if live:
             notes.append(f"{live} live game{'' if live == 1 else 's'} marked")
         espn_note = (f", {' and '.join(notes)} from ESPN" if notes else "") + tmdb_note
         if tba and tba.checked:
-            log.info("ESPN: filled %d of %d TBA listings, and %d encores from earlier airings", tba.filled,
+            log.info("ESPN: filled %d of %d TBA listings, and %d encores from earlier airings", teams_filled,
                      tba.checked, encores.filled)
         if note_finder:
             log.info("ESPN: notes for %d games", note_finder.found)
@@ -611,7 +621,7 @@ def _build() -> int:
             log.info("Marked %d games and events live from their titles, %d joined in progress", live_titles,
                      joined_live)
         if replays and replays.checked:
-            log.info("ESPN: marked %d replays (%d dated) of %d games checked", replays.marked, replays.dated,
+            log.info("ESPN: marked %d replays (%d dated) of %d games checked", replayed_games, replays.dated,
                      replays.checked)
         progress.update(stage="Writing the guide file")
         write_xmltv(out_channels, xml_progs)
@@ -631,7 +641,7 @@ def _build() -> int:
             run.stats = {
                 "tba": tba_filled if tba else None,
                 "college": college.found if college else None,
-                "replays": replays.marked if replays else None,
+                "replays": replayed_games if replays else None,
                 "tmdb": tmdb_filled,
             }
             old = s.scalars(select(BuildRun.id).order_by(BuildRun.id.desc()).offset(50)).all()

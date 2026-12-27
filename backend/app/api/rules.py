@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import auth, history, rulebook, scheduler, settings_store
 from ..db import get_session
-from ..formatting import flags
+from ..formatting import flags, notetext
 from ..models import BuildRun, OutputChannel, OutputProgramme
 
 router = APIRouter(prefix="/api/rules", dependencies=[Depends(auth.require_user)])
@@ -43,7 +43,7 @@ def rules(s: Session = Depends(get_session)):
             "id": g.id, "name": g.name, "about": g.about,
             "rules": [{
                 "id": r, "name": history.RULES[r].name, "about": history.RULES[r].about,
-                "setting": history.setting(r), "on": rulebook.is_on(r, values), "switch": rulebook.switch(r, values),
+                "setting": history.setting(r), "on": rulebook.is_on(r, values), "switch": rulebook.switch(r),
                 "count": None if r in EVERY else counts[r], **how[r],
             } for r in g.rules],
         } for g in rulebook.GROUPS],
@@ -51,31 +51,42 @@ def rules(s: Session = Depends(get_session)):
 
 
 def _settings(values: dict) -> dict[str, Any]:
-    """What the page edits: the rules switched off, the limits, and the taped shows as text."""
-    return {"rules_off": values.get("rules_off") or [], **{k: values[k] for k in rulebook.NUMBERS},
-            "taped_shows": rulebook.taped_text(values.get("taped_changes"))}
+    """What the page edits: the rules switched off, the limits and choices, and the lists as text."""
+    return {"rules_off": values.get("rules_off") or [], **{k: values[k] for k in (*rulebook.NUMBERS, *rulebook.CHOICES)},
+            **rulebook.texts(values)}
 
 
 class RulesBody(BaseModel):
     rules_off: list[str] | None = None
     aired_earlier_hours: float | None = None
     simulcast_minutes: float | None = None
+    new_film_years: float | None = None
+    event_note_source: str | None = None
     taped_shows: str | None = None
+    sponsors_to_drop: str | None = None
 
 
 @router.put("")
 def save(body: RulesBody, s: Session = Depends(get_session)):
     """Save changes from the page and rebuild the guide with them."""
     given = body.model_dump(exclude_none=True)
-    if (text := given.pop("taped_shows", None)) is not None:
+    before = settings_store.get_all(s)
+    for key, now in rulebook.texts(before).items():
+        text = given.pop(key, now)
+        if text == now:
+            continue
         if len(text) > 20000:
-            raise HTTPException(400, "The list of taped shows is too long")
-        given["taped_changes"] = flags.taped_changes(text)
+            raise HTTPException(400, "That list is too long")
+        if key == "taped_shows":
+            given["taped_changes"] = flags.taped_changes(text)
+        elif bad := notetext.bad_lines(text):
+            raise HTTPException(400, f"Sponsors to drop: “{bad[0]}” needs a name on both sides of “=”")
+        else:
+            given["sponsor_changes"] = notetext.changes_from_text(text)
     try:
         values = rulebook.check(given)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    before = settings_store.get_all(s)
     changed = {k: v for k, v in values.items() if before.get(k) != v}
     if changed:
         settings_store.set_many(s, changed)

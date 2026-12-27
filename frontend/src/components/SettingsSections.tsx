@@ -1,4 +1,5 @@
 // Controlled setting groups shared by the first-run wizard and the Settings page.
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import cronstrue from "cronstrue";
 import { Settings, api } from "../api";
@@ -202,27 +203,10 @@ export function MergeSettings({ s, set, advanced }: Props) {
           </select>
         </Field>
       </div>
-      <Toggle
-        checked={s.live_replaces_new}
-        onChange={(v) => set({ live_replaces_new: v })}
-        label="Live replaces New"
-        hint="A listing marked Live isn't also marked New in the guide: live already means new, and one badge is less clutter."
-      />
-      <Toggle
-        checked={s.premiere_replaces_new}
-        onChange={(v) => set({ premiere_replaces_new: v })}
-        label="Premiere replaces New"
-        hint="A listing marked Premiere isn't also marked New in the guide: a premiere is new already, and one badge is less clutter."
-      />
       {advanced && (
-        <div className="grid-2">
-          <Field
-            label="Films count as new for (years)"
-            hint="Sources mark a film's first showing on a channel as a premiere, even a decades-old one. Premiere is kept only on films released this many years before the showing or since (0: this year only). Series premieres aren't affected."
-          >
-            <input type="number" min={0} max={100} value={s.new_film_years} onChange={(e) => set({ new_film_years: Number(e.target.value) })} />
-          </Field>
-        </div>
+        <p className="muted small">
+          Whether Live and Premiere replace New, and how old a film can be and keep Premiere, are on the <Link to="/rules#live_replaces_new">Rules page</Link>.
+        </p>
       )}
       {advanced && (
         <div className="grid-2">

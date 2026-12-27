@@ -39,14 +39,17 @@ DEFAULTS: dict[str, Any] = {
     "min_gap_fill_minutes": 5,  # smallest gap a lower-ranked source may fill
     "description_strategy": "priority",  # priority | longest
     "flag_strategy": "any",  # any | priority  (new / live / premiere)
-    "live_replaces_new": True,  # a listing marked Live isn't also marked New in the guide
-    "premiere_replaces_new": True,  # nor one marked Premiere
-    "new_film_years": 1,  # a film keeps "Premiere" only if released this many years before its showing, or since
-    # The Rules page (rulebook.py): rules switched off, and what some of them go by
+    # The Rules page (rulebook.py): rules switched off, and what some of them go by. All of these are
+    # saved through /api/rules.
     "rules_off": [],
     "aired_earlier_hours": 12,  # a game shown again within this long of a showing is a repeat
     "simulcast_minutes": 15,  # how far apart two channels' listings of one broadcast may start
     "taped_changes": None,  # to the taped news shows: {"removed": [...], "added": [...]} (None: none)
+    "new_film_years": 1,  # a film keeps "Premiere" only if released this many years before its showing, or since
+    "event_note_source": "listing",  # {event_note}: listing (ESPN fills gaps) | espn (the listing fills gaps)
+    # Changes to the built-in sponsors to drop: {"removed": [...], "added": [...]} lines (None: none
+    # yet; the old comma-separated "own_sponsors" are then the additions). Edited as text, sponsors_to_drop.
+    "sponsor_changes": None,
     # Auto-mapping
     "auto_map_threshold": 88,
     # Channels left out entirely (hidden, no guide, never auto-assigned)
@@ -63,16 +66,9 @@ DEFAULTS: dict[str, Any] = {
     "dispatcharr_epg_source_name": "EPG Alligator",
     "dispatcharr_epg_source_id": None,
     # Output formatting
-    "espn_fill_tba": True,  # fill in "Teams TBA" games from ESPN's schedules
-    "espn_mark_replays": True,  # mark game replays and their original air dates from ESPN's results
     "sport_naming": "viewer",  # {sport}: viewer (as said where you watch, US: Soccer) | league (where the league plays: Football in England)
     "rank_style": "hash",  # ranks in {matchup_ranked} and {*_team_ranked}: hash ("#7 Wake Forest") | no ("No. 7 Wake Forest")
     "matchup_style": "listing",  # {matchup}: listing (as the listing writes it) | sport (home first for soccer, rugby, cricket)
-    "event_note_source": "listing",  # {event_note}: listing (ESPN fills gaps) | espn (the listing fills gaps)
-    "drop_sponsors": True,  # take sponsors out of {event_note} and the sports types' text
-    # Changes to the built-in sponsors to drop: {"removed": [...], "added": [...]} lines (None: none
-    # yet; the old comma-separated "own_sponsors" are then the additions). Edited as text, sponsors_to_drop.
-    "sponsor_changes": None,
     "own_team_names": "",  # "Short = Full" lines for |fullteams, checked before ESPN's team names
     "gamethumbs_base_url": "",  # prefix for relative artwork paths in format templates
     # TMDB (see metadata/enrich.py): off until turned on with a key
@@ -102,6 +98,27 @@ SECRET_KEYS = {"auth_password_hash", "dispatcharr_api_key", "dispatcharr_passwor
 OLD_DEFAULTS = {"dispatcharr_epg_source_name": "EPG Aggregator"}
 
 
+# On/off settings that became rules' own switches (rules_off) -> the rules each one switched. The
+# college leagues and the rankings ran while either ESPN setting was on.
+NOW_RULES = {
+    "espn_fill_tba": ("espn_teams", "espn_encore"),
+    "espn_mark_replays": ("espn_live", "espn_replay", "espn_joined"),
+    "drop_sponsors": ("sponsors",),
+    "live_replaces_new": ("live_replaces_new",),
+    "premiere_replaces_new": ("premiere_replaces_new",),
+}
+_EITHER_ESPN = ("college_league", "ranks")
+
+
+def _to_rules_off(old: dict[str, Any], off: list[str]) -> list[str]:
+    """`off` with the rules the settings in `old` switched as those had them."""
+    now = {r: bool(v) for k, v in old.items() for r in NOW_RULES[k]}
+    if "espn_fill_tba" in old or "espn_mark_replays" in old:
+        either = bool(old.get("espn_fill_tba", True) or old.get("espn_mark_replays", True))
+        now.update(dict.fromkeys(_EITHER_ESPN, either))
+    return sorted({r for r in off if r not in now} | {r for r, on in now.items() if not on})
+
+
 def rename_old_defaults(s: Session) -> None:
     for key, old in OLD_DEFAULTS.items():
         row = s.get(Setting, key)
@@ -113,18 +130,27 @@ def rename_old_defaults(s: Session) -> None:
         if s.get(Setting, "build_cron") is None:
             s.add(Setting(key="build_cron", value=upgrade_settings({"build_interval_minutes": old.value})["build_cron"]))
         s.delete(old)
+    # On/off settings that moved to the Rules page.
+    rows = [row for key in NOW_RULES if (row := s.get(Setting, key)) is not None]
+    if rows:
+        set_many(s, {"rules_off": _to_rules_off({r.key: r.value for r in rows}, get(s, "rules_off") or [])})
+        for row in rows:
+            s.delete(row)
     s.flush()
 
 
-def upgrade_settings(values: dict[str, Any]) -> dict[str, Any]:
-    """Settings saved by an older version (a backup file's), in this version's terms."""
-    if "build_interval_minutes" not in values:
-        return values
-    from .cron import from_minutes
-
+def upgrade_settings(values: dict[str, Any], rules_off: list[str] | None = None) -> dict[str, Any]:
+    """Settings saved by an older version (a backup file's), in this version's terms. `rules_off`:
+    the rules off now, for the ones an older file says nothing about."""
     values = dict(values)
-    minutes = values.pop("build_interval_minutes")
-    values.setdefault("build_cron", from_minutes(minutes))
+    if "build_interval_minutes" in values:
+        from .cron import from_minutes
+
+        minutes = values.pop("build_interval_minutes")
+        values.setdefault("build_cron", from_minutes(minutes))
+    old = {k: values.pop(k) for k in NOW_RULES if k in values}
+    if old:
+        values["rules_off"] = _to_rules_off(old, values.get("rules_off") or rules_off or [])
     return values
 
 

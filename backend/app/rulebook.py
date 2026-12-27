@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .formatting import flags, guessing, sports, sportsort
+from .formatting import flags, guessing, notetext, sports, sportsort
 from .formatting.formats import SAME_GAME_WITHIN, normalize_formats
 from .merge import engine
 from .metadata import tmdb
@@ -47,16 +47,18 @@ GROUPS = (
 )
 
 # The settings that switch a rule on, where there are any: one of them is enough.
-_ESPN = ("espn_fill_tba", "espn_mark_replays")
 SWITCHES = {
-    "college_league": _ESPN, "ranks": _ESPN, "espn_teams": ("espn_fill_tba",), "espn_encore": ("espn_fill_tba",),
-    "espn_live": ("espn_mark_replays",), "espn_replay": ("espn_mark_replays",), "espn_joined": ("espn_mark_replays",),
-    "tmdb_split": ("tmdb_enabled",), "tmdb_fill": ("tmdb_enabled",), "sponsors": ("drop_sponsors",),
-    "live_replaces_new": ("live_replaces_new",), "premiere_replaces_new": ("premiere_replaces_new",),
+    "tmdb_split": ("tmdb_enabled",), "tmdb_fill": ("tmdb_enabled",),
 }
 
 # Rules switched on the Rules page itself -> what happens with it off. Kept as `rules_off`.
 OFF = {
+    "college_league": "These listings go without a league, so they may not be treated as games.",
+    "espn_teams": "These games stay “Teams TBA”, unless another source or an earlier airing names the teams.",
+    "espn_encore": "These repeats stay “Teams TBA”.",
+    "espn_live": "These listings keep the flags their source gives.",
+    "espn_replay": "These listings keep the flags and date their source gives.",
+    "espn_joined": "These listings keep the flags their source gives.",
     "live_title": "These listings keep the flags their source gives.",
     "previous_showing": "The source's date is trusted, even when it's only an earlier showing's.",
     "same_episode": "Missing details stay empty.",
@@ -68,19 +70,45 @@ OFF = {
     "dated_game": "No Repeat is added.",
     "aired_earlier": "No Repeat is added.",
     "classic": "No Repeat is added.",
+    "ranks": "Formats that show a ranking leave it out.",
+    "sponsors": "Sports listings keep their sponsors' names.",
+    "live_replaces_new": "These listings are marked both Live and New.",
+    "old_film": "Films keep Premiere whenever a source gives it.",
+    "premiere_replaces_new": "These listings are marked both Premiere and New.",
 }
+# The rules that look something up at ESPN: with all of them off, there's no ESPN page.
+ESPN = ("college_league", "espn_teams", "espn_encore", "espn_live", "espn_replay", "espn_joined", "ranks")
 # Limits edited on the Rules page: setting -> (rule, label, lowest, highest).
 NUMBERS = {
     "aired_earlier_hours": ("aired_earlier", "Hours to look back", 1, 48),
     "simulcast_minutes": ("simulcast", "Minutes apart", 1, 60),
+    "new_film_years": ("old_film", "Years a film keeps Premiere", 0, 100),
+}
+# Choices made there: setting -> (rule, label, ((value, words), ...)).
+CHOICES = {
+    "event_note_source": ("event_note", "Where event notes come from first", (("listing", "the listing"), ("espn", "ESPN"))),
+}
+# Lists edited there as text, one entry per line: rule -> (key, label, what one entry is, hint).
+TEXTS = {
+    "live_news": ("taped_shows", "Taped shows", "taped show",
+                  "One per line. A news title with any of these in it isn't marked Live. Shows added to the built-in list "
+                  "in later updates appear on their own, unless you deleted them."),
+    "sponsors": ("sponsors_to_drop", "Sponsors to drop", "sponsor",
+                 "One per line. A sponsor (“Allstate”) is taken out when it comes before an event's own name; type it as "
+                 "listings write it, capitals and all. A line with “=” replaces a sponsored name (“Sky Bet Championship = "
+                 "EFL Championship”). Delete a line to keep that sponsor, or add your own. Sponsors added to the built-in "
+                 "list in later updates appear on their own, unless you deleted them."),
 }
 # Their rules' sentences on the page, with the box to edit where {the setting} is.
 SENTENCES = {
     "aired_earlier": "The same teams were on in the last {aired_earlier_hours} hours.",
     "simulcast": "The same broadcast starts within {simulcast_minutes} minutes on another channel, which marks it.",
     "live_news": "News marked New is live, except {taped_shows}.",
+    "event_note": "What the game is, such as a round or a bowl. Taken from {event_note_source} first, then the other.",
+    "sponsors": "Takes {sponsors_to_drop} out of sports listings.",
+    "old_film": "A film loses Premiere when it's older than this many years: {new_film_years}",
 }
-SETTING_KEYS = ("rules_off", *NUMBERS, "taped_changes")
+SETTING_KEYS = ("rules_off", *NUMBERS, *CHOICES, "taped_changes", "sponsor_changes")
 
 
 class Choices:
@@ -111,12 +139,19 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
             if isinstance(n, bool) or not isinstance(n, (int, float)) or n != int(n) or not low <= n <= high:
                 raise ValueError(f"{label} must be a whole number from {low} to {high}")
             out[key] = int(n)
-    if "taped_changes" in values:
-        c = values["taped_changes"]
+    for key, (_, label, options) in CHOICES.items():
+        if key in values:
+            if values[key] not in [v for v, _ in options]:
+                raise ValueError(f"{label} must be one of: {', '.join(v for v, _ in options)}")
+            out[key] = values[key]
+    for key, name in (("taped_changes", "taped shows"), ("sponsor_changes", "sponsors")):
+        if key not in values:
+            continue
+        c = values[key]
         if c is not None and not (isinstance(c, dict) and all(
                 isinstance(c.get(k, []), list) and all(isinstance(x, str) for x in c.get(k, [])) for k in ("removed", "added"))):
-            raise ValueError("The list of taped shows is damaged")
-        out["taped_changes"] = c
+            raise ValueError(f"The list of {name} is damaged")
+        out[key] = c
     return out
 
 
@@ -126,18 +161,26 @@ def taped_text(changes: dict | None = None) -> str:
     return "\n".join([*_shows(built_in), *((changes or {}).get("added") or [])])
 
 
-def switch(rule: str, values: dict) -> dict | None:
-    """A rule's controls on the page: {"off": what happens without it, "sentence", "numbers", "text"}."""
-    if rule not in OFF:
+def texts(values: dict) -> dict[str, str]:
+    """The lists edited on the page, as their boxes' text; the built-in ones for {}."""
+    return {"taped_shows": taped_text(values.get("taped_changes")),
+            "sponsors_to_drop": "\n".join(notetext.sponsor_lines(values))}
+
+
+def switch(rule: str) -> dict | None:
+    """A rule's controls on the page: {"off": what happens without it (None: it has no switch),
+    "sentence", "numbers", "choices", "text"}. None for a rule that isn't changed there."""
+    if rule not in OFF and rule not in SENTENCES:
         return None
+    key, label, noun, hint = TEXTS.get(rule) or (None,) * 4
     return {
-        "off": OFF[rule],
+        "off": OFF.get(rule),
         "sentence": SENTENCES.get(rule),
         "numbers": [{"key": k, "label": label, "min": low, "max": high, "default": DEFAULTS[k]}
                     for k, (r, label, low, high) in NUMBERS.items() if r == rule],
-        "text": {"key": "taped_shows", "label": "Taped shows", "hint": "One per line. A news title with any of these in it "
-                 "isn't marked Live. Shows added to the built-in list in later updates appear on their own, unless you "
-                 "deleted them.", "default": taped_text()} if rule == "live_news" else None,
+        "choices": [{"key": k, "label": name, "options": [{"value": v, "label": words} for v, words in options]}
+                    for k, (r, name, options) in CHOICES.items() if r == rule],
+        "text": {"key": key, "label": label, "noun": noun, "hint": hint, "default": texts({})[key]} if key else None,
     }
 
 
@@ -218,7 +261,6 @@ def explain(values: dict) -> dict[str, dict]:
         "college_league": ([
             "For a listing with two teams, no league, and no category that rules sport out.",
             f"Exactly one college league must have those teams playing within {_time(college.WINDOW)} of the listing.",
-            "Runs while either ESPN setting is on.",
         ], [_list("Leagues checked", [sports_name(c) for c in college.LEAGUES])]),
         "espn_teams": ([
             f"The game must start within {_time(tba.WINDOW)} of the listing, in its league, on its network when ESPN names one, "
@@ -253,7 +295,7 @@ def explain(values: dict) -> dict[str, dict]:
         "live_title": ([
             "For games and other sports listings, such as “Live EFL: Bolton v Blackburn”.",
             "Not when ESPN found it's a replay, or the source dates it before that day.",
-            "This runs even with the ESPN settings off.",
+            "This runs even with the ESPN rules off.",
         ],),
         # ---- guessing
         "guess_ad": ([
@@ -352,15 +394,15 @@ def explain(values: dict) -> dict[str, dict]:
             "A college team takes ESPN's name when that's no longer: “Texas-San Antonio” becomes “UTSA”.",
         ], [_list("Leagues it knows", sorted({name for _, name, _ in sports.LEAGUES}))]),
         "event_note": ([
-            "Comes from " + ("ESPN first, then the listing" if values.get("event_note_source") == "espn" else
-                             "the listing first, then ESPN") + ", as set in Settings.",
             f"If neither has one, another channel's listing of the same game within {_time(SAME_GAME_WITHIN)} can lend its note.",
             "Results and scheduling memos are left out, “College Football Playoff” is shortened to “CFP”, and the current year is dropped.",
         ],),
         "template": (["Templates are on the Formats page, one set for each type, with a preview."],),
         "sponsors": ([
-            "For the sports types only. A name that is only its sponsor stays whole, such as “ReliaQuest Bowl”.",
-            "The list of sponsors is in Settings.",
+            "For the sports types only: “Edward Jones Big 12 Championship” becomes “Big 12 Championship”, and “… presented by "
+            "AT&T” is cut.",
+            "A sponsored league gets its own name: “Sky Bet Championship” becomes “EFL Championship”.",
+            "A name that is only its sponsor stays whole, such as “ReliaQuest Bowl”, and so do venues, such as “Capital One Arena”.",
         ],),
         "art": ([
             "For games and events, game-thumbs is asked about each team first, under a few versions of its name.",

@@ -141,14 +141,14 @@ def test_api_flow(env):
     assert r.status_code == 200 and r.json()["merge_mode"] == "majority"
     assert client.put("/api/settings", json={"setup_complete": True}).status_code == 400
     # Sponsors to drop: the built-in list as lines; only the changes are saved.
-    got = client.get("/api/settings").json()
-    assert got["sponsors_to_drop"] == got["sponsors_to_drop_default"] and "sponsor_changes" not in got
-    text = got["sponsors_to_drop"].replace("Allstate\n", "") + "\nAcme Insurance"
-    got = client.put("/api/settings", json={"sponsors_to_drop": text}).json()
-    assert "Allstate" not in got["sponsors_to_drop"].split("\n") and got["sponsors_to_drop"].endswith("Acme Insurance")
-    r = client.put("/api/settings", json={"sponsors_to_drop": "Foo = "})
+    built_in = client.get("/api/rules").json()["settings"]["sponsors_to_drop"]
+    assert not {"sponsors_to_drop", "sponsor_changes", "rules_off"} & set(client.get("/api/settings").json())
+    text = built_in.replace("Allstate\n", "") + "\nAcme Insurance"
+    got = client.put("/api/rules", json={"sponsors_to_drop": text}).json()["sponsors_to_drop"]
+    assert "Allstate" not in got.split("\n") and got.endswith("Acme Insurance")
+    r = client.put("/api/rules", json={"sponsors_to_drop": "Foo = "})
     assert r.status_code == 400 and "Foo =" in r.json()["detail"]
-    client.put("/api/settings", json={"sponsors_to_drop": got["sponsors_to_drop_default"]})
+    client.put("/api/rules", json={"sponsors_to_drop": built_in})
     assert len(client.get("/api/sources").json()) == 2
     chans = client.get("/api/channels").json()
     assert chans[0]["mappings"][0]["source_name"] == "A"

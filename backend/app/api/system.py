@@ -15,7 +15,6 @@ from .. import alerts, auth, config, cron, ignore, pipeline, rulebook, scheduler
 from ..db import get_session, session_scope
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
 from ..dispatcharr.sync import sync_channels
-from ..formatting import notetext
 from ..models import BuildRun, ChannelMapping, OutputChannel, Source
 from ..sources.ingest import is_stale
 
@@ -26,9 +25,8 @@ protected = [Depends(auth.require_user)]
 EDITABLE = set(settings_store.DEFAULTS) - {
     "setup_complete", "auth_enabled", "auth_username", "auth_password_hash", "dispatcharr_epg_source_id",
     "formats",  # saved through /api/formats, which validates templates
-    "sponsor_changes",  # saved as the text of sponsors_to_drop
     *rulebook.SETTING_KEYS,  # saved through /api/rules, which rebuilds the guide
-} | {"sponsors_to_drop"}
+}
 WRITE_ONLY = {"dispatcharr_api_key", "dispatcharr_password", "notify_urls", "tmdb_api_key"}
 # Alert settings: (lowest, highest, label).
 ALERT_LIMITS = {
@@ -51,7 +49,7 @@ def status(request: Request, s: Session = Depends(get_session)):
         "setup_complete": values["setup_complete"],
         "auth_enabled": values["auth_enabled"],
         "tmdb_enabled": bool(values.get("tmdb_enabled")),
-        "espn_enabled": bool(values.get("espn_fill_tba", True) or values.get("espn_mark_replays", True)),
+        "espn_enabled": any(rulebook.is_on(r, values) for r in rulebook.ESPN),
         "authenticated": (not values["auth_enabled"]) or auth.current_user(request) is not None,
     }
 
@@ -121,14 +119,9 @@ def complete_setup(s: Session = Depends(get_session)):
 
 
 def _settings_view(values: dict[str, Any]) -> dict[str, Any]:
-    """Settings for the UI. The sponsors to drop are one entry per line, the built-in list with
-    the user's changes; `sponsors_to_drop_default` is the built-in list, for Reset to default."""
-    out = settings_store.public_view(values)
-    for k in ("sponsor_changes", "own_sponsors"):
-        out.pop(k, None)
-    out["sponsors_to_drop"] = "\n".join(notetext.sponsor_lines(values))
-    out["sponsors_to_drop_default"] = "\n".join(notetext.default_lines())
-    return out
+    """Settings for the UI, without the Rules page's."""
+    hidden = {*rulebook.SETTING_KEYS, "own_sponsors"}
+    return {k: v for k, v in settings_store.public_view(values).items() if k not in hidden}
 
 
 @router.get("/settings", dependencies=protected)
@@ -170,30 +163,13 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "matchup_style must be listing or sport")
     if "rank_style" in values and values["rank_style"] not in ("hash", "no"):
         raise HTTPException(400, "rank_style must be hash or no")
-    if "event_note_source" in values and values["event_note_source"] not in ("listing", "espn"):
-        raise HTTPException(400, "event_note_source must be listing or espn")
     try:
         values.update(rulebook.check(values))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    if "sponsors_to_drop" in values:
-        text = values.pop("sponsors_to_drop")
-        if not isinstance(text, str) or len(text) > 20000:
-            raise HTTPException(400, "Sponsors to drop must be text, one per line")
-        if bad := notetext.bad_lines(text):
-            raise HTTPException(400, f"Sponsors to drop: “{bad[0]}” needs a name on both sides of “=”")
-        values["sponsor_changes"] = notetext.changes_from_text(text)
     if "own_team_names" in values and (not isinstance(values["own_team_names"], str)
                                        or len(values["own_team_names"]) > 20000):
         raise HTTPException(400, "own_team_names must be text: one “Short = Full name” per line")
-    if "new_film_years" in values:
-        try:
-            years = int(values["new_film_years"])
-        except (TypeError, ValueError):
-            years = -1
-        if not 0 <= years <= 100:
-            raise HTTPException(400, "Years a film counts as new must be between 0 and 100")
-        values["new_film_years"] = years
     if "build_cron" in values:
         try:
             values["build_cron"] = cron.check(values["build_cron"], values.get("timezone") or _saved_timezone())

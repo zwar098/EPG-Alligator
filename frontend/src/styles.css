@@ -346,6 +346,7 @@ textarea { resize: vertical; }
 .rule-arrow { flex: none; width: 20px; color: var(--muted); font-weight: 400; font-size: 18px; line-height: 20px; margin-left: -4px; margin-right: 4px; }
 .rule-about { padding-left: 20px; }
 .rule-about input { width: 62px; padding: 2px 6px; margin: 2px 3px; color: var(--text); }
+.rule-about select { width: auto; padding: 2px 6px; margin: 2px 3px; color: var(--text); }
 .rule-count { text-align: right; font-variant-numeric: tabular-nums; }
 .rule-control { justify-self: end; }
 .rule-control .toggle-track { display: block; margin: 0; }

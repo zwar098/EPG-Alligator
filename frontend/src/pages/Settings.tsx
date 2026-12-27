@@ -35,18 +35,9 @@ export default function Settings() {
           onSaved={settings.setData}
           render={(s, set) => (
             <div className="stack">
-            <Toggle
-              checked={s.espn_fill_tba}
-              onChange={(v) => set({ espn_fill_tba: v })}
-              label="Fill in TBA teams from ESPN"
-              hint="Playoff and championship games are often listed as “Teams TBA” until earlier games are played, and sources rarely update them. ESPN's schedule fills in the teams once they're known. A listing is only changed when exactly one game fits its league, time and network."
-            />
-            <Toggle
-              checked={s.espn_mark_replays}
-              onChange={(v) => set({ espn_mark_replays: v })}
-              label="Mark replays and live games from ESPN"
-              hint="A game that ESPN has on at its listed time (a “Teams TBA” game it filled in included) is live: it is marked Live and New, and a Repeat flag from the source comes off. A game that ESPN doesn't have at its listed time is a replay. It is marked as a repeat, and the date the teams played (their most recent meeting, or their meeting in the season the listing names, like “24/25”) becomes its original air date. Games the source already marks live or dates are left alone. Game listings whose title starts with “Live” are marked live whether this is on or not. Shows in the guide when the listing's format (Game Replays, Event Replays or Classics) includes the original air date and the Repeat flag."
-            />
+            <p className="muted small">
+              What ESPN changes, where event notes come from and which sponsors are dropped are on the <Link to="/rules#espn_teams">Rules page</Link>.
+            </p>
             <Field
               label="Sport naming ({sport} and {league_sport} in Formats)"
               hint="Where you watch uses the US names: “English Premier League Soccer”. Where the league plays uses the name in the league's own country: “English Premier League Football”, but still “MLS Soccer”. Competitions with no single home country (Champions League, World Cup) say Football. Only soccer reads differently. It also steers matchups set to one style per sport: leagues in the US and Canada go “Away at Home” (“LAFC at Galaxy”)."
@@ -74,41 +65,6 @@ export default function Settings() {
                 <option value="no">No. 7 Wake Forest</option>
               </select>
             </Field>
-            <Field
-              label="Event notes ({event_note} in Formats)"
-              hint="What the game is: “Sun Belt Championship”, “NBA Cup - Quarterfinals”, “2nd Test”. Listings write it before the matchup (“Sun Belt Championship: Louisiana Tech at Georgia Southern”); ESPN has its own for games it covers. Whichever comes first here is used, and the other fills in when it has none. Game results (“Liverpool win 6-5 on penalties”) and scheduling memos (“Flex Game: 1/9 or 1/10”) are always left out, and ESPN's notes arrive with the next guide build."
-            >
-              <select value={s.event_note_source} onChange={(e) => set({ event_note_source: e.target.value as SettingsData["event_note_source"] })}>
-                <option value="listing">The listing, ESPN fills gaps</option>
-                <option value="espn">ESPN, the listing fills gaps</option>
-              </select>
-            </Field>
-            <Toggle
-              checked={s.drop_sponsors}
-              onChange={(v) => set({ drop_sponsors: v })}
-              label="Drop sponsor names"
-              hint="Takes title sponsors out of the titles, subtitles and descriptions of sports listings (Games, Events, Replays, Classics, Sports Shows): “Edward Jones Big 12 Championship” becomes “Big 12 Championship”, “… presented by AT&T” is cut, and sponsored leagues get their own names (“Sky Bet Championship” becomes “EFL Championship”). Other listings are left alone. A name that is only its sponsor stays whole (“ReliaQuest Bowl”), and so do venues (“Capital One Arena”). Game results are always left out of notes."
-            />
-            {s.drop_sponsors && (
-              <div className="stack-sm">
-                <Field
-                  label="Sponsors to drop"
-                  hint="One per line. A sponsor (“Allstate”) is taken out when it comes before an event's own name; type it as listings write it, capitals and all. A line with “=” replaces a sponsored name (“Sky Bet Championship = EFL Championship”). Delete a line to keep that sponsor, or add your own. Sponsors added to the built-in list in later updates show up here on their own, unless you deleted them."
-                >
-                  <textarea
-                    rows={8}
-                    value={s.sponsors_to_drop}
-                    onChange={(e) => set({ sponsors_to_drop: e.target.value })}
-                    placeholder={"Allstate\nSky Bet Championship = EFL Championship"}
-                  />
-                </Field>
-                {s.sponsors_to_drop !== s.sponsors_to_drop_default && (
-                  <button type="button" className="link-btn small" onClick={() => set({ sponsors_to_drop: s.sponsors_to_drop_default })}>
-                    Reset to default
-                  </button>
-                )}
-              </div>
-            )}
             <Field
               label="Full team names"
               hint="For the |fullteams filter in Formats, which gives a game's teams their full names (“Nott'm Forest” becomes “Nottingham Forest”) from ESPN's team lists. Add the ones ESPN doesn't know, one per line: rugby, cricket and non-league clubs. These are used first."

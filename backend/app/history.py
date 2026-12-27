@@ -29,7 +29,6 @@ class Rule:
 # Where a rule is changed: its label, and the page.
 SETTINGS = {
     "merging": ("Settings › Merging", "/settings#merging"),
-    "sports": ("Settings › Sports", "/settings#sports"),
     "tmdb": ("Settings › TMDB", "/settings#tmdb"),
     "formats": ("Formats", "/formats"),
     "rules": ("Change this rule", "/rules"),  # on the Rules page itself, at the rule
@@ -46,14 +45,14 @@ RULES: dict[str, Rule] = {
     "tba_sources": Rule("Teams taken from another source", "The best source says TBA; another names the teams."),
     # ---- ESPN
     "college_league": Rule("College league recognised", "The listing doesn't name its league; ESPN has the two teams' game.",
-                           "sports"),
-    "espn_teams": Rule("Teams filled in by ESPN", "Exactly one game fits the listing's league, time and network.", "sports"),
+                           "rules"),
+    "espn_teams": Rule("Teams filled in by ESPN", "Exactly one game fits the listing's league, time and network.", "rules"),
     "espn_encore": Rule("Teams filled in from an earlier airing",
-                        "The channel aired the same game earlier, with its teams known.", "sports"),
-    "espn_live": Rule("Marked Live by ESPN", "ESPN has the game on at the listing's time.", "sports"),
-    "espn_replay": Rule("Marked Repeat by ESPN", "ESPN doesn't have the game on at the listing's time.", "sports"),
+                        "The channel aired the same game earlier, with its teams known.", "rules"),
+    "espn_live": Rule("Marked Live by ESPN", "ESPN has the game on at the listing's time.", "rules"),
+    "espn_replay": Rule("Marked Repeat by ESPN", "ESPN doesn't have the game on at the listing's time.", "rules"),
     "espn_joined": Rule("Marked Live: the game is on now",
-                        "ESPN has the game in progress and the source calls the listing New.", "sports"),
+                        "ESPN has the game in progress and the source calls the listing New.", "rules"),
     "live_title": Rule("Marked Live by its title", "A sports title that starts with “Live” is live.", "rules"),
     # ---- guessed categories
     "guess_slot": Rule("Category from another source", "Another source has categories for the same time slot."),
@@ -77,20 +76,20 @@ RULES: dict[str, Rule] = {
     "dated_game": Rule("Marked Repeat by the event's date", "The source dates the event before this day.", "rules"),
     "aired_earlier": Rule("Marked Repeat: the game aired earlier", "The same teams were on not long before.", "rules"),
     "classic": Rule("Marked Repeat: a classic", "A game from past seasons is a repeat.", "rules"),
-    "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams.", "sports"),
+    "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams.", "rules"),
     # ---- formatting
     "sorted": Rule("Content type chosen", "The type decides which format is used.", "formats"),
     "read_game": Rule("Sports details read", "The league and teams are read from the listing's text."),
-    "event_note": Rule("Event note chosen", "What the game is, such as a round or a bowl.", "sports"),
+    "event_note": Rule("Event note chosen", "What the game is, such as a round or a bowl.", "rules"),
     "template": Rule("Written with the format", "The type's templates write the title, subtitle and description.", "formats"),
-    "sponsors": Rule("Sponsor names dropped", "Title sponsors come out of sports listings.", "sports"),
+    "sponsors": Rule("Sponsor names dropped", "Title sponsors come out of sports listings.", "rules"),
     "art": Rule("Artwork chosen", "The type's format picks the picture.", "formats"),
     "format_category": Rule("Categories set by the format", "The type's format can add a category.", "formats"),
     "hidden": Rule("Left out by the format", "The type's format has these switched off.", "formats"),
-    "live_replaces_new": Rule("New removed: Live replaces New", "A listing marked Live isn't also marked New.", "merging"),
-    "old_film": Rule("Premiere removed: an older film", "Only recent films keep a source's Premiere.", "merging"),
+    "live_replaces_new": Rule("New removed: Live replaces New", "A listing marked Live isn't also marked New.", "rules"),
+    "old_film": Rule("Premiere removed: an older film", "Only recent films keep a source's Premiere.", "rules"),
     "premiere_replaces_new": Rule("New removed: Premiere replaces New",
-                                  "A listing marked Premiere isn't also marked New.", "merging"),
+                                  "A listing marked Premiere isn't also marked New.", "rules"),
 }
 
 NOTES = {"left_out", "stale"}  # shown under "Also checked": they say what wasn't used
