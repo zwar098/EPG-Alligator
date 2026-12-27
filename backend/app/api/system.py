@@ -133,6 +133,11 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
     """Settings as they'll be saved, checked: HTTPException(400) for a bad value. Also used by the
     setup import (backup.py)."""
     values = dict(values)
+    if "auto_map_threshold" in values:
+        n = values["auto_map_threshold"]
+        if isinstance(n, bool) or not isinstance(n, (int, float)) or n != int(n) or not 50 <= n <= 100:
+            raise HTTPException(400, "How alike names must be is a whole number from 50 to 100")
+        values["auto_map_threshold"] = int(n)
     if "merge_mode" in values and values["merge_mode"] not in ("priority", "majority"):
         raise HTTPException(400, "merge_mode must be priority or majority")
     if values.get("timezone"):

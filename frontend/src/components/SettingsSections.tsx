@@ -219,9 +219,6 @@ export function MergeSettings({ s, set, advanced }: Props) {
           <Field label="Smallest gap to fill (minutes)">
             <input type="number" min={1} value={s.min_gap_fill_minutes} onChange={(e) => set({ min_gap_fill_minutes: Number(e.target.value) })} />
           </Field>
-          <Field label="Auto-map match threshold (0–100)" hint="How closely a source channel name must match to be mapped automatically.">
-            <input type="number" min={50} max={100} value={s.auto_map_threshold} onChange={(e) => set({ auto_map_threshold: Number(e.target.value) })} />
-          </Field>
         </div>
       )}
     </div>

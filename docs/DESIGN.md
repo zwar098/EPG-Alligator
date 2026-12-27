@@ -325,6 +325,12 @@ left alone.
 A channel nobody has ordered by hand follows the source order. Dragging sources on the Sources page
 only rearranges the list there; **Save order** stores it (`POST /api/sources/reorder`), re-sorts
 the mappings of every such channel, and rebuilds the guide once (**Discard** drops the new order).
+The Channels page says why each source was matched or not (`automap.explain`, `GET /api/channels/{id}/why`).
+It's worked out when a channel is opened, with the functions that do the matching, so it covers old
+matches and can't disagree; a match it wouldn't make today says so. `automap.preview` does the same for
+another threshold. For logos, `Resolved.ranked` keeps what automatic chose from, and `logos.why_not` puts
+it into words.
+
 Auto-mapping (the **Run Auto-Mapping** button, and the runs after refreshes and syncs) also puts
 those channels back in the source order, for mappings made before a reorder was saved.
 

@@ -16,6 +16,9 @@ Matching works in three passes for each channel:
    (the country of the hint's or channel's id, else the one most of its exact-id hits and
    existing mappings have: "USANetwork(USA).us" rules out "USANetwork(USA).ca"), and a tie
    that nothing breaks is left unmapped: no data beats the wrong channel's data.
+
+`explain` says in words what this came to for each source, for the Channels page. It asks the same
+functions, so it can't disagree with them.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from rapidfuzz import fuzz, process
 from sqlalchemy import select
@@ -110,6 +114,11 @@ class CandidateIndex:
     def by_station(self, keys: Iterable[str], country: str | None = None) -> SourceChannel | None:
         """The channel whose id names this station ("kgo" -> "KGO(ABC)(KGO).us"), else the one whose
         id starts with this name ("usanetwork" -> "USANetwork(USA).us")."""
+        hits = self.stations_like(keys, country)
+        return hits[0] if len(hits) == 1 else None  # two different channels by this name; don't guess
+
+    def stations_like(self, keys: Iterable[str], country: str | None = None) -> list[SourceChannel]:
+        """by_station's channel, or all of them when two can't be told apart."""
         for k in keys:
             for table in (self.stations, self.leads):
                 hits = [self.candidates[i] for i in table.get(k, ())]
@@ -119,16 +128,21 @@ class CandidateIndex:
                 # Feeds of one channel: the plain one before HD/SD/ALT, then the shortest id.
                 rank = lambda c: (bool(_FEED.search(_id_keys(c.xmltv_id)[1] or _id_keys(c.xmltv_id)[0])), len(c.xmltv_id))  # noqa: E731
                 hits.sort(key=rank)
-                if len(hits) > 1 and rank(hits[0]) == rank(hits[1]):
-                    return None  # two different channels by this name; don't guess
-                return hits[0]
-        return None
+                return [c for c in hits if rank(c) == rank(hits[0])]
+        return []
 
     def fuzzy(self, targets: list[str], threshold: int, country: str | None = None,
               call_signs: list[str] | None = None) -> tuple[SourceChannel, int] | None:
         """Best candidate by name, or None when nothing is close or the top spot is a tie."""
+        top = self.closest(targets, threshold, country, call_signs)
+        return top[0] if len(top) == 1 else None  # several equally good candidates; don't guess
+
+    def closest(self, targets: list[str], threshold: int, country: str | None = None,
+                call_signs: list[str] | None = None, any_number: bool = False) -> list[tuple[SourceChannel, int]]:
+        """The best candidates by name with how alike they are (0-100): more than one when nothing
+        tells them apart. `any_number`: "Fox Sports 2" fits "Fox Sports 1" too (for `explain`)."""
         if not targets or not self.names:
-            return None
+            return []
         stats: dict[int, list] = {}  # candidate -> [best score, targets it matched]
         for cs in call_signs or []:
             # "WFXT" inside "Fox 25 WFXT Boston" is as good as a name match.
@@ -142,7 +156,7 @@ class CandidateIndex:
         for t in targets:
             digits = set(_DIGITS.findall(t))
             for _, score, pos in process.extract(t, self.names, scorer=fuzz.ratio, score_cutoff=threshold, limit=50):
-                if set(_DIGITS.findall(self.names[pos])) != digits:
+                if not any_number and set(_DIGITS.findall(self.names[pos])) != digits:
                     continue
                 i = self.owner[pos]
                 cc = country_of(self.candidates[i].xmltv_id)
@@ -152,7 +166,7 @@ class CandidateIndex:
                 st[0] = max(st[0], score)
                 st[1].add(t)
         if not stats:
-            return None
+            return []
 
         signs = set(call_signs or [])
 
@@ -164,11 +178,8 @@ class CandidateIndex:
 
         ranked = sorted(stats, key=key, reverse=True)
         top = key(ranked[0])
-        if len(ranked) > 1:
-            runner_up = key(ranked[1])
-            if top[:3] == runner_up[:3] and top[3] - runner_up[3] < 10:
-                return None  # several equally good candidates; don't guess
-        return self.candidates[ranked[0]], int(top[1])
+        tied = [i for i in ranked if (k := key(i))[:3] == top[:3] and top[3] - k[3] < 10]
+        return [(self.candidates[i], int(top[1])) for i in tied]
 
     def best_match(self, channel: OutputChannel, threshold: int) -> tuple[SourceChannel, int] | None:
         """Match one channel against this source alone."""
@@ -213,8 +224,19 @@ def _targets(ch: OutputChannel, hint: dict | None, found: list[SourceChannel]) -
     return out
 
 
-def match_channel(ch: OutputChannel, sources: list[Source], indexes: dict[int, CandidateIndex], threshold: int) -> dict[int, SourceChannel]:
-    """Source id -> the source channel that carries this channel."""
+@dataclass
+class Clues:
+    """What a channel is searched for by."""
+
+    found: dict[int, SourceChannel]  # source id -> its channel by an exact id
+    how: dict[int, str]  # ... and which id that was
+    country: str | None
+    targets: list[str]  # names, most specific first
+    keys: list[str]  # what a station-style id could be called
+    call_signs: list[str]
+
+
+def _clues(ch: OutputChannel, sources: list[Source], indexes: dict[int, CandidateIndex]) -> Clues:
     hint = ch.epg_hint or {}
     call_signs = [c for c in (compact_name(x) for x in _CALL_SIGN.findall(ch.name or "")) if c]
     if hint and call_signs:
@@ -223,14 +245,19 @@ def match_channel(ch: OutputChannel, sources: list[Source], indexes: dict[int, C
             hint = {}  # Dispatcharr's pick is for another station than the name says; don't follow it
     ids = [i for i in (hint.get("tvg_id"), ch.tvg_id) if i and not i.startswith("epgagg.")]
     found: dict[int, SourceChannel] = {}
+    how: dict[int, str] = {}
     for src in sources:
         idx = indexes[src.id]
         hit = None
         if hint.get("tvg_id") and _same_url(hint.get("source_url"), src.location):
             hit = idx.by_ids([hint["tvg_id"]])
+        own = hit is not None
         hit = hit or idx.by_ids(ids)
         if hit:
             found[src.id] = hit
+            how[src.id] = "The guide entry Dispatcharr had for this channel, from this same source" if own else \
+                "Same id as the guide entry Dispatcharr had" if hit.xmltv_id.lower() == (hint.get("tvg_id") or "").lower() else \
+                "Same id as the channel's tvg-id in Dispatcharr"
 
     country = country_of(hint.get("tvg_id")) or country_of(ch.tvg_id)
     if not country:
@@ -239,18 +266,151 @@ def match_channel(ch: OutputChannel, sources: list[Source], indexes: dict[int, C
         ids = [f.xmltv_id for f in found.values()] + [m.xmltv_id for m in ch.mappings]
         seen = Counter(c for c in map(country_of, ids) if c)
         country = seen.most_common(1)[0][0] if seen else None
-    targets = _targets(ch, hint, list(found.values()))
-    keys = _station_keys(ch, hint)
+    return Clues(found, how, country, _targets(ch, hint, list(found.values())), _station_keys(ch, hint), call_signs)
+
+
+def _by_text(idx: CandidateIndex, c: Clues, threshold: int) -> tuple[SourceChannel, int | None] | None:
+    """A source's channel by station or name, for a channel it has no exact id of; with how alike
+    the names are (None: by station)."""
+    if hit := idx.by_station(c.keys, c.country):
+        return hit, None
+    return idx.fuzzy(c.targets, threshold, c.country, c.call_signs)
+
+
+def match_channel(ch: OutputChannel, sources: list[Source], indexes: dict[int, CandidateIndex], threshold: int) -> dict[int, SourceChannel]:
+    """Source id -> the source channel that carries this channel."""
+    c = _clues(ch, sources, indexes)
+    found = dict(c.found)
     for src in sources:
-        if src.id not in found:
-            hit = indexes[src.id].by_station(keys, country)
-            if hit:
-                found[src.id] = hit
-                continue
-            hit = indexes[src.id].fuzzy(targets, threshold, country, call_signs)
-            if hit:
-                found[src.id] = hit[0]
+        if src.id not in found and (hit := _by_text(indexes[src.id], c, threshold)):
+            found[src.id] = hit[0]
     return found
+
+
+# ------------------------------------------------------------------ in words
+
+NEAR = 70  # names less alike than this aren't worth showing as the closest
+SHOWN = 6  # channels it couldn't choose between
+
+
+def _called(c: SourceChannel) -> str:
+    return (c.names or [c.xmltv_id])[0]
+
+
+def _station_words(hit: SourceChannel, keys: list[str]) -> str:
+    base = re.sub(r"\.[a-z]{2,3}$", "", hit.xmltv_id, flags=re.I)
+    station = _id_keys(hit.xmltv_id)[1]
+    if station in keys:
+        return f"Its id names the station, “{re.findall(r'[(]([^()]*)[)]', base)[-1]}”"
+    return f"Its id starts with the channel's name, “{base.split('(')[0]}”"
+
+
+def _sign(idx: CandidateIndex, c: Clues, hit: SourceChannel) -> str | None:
+    """The channel's call sign, when it's in the source channel's name."""
+    return next((x for x in c.call_signs if any(idx.candidates[i] is hit for i in idx.words.get(x, ()))), None)
+
+
+def explain(ch: OutputChannel, sources: list[Source], indexes: dict[int, CandidateIndex], threshold: int) -> dict[int, dict]:
+    """Source id -> {"hit": the channel auto-mapping picks or None, "text": why, "score": how alike
+    the names are when that decided, "candidates": what it could have been, when it picked none}."""
+    c = _clues(ch, sources, indexes)
+    out = {}
+    for src in sources:
+        idx = indexes[src.id]
+        hit, score, near = c.found.get(src.id), None, []
+        if hit:
+            text = c.how[src.id]
+        elif got := _by_text(idx, c, threshold):
+            hit, score = got
+            sign = _sign(idx, c, hit)
+            if score is None:
+                text = _station_words(hit, c.keys)
+            elif sign:
+                text, score = f"Its name has the call sign {sign.upper()}", None
+            else:
+                text = f"Matched by name, {score}% alike"
+        else:
+            text, near = _miss(idx, c, threshold)
+        out[src.id] = {"hit": hit, "text": text, "score": score, "candidates": near[:SHOWN]}
+    return out
+
+
+def _miss(idx: CandidateIndex, c: Clues, threshold: int) -> tuple[str, list[SourceChannel]]:
+    """Why a source has no match, and the channels that came closest."""
+    if not idx.candidates:
+        return "This source has no channels yet", []
+    tied = [x for x, _ in idx.closest(c.targets, threshold, c.country, c.call_signs)] or idx.stations_like(c.keys, c.country)
+    if tied:
+        return "Couldn't choose between these, so it left them", tied
+    if c.country:
+        abroad = idx.stations_like(c.keys) or [x for x, _ in idx.closest(c.targets, threshold, None, c.call_signs)]
+        if abroad:
+            return (f"Another country's channel: its id ends in .{country_of(abroad[0].xmltv_id)}, and this channel's "
+                    f"are .{c.country}"), abroad[:1]
+    if other := idx.closest(c.targets, threshold, c.country, any_number=True):
+        return f"The closest, “{_called(other[0][0])}”, has a different number", [other[0][0]]
+    if (near := idx.closest(c.targets, NEAR, c.country)) and near[0][1] < threshold:
+        return f"The closest name is {near[0][1]}% alike, and {threshold}% is needed", [near[0][0]]
+    return "Nothing like it in this source", []
+
+
+def _sources_and_indexes(s: Session) -> tuple[list[Source], dict[int, CandidateIndex]]:
+    """The sources that are on, best first, with their channels ready to search."""
+    sources = list(s.scalars(select(Source).where(Source.enabled.is_(True)).order_by(Source.priority, Source.id)))
+    return sources, {
+        src.id: CandidateIndex(s.scalars(select(SourceChannel).where(SourceChannel.source_id == src.id)).all())
+        for src in sources
+    }
+
+
+def why(s: Session, ch: OutputChannel, threshold: int) -> list[dict]:
+    """For the Channels page: each source that's on, whether the channel is mapped to it or not, and
+    why. Worked out now, so it covers matches made before; it says when it would do otherwise today."""
+    sources, indexes = _sources_and_indexes(s)
+    mapped = {m.source_id: m for m in ch.mappings}
+    told = explain(ch, sources, indexes, threshold)
+    out = []
+    for src in sources:
+        x, m = told[src.id], mapped.get(src.id)
+        hit, text, near = x["hit"], x["text"], x["candidates"]
+        if m and not (hit and hit.xmltv_id == m.xmltv_id):
+            now = f"would pick {hit.xmltv_id}" if hit else "wouldn't match this source"
+            text = f"Matched earlier. Auto-mapping {now} today" if m.auto else f"Your choice. Auto-mapping {now}"
+            near = []
+        elif hit and not m:
+            text, near = f"{text}. Auto-mapping would add it", [hit]
+        out.append({"source_id": src.id, "source_name": src.name, "xmltv_id": m.xmltv_id if m else None, "text": text,
+                    "candidates": [{"source_id": src.id, "xmltv_id": c.xmltv_id, "names": c.names or [], "icon": c.icon}
+                                   for c in near]})
+    return out
+
+
+def preview(s: Session, threshold: int, saved: int) -> dict:
+    """What another threshold would do: {"names": matches made by name now, "lowest": the least alike
+    of them, "added": what auto-mapping would add, "lost": matches it wouldn't make any more (it
+    leaves the ones there are)}."""
+    sources, indexes = _sources_and_indexes(s)
+    scores, added, lost = [], [], []
+    for ch in s.scalars(select(OutputChannel).where(OutputChannel.selected.is_(True), OutputChannel.ignored.is_(None))
+                        .options(selectinload(OutputChannel.mappings)).order_by(OutputChannel.number, OutputChannel.name)):
+        c = _clues(ch, sources, indexes)
+        mapped = {m.source_id: m for m in ch.mappings}
+        for src in sources:
+            if src.id in c.found:
+                continue
+            idx, m = indexes[src.id], mapped.get(src.id)
+            then = _by_text(idx, c, threshold)
+            row = lambda hit: {"channel": ch.name, "source": src.name, "name": _called(hit[0]), "xmltv_id": hit[0].xmltv_id,  # noqa: E731
+                               "score": hit[1]}
+            if m is None:
+                if then:
+                    added.append(row(then))
+            elif m.auto and (now := _by_text(idx, c, saved)) and now[0].xmltv_id == m.xmltv_id and now[1] is not None \
+                    and not _sign(idx, c, now[0]):  # a call sign fits whatever the threshold
+                scores.append(now[1])
+                if not then or then[0].xmltv_id != m.xmltv_id:
+                    lost.append(row(now))
+    return {"names": len(scores), "lowest": min(scores, default=None), "added": added, "lost": lost}
 
 
 def search_source_channels(s: Session, query: str, source_id: int | None = None, limit: int = 25) -> list[dict]:
@@ -291,14 +451,10 @@ def auto_map(
     Channels the user hasn't ordered by hand are also put back in the source order, in case the
     sources were reordered since they were mapped.
     """
-    sources = s.scalars(select(Source).where(Source.enabled.is_(True)).order_by(Source.priority, Source.id)).all()
+    sources, indexes = _sources_and_indexes(s)
     if not sources:
         return {"created": 0}
     order = {src.id: i for i, src in enumerate(sources)}
-    indexes = {
-        src.id: CandidateIndex(s.scalars(select(SourceChannel).where(SourceChannel.source_id == src.id)).all())
-        for src in sources
-    }
     stmt = (
         select(OutputChannel)
         .where(OutputChannel.selected.is_(True), OutputChannel.ignored.is_(None))

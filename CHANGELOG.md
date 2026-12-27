@@ -38,6 +38,12 @@ Click a programme in the Guide to see how its listing was made, step by step.
   channel or one, and for a game just for those two teams. Try it first, like any rule change. Your fixes
   are listed on the Rules page, where you can remove them, and are part of backups. It also takes a
   team's or league's name to the lists on the Rules page, to rename it.
+- **Why each channel is matched**: click a channel on the Channels page and every source says why it was
+  matched ("Its id names the station, “KGO”") or wasn't (another country's channel, a different number,
+  names not alike enough, or a tie), with a button to use the closest one anyway. It also says when the
+  last build didn't use a source, and why.
+- **Why a channel has its logo**: the logo picker says why Automatic uses the one it does, and not each of
+  the others.
 - **What each source says**: the same details show every source's own version of the listing,
   with the ones that weren't used.
 
@@ -52,6 +58,8 @@ Click a programme in the Guide to see how its listing was made, step by step.
 
 - **Full team names** moved from Settings to the Rules page too, as Team names. They now also help
   match your listings to ESPN's games, not only the `|fullteams` filter.
+- **Auto-map match threshold** moved from Settings to the Channels page, as "How alike names must be",
+  under "How auto-mapping matches channels". It shows what another number would add or drop before you save.
 
 ### Fixed
 

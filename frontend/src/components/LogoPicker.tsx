@@ -62,7 +62,7 @@ export function LogoMark() {
   return <span className="logo-mark" aria-hidden="true" />;
 }
 
-type Option = { key: string; choice: LogoChoice | null; url: string | null; label: string; detail?: string; check?: LogoCheck };
+type Option = { key: string; choice: LogoChoice | null; url: string | null; label: string; detail?: string; check?: LogoCheck; why?: string | null };
 type SourceLogo = LogoChoices["sources"][number];
 
 const year = (at: number | null) => (at ? new Date(at * 1000).getFullYear() : null);
@@ -176,6 +176,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     label: e.newest ? "Gracenote · newer version" : e.sources.map((s) => `${s.name} #${s.rank}${s.enabled ? "" : " (off)"}`).join(", "),
     detail: sourceDetail(e),
     check: e.check,
+    why: e.why,
   }));
   const listed = new Set(fromSources.map((o) => o.key));
   // Gracenote's newer versions go with iptv-org's, in the row of logos from logo sites.
@@ -188,6 +189,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     label: `iptv-org · ${l.name}${l.feed ? ` (${l.feed})` : ""}`,
     detail: [size(l.width, l.height), l.format, l.match === "name" ? "matched by name" : null].filter(Boolean).join(" · "),
     check: l.check,
+    why: l.why,
   }));
   const own: Option[] = [];
   const saved = data.choice;
@@ -232,7 +234,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         <Previews url={o.url} broken={!!o.url && broken.has(o.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
         <span className="logo-tile-label">{o.label}</span>
         {o.detail && <span className="muted small">{o.detail}</span>}
-        {o.key !== "auto" && o.url && o.url === autoUrl && <span className="accent-text small">Automatic uses this</span>}
+        {o.why && <span className={`small ${o.url === autoUrl ? "accent-text" : "muted"}`}>{o.why}</span>}
         {found && <span className={found.error ? "error-text small" : "warn-text small"}>{found.text}</span>}
       </button>
     );
@@ -257,6 +259,11 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         {tile({ key: "auto", choice: null, url: autoUrl, label: "Automatic", detail: autoDetail })}
         {tile({ key: "none", choice: { kind: "none" }, url: null, label: "No logo" })}
       </div>
+
+      <p className="muted small">
+        Automatic uses the first logo that loads and is easy to see on a dark guide, going by the order of the channel's sources.
+        {data.prefer_iptv && " Prefer iptv-org's logos is on, so Gracenote logos come first, then iptv-org's, then the rest."}
+      </p>
 
       <section className="stack-sm">
         <h4>From its sources</h4>

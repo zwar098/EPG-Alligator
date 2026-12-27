@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, Channel, IgnoredSummary, Mapping, Source, SourceChannel } from "../api";
+import { api, Channel, IgnoredSummary, Mapping, MappingWhy, Source, SourceChannel } from "../api";
 import LogoPicker, { LogoThumb, logoHow } from "./LogoPicker";
+import MatchSettings from "./MatchSettings";
 import { SortHandle, moved, useSortable } from "./Sortable";
-import { Badge, ErrorNote, useAction, useApi, useDebounced } from "./ui";
+import { Badge, ErrorNote, plural, useAction, useApi, useDebounced } from "./ui";
 
 const MANUAL_TIP = "Mapped by hand: automatic mapping after source downloads skips this channel, and reordering sources keeps its order. Run Auto-Mapping can still add a source it's missing, at the end.";
 
@@ -125,6 +126,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
           Sync from Dispatcharr
         </button>
       </div>
+      {!compact && <MatchSettings />}
       {note && <div className="note note-ok">{note}</div>}
       {!!ignored.data?.count && (
         <div className="muted small">
@@ -213,13 +215,17 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
   const [q, setQ] = useState(channel.name);
   const dq = useDebounced(q);
   const results = useApi<SourceChannel[]>(sourceId ? `/api/sources/${sourceId}/channels?q=${encodeURIComponent(dq)}&limit=15` : null);
+  const why = useApi<MappingWhy[]>(`/api/channels/${channel.id}/why`);
   const save = useAction();
   const dirty = useMemo(() => JSON.stringify(items.map((m) => [m.source_id, m.xmltv_id])) !== JSON.stringify(channel.mappings.map((m) => [m.source_id, m.xmltv_id])), [items, channel]);
   const sourceName = (id: number) => sources.find((s) => s.id === id)?.name ?? `Source ${id}`;
 
   const sortable = useSortable(items.length, (from, to) => setItems((list) => moved(list, from, to)));
 
-  const add = (sc: SourceChannel) => {
+  const reason = (m: Mapping) => (why.data ?? []).find((w) => w.source_id === m.source_id && w.xmltv_id === m.xmltv_id);
+  const without = (why.data ?? []).filter((w) => !w.xmltv_id && !items.some((m) => m.source_id === w.source_id));
+
+  const add = (sc: Pick<SourceChannel, "source_id" | "xmltv_id" | "names">) => {
     const m: Mapping = { source_id: sc.source_id, source_name: sourceName(sc.source_id), xmltv_id: sc.xmltv_id, names: sc.names, rank: items.length, auto: false };
     const existing = items.findIndex((x) => x.source_id === sc.source_id);
     if (existing >= 0) {
@@ -239,6 +245,7 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
     save.run(async () => {
       await api.put(`/api/channels/${channel.id}/mappings`, { mappings: items.map(({ source_id, xmltv_id }) => ({ source_id, xmltv_id })) });
       onSaved();
+      why.reload();
     });
 
   return (
@@ -289,11 +296,43 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
                 <div className="muted small">
                   <code>{m.xmltv_id}</code> {m.auto && <Badge tone="info">auto</Badge>}
                 </div>
+                {reason(m) ? (
+                  <>
+                    <div className="small">{reason(m)!.text}</div>
+                    {reason(m)!.build && <div className="small warn-text">{reason(m)!.build}</div>}
+                  </>
+                ) : (
+                  why.data && <div className="muted small">Your choice, not saved yet</div>
+                )}
               </div>
               <button className="icon-btn" onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="Remove">×</button>
             </li>
           ))}
         </ol>
+        <ErrorNote error={why.error} />
+        {without.length > 0 && (
+          <details className="unmatched">
+            <summary>{plural(without.length, "source")} without this channel, and why</summary>
+            <ul>
+              {without.map((w) => (
+                <li key={w.source_id}>
+                  <strong>{w.source_name}</strong>
+                  <div className="small muted">{w.text}</div>
+                  {w.candidates.map((c) => (
+                    <div key={c.xmltv_id} className="row gap small">
+                      <span className="grow">
+                        {c.names[0] ?? c.xmltv_id} <code>{c.xmltv_id}</code>
+                      </span>
+                      <button className="btn small" title="Adds it to the sources above; Save mapping keeps it" onClick={() => add(c)}>
+                        {w.candidates.length > 1 ? "Use this one" : "Use it anyway"}
+                      </button>
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
       <div className="stack-sm">

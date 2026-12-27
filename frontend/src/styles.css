@@ -356,6 +356,16 @@ textarea { resize: vertical; }
 .rule-control svg { display: block; }
 .rule-fold { border-top: 1px solid var(--line); padding: 10px 0 2px 20px; align-self: stretch; text-align: left; }
 .save-bar { position: sticky; bottom: 12px; z-index: 5; margin-top: 16px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--panel-2); border: 1px solid var(--accent); border-radius: var(--radius); }
+.match-settings { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
+.match-settings summary, .unmatched summary { cursor: pointer; }
+.match-settings p { margin: 0; }
+.match-settings .link-btn { align-self: center; }
+.match-settings > div { margin-top: 10px; }
+.match-settings ol, .match-settings ul { margin: 4px 0; padding-left: 22px; }
+.match-settings ul { max-height: 30vh; overflow: auto; }
+.match-settings input[type="number"] { width: 70px; }
+.unmatched { margin-top: 10px; }
+.unmatched ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }
 .rule.fix-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fix-gone { opacity: 0.55; text-decoration: line-through; }
 .fix-choice { display: flex; flex-direction: column; gap: 8px; border: none; padding: 0; margin: 0; min-width: 0; }

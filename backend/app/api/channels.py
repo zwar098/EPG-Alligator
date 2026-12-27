@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import auth, logos, scheduler, settings_store
+from .. import automap as matching
 from ..automap import auto_map, follow_source_order, search_source_channels
 from ..db import get_session
-from ..models import ChannelMapping, OutputChannel, Source, SourceChannel
+from ..models import ChannelMapping, OutputChannel, OutputProgramme, Source, SourceChannel
 
 router = APIRouter(prefix="/api/channels", dependencies=[Depends(auth.require_user)])
 
@@ -204,6 +206,34 @@ def automap(body: AutoMapBody, s: Session = Depends(get_session)):
     return result
 
 
+@router.get("/automap/preview")
+def automap_preview(threshold: int = Query(ge=50, le=100), s: Session = Depends(get_session)):
+    """What auto-mapping would do with this match threshold, before it's saved."""
+    return matching.preview(s, threshold, int(settings_store.get(s, "auto_map_threshold") or 88))
+
+
+@router.get("/{channel_id}/why")
+def why(channel_id: int, s: Session = Depends(get_session)):
+    """Why the channel is mapped to each source or not, and which ones the last build didn't use."""
+    ch = _channel(s, channel_id)
+    told = matching.why(s, ch, int(settings_store.get(s, "auto_map_threshold") or 88))
+    # A build notes the sources it skipped with every listing of the channel.
+    steps = s.scalar(select(func.json_extract(OutputProgramme.data, "$._steps"))
+                     .where(OutputProgramme.channel_id == ch.id).limit(1))
+    skipped = {}
+    for x in json.loads(steps or "[]"):
+        d = x.get("x") or {}
+        if x["r"] == "left_out":
+            skipped[d.get("source")] = ("The last build left it out: its schedule matches the other sources only "
+                                        f"{d.get('agree', 0)}% of the time. It may be the wrong channel, or need a time offset")
+        elif x["r"] == "stale":
+            skipped[d.get("source")] = "The last build didn't use it: it hadn't updated lately"
+    on = {x["source_id"] for x in told}
+    off = [{"source_id": m.source_id, "source_name": "", "xmltv_id": m.xmltv_id, "text": "This source is switched off",
+            "candidates": []} for m in ch.mappings if m.source_id not in on]
+    return [{**x, "build": skipped.get(x["source_id"]) if x["xmltv_id"] else None} for x in told + off]
+
+
 @router.get("/source-search")
 def source_search(q: str = "", source_id: int | None = None, limit: int = 25, s: Session = Depends(get_session)):
     return search_source_channels(s, q, source_id, min(limit, 200))
@@ -249,6 +279,8 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
                 entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
     current = _logos(s, [ch])[ch.id]
     auto = logos.for_channels(s, [ch], automatic=True)[ch.id]  # for the Automatic tile
+    for url, e in by_url.items():
+        e["why"] = logos.why_not(url, auto, on=any(x["enabled"] for x in e["sources"]))
     return {
         "choice": ch.logo,
         "current": _logo_out(current, ch.logo),
@@ -256,7 +288,7 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
         "sources": list(by_url.values()),
         "unmapped": [{"source_id": m.source_id, "name": sources[m.source_id].name, "rank": i + 1}
                      for i, m in enumerate(ch.mappings) if m.source_id in sources and not icons.get((m.source_id, m.xmltv_id))],
-        "iptv": [{**m, "check": logos.check_info(m["url"])}
+        "iptv": [{**m, "check": logos.check_info(m["url"]), "why": logos.why_not(m["url"], auto, iptv=True, fill=prefs.fill)}
                  for m in logos.iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name])],
         "iptv_list": logos.iptv_status(),
         "dispatcharr": f"/api/channels/{ch.id}/dispatcharr-logo" if ch.dispatcharr_logo_id else None,

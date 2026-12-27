@@ -95,6 +95,7 @@ class Resolved:
     # an older design), "prefer_iptv" (Prefer iptv-org's logos) or "fill" (Fill in missing logos
     # from iptv-org).
     via: str | None = None
+    ranked: tuple[str, ...] = ()  # automatic: every logo it chose from, best-ranked first
 
 
 Check = dict  # {"ok": loads as an image, "dark": dark artwork on a see-through background, "at": when}
@@ -290,12 +291,33 @@ def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: C
                **{u: v for u, v in via.items() if u not in gracenote}}
     if via:
         url = best(list(via), info)
-        return Resolved(url, "auto", note, via[url])
+        return Resolved(url, "auto", note, via[url], tuple(via))
     if fill and iptv is not None:
         found = iptv()
         if found:
-            return Resolved(best([f["url"] for f in found], info), "fill", note, "fill")
+            urls = [f["url"] for f in found]
+            return Resolved(best(urls, info), "fill", note, "fill", tuple(urls))
     return Resolved(None, "missing", note)
+
+
+def why_not(url: str, auto: Resolved, *, on: bool = True, iptv: bool = False, fill: bool = True) -> str | None:
+    """Why automatic gives a channel the logo it does, or not this one, for the logo picker. None
+    when what its check found (hard to see, doesn't load) says it already. `on`: a source that has
+    it is on; `iptv`: it's from iptv-org's list."""
+    check = check_info(url)
+    if url == auto.url:
+        if not readable(check):
+            return "Automatic uses this: no other is easier to see"
+        return "Automatic uses this: the best-ranked logo" + ("" if auto.ranked[:1] == (url,) else " that's easy to see")
+    if not readable(check):
+        return None
+    if url in auto.ranked:
+        return "Not used: ranked lower"
+    if not on:
+        return "Not used: its source is off"
+    if iptv:
+        return "Not used: its sources have a logo" if fill or auto.url else "Not used: filling in from iptv-org is off"
+    return "Not used: a newer version is"
 
 
 def icon_lookup(s, channels) -> dict[tuple[int, str], str]:

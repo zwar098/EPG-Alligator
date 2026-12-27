@@ -222,6 +222,20 @@ export type Channel = {
 };
 
 /** A channel's logo choice (see backend logos.py); null is automatic. */
+/** Why a channel is mapped to a source, or isn't. */
+export type MappingWhy = {
+  source_id: number;
+  source_name: string;
+  xmltv_id: string | null; // what it's mapped to; null: not mapped to this source
+  text: string;
+  build: string | null; // why the last build didn't use it
+  candidates: { source_id: number; xmltv_id: string; names: string[]; icon: string | null }[]; // what it could be, when not mapped
+};
+
+/** What another match threshold would do. */
+type NameMatch = { channel: string; source: string; name: string; xmltv_id: string; score: number | null };
+export type MatchPreview = { names: number; lowest: number | null; added: NameMatch[]; lost: NameMatch[] };
+
 export type LogoChoice =
   | { kind: "source"; source_id: number; xmltv_id: string; twin?: boolean }
   | { kind: "upload"; file: string }
@@ -243,7 +257,7 @@ export type ChannelLogo = {
 /** What checking a logo found: whether it loads, and whether it's dark artwork on a see-through background. */
 export type LogoCheck = { ok: boolean; dark: boolean | null; at: number } | null;
 
-export type IptvLogo = { url: string; width: number | null; height: number | null; format: string | null; feed: string | null; channel: string; name: string; match: "id" | "name"; check: LogoCheck };
+export type IptvLogo = { url: string; width: number | null; height: number | null; format: string | null; feed: string | null; channel: string; name: string; match: "id" | "name"; check: LogoCheck; why: string | null };
 
 export type LogoChoices = {
   choice: LogoChoice | null;
@@ -265,6 +279,7 @@ export type LogoChoices = {
     /** When Gracenote uploaded it (Unix time); its series: made for dark ("d") or light ("l") backgrounds. */
     uploaded: number | null;
     series: "d" | "l" | null;
+    why: string | null; // why automatic uses it, or not
     check: LogoCheck;
     sources: { id: number; name: string; rank: number; enabled: boolean }[];
   }[];
