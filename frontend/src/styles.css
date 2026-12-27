@@ -338,8 +338,9 @@ textarea { resize: vertical; }
 .rules { display: flex; flex-direction: column; }
 .rule-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; padding: 0 50px 8px 0; }
 .rule-reset { margin-left: 8px; }
-.rule { border-top: 1px solid var(--line); padding: 10px 0; display: grid; grid-template-columns: minmax(0, 1fr) 60px 36px; column-gap: 14px; align-items: center; }
-.rule.target { margin: 0 -10px; padding-left: 10px; padding-right: 10px; box-shadow: inset 3px 0 0 var(--accent); background: var(--bg-2); }
+.rule { position: relative; border-top: 1px solid var(--line); padding: 10px 0; display: grid; grid-template-columns: minmax(0, 1fr) 60px 36px; column-gap: 14px; align-items: center; }
+.rule-mark { position: absolute; inset: 0 -10px; pointer-events: none; background: rgb(79 140 255 / 0.12); box-shadow: inset 3px 0 0 var(--accent); animation: rule-mark 1s ease-out 2s forwards; }
+@keyframes rule-mark { to { opacity: 0; } }
 .rule-name { background: none; border: none; padding: 0; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; width: 100%; display: flex; }
 .rule-name:hover { color: var(--accent); }
 .rule-arrow { flex: none; width: 20px; color: var(--muted); font-weight: 400; font-size: 18px; line-height: 20px; margin-left: -4px; margin-right: 4px; }

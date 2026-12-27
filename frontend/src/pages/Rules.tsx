@@ -118,7 +118,7 @@ export default function Rules() {
               foldable={filter === "all" && !words && !!data.data?.counted}
               target={target}
               row={(r) => (
-                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} />
+                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} visit={key} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} />
               )}
             />
           </section>
@@ -152,7 +152,8 @@ export default function Rules() {
 type RowProps = {
   r: Rule;
   counted: boolean;
-  target: boolean;
+  target: boolean; // linked to: open, and highlighted for a moment
+  visit: string; // changes each time a link is followed
   build: number;
   onOpen: (id: number) => void;
   settings: RuleSettings;
@@ -179,7 +180,7 @@ function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: 
 
 // One rule: its name and a sentence, how many listings it changed, and its switch or a link to its
 // setting. Everything else opens below.
-function RuleRow({ r, counted, target, build, onOpen, settings, draft, onChange }: RowProps) {
+function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange }: RowProps) {
   const [open, setOpen] = useState(target);
   const [list, setList] = useState(false);
   const text = useRef<HTMLTextAreaElement>(null);
@@ -216,7 +217,8 @@ function RuleRow({ r, counted, target, build, onOpen, settings, draft, onChange 
   const resets = (r.switch?.numbers ?? []).filter((n) => String(draft[n.key] ?? settings[n.key]) !== String(n.default));
 
   return (
-    <div id={r.id} className={`rule ${target ? "target" : ""}`}>
+    <div id={r.id} className="rule">
+      {target && <span key={visit} className="rule-mark" aria-hidden="true" />}
       <div className="rule-main">
         <button className="rule-name" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="rule-arrow" aria-hidden="true">{open ? "▾" : "▸"}</span>
