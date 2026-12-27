@@ -74,6 +74,8 @@ DEFAULTS: dict[str, Any] = {
     "logo_fill_iptv": True,
     "logo_newest_gracenote": False,  # Gracenote logos' newest versions (logos.find_newest)
     "logo_prefer_iptv": False,  # iptv-org's logos ahead of the sources' non-Gracenote ones
+    "logo_stations": False,  # local stations' own logos ahead of their network's (stationlogos.py)
+    "logo_background": "dark",  # the player's guide the logos are for: dark | light
     "dispatcharr_epg_source_name": "EPG Alligator",
     "dispatcharr_epg_source_id": None,
     # Output formatting

@@ -5,12 +5,13 @@ import json
 import time
 from datetime import datetime, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from lxml import etree
 from sqlalchemy import select
 
-from app import backup, config, db, logos, pipeline, scheduler, settings_store
+from app import backup, config, db, logos, pipeline, scheduler, settings_store, stationlogos
 from app.models import ChannelMapping, OutputChannel, Source, SourceChannel
 from app.sources.ingest import refresh_source
 
@@ -406,9 +407,131 @@ def test_measuring_logos():
     assert not hard(((30, 15, 170, 45), BLACK), background=WHITE)  # black lettering on a white box
     assert hard(((5, 5, 195, 55), NAVY), ((150, 5, 153, 55), WHITE))  # a sliver of white is no help
     assert not hard(((5, 10, 150, 50), RED), ((160, 10, 195, 50), BLACK))  # a little black beside it
-    assert logos.measure(png((0, 0, 0, 255))) == {"ok": True, "dark": True}
-    assert logos.measure(b"<!DOCTYPE html><html>GitHub</html>") == {"ok": False, "dark": None}  # a web page
-    assert logos.measure(SVG) == {"ok": True, "dark": None}
+    assert logos.measure(png((0, 0, 0, 255))) == {"ok": True, "dark": True, "light": False}
+    assert logos.measure(b"<!DOCTYPE html><html>GitHub</html>") == {"ok": False, "dark": None, "light": None}  # a web page
+    assert logos.measure(SVG) == {"ok": True, "dark": None, "light": None}
+
+
+def test_measuring_logos_for_a_light_guide():
+    hard = lambda *shapes, **kw: logos.measure(drawn(*shapes, **kw))["light"]  # noqa: E731
+    assert hard(((10, 10, 190, 50), WHITE))  # white on see-through
+    for colour in (BLACK, NAVY, RED, (255, 200, 0, 255)):  # gold too
+        assert not hard(((10, 10, 190, 50), colour))
+    assert hard(((5, 10, 45, 50), RED), ((60, 10, 195, 50), WHITE))  # white lettering beside a red emblem
+    assert not hard(((5, 5, 195, 55), NAVY), ((30, 15, 170, 45), WHITE))  # white lettering on a navy box
+    assert not hard(((30, 15, 170, 45), BLACK), background=WHITE)  # a white box with black lettering
+    # An emblem edged in white beside white lettering ("NBC 10"): no box behind it.
+    assert hard(((5, 5, 60, 55), WHITE), ((10, 10, 55, 50), RED), ((70, 5, 125, 55), WHITE), ((135, 5, 195, 55), WHITE))
+
+
+def test_logos_for_a_light_guide(monkeypatch):
+    gracenote(monkeypatch, HISTORIES)
+    dark, light = FOX.format("d", "ab"), FOX.format("l", "ab")
+    assert logos.twin(dark, light=True) == light and logos.twin(light, light=True) is None
+    icons = {(1, "a"): dark, (2, "b"): "https://b/logo.png"}
+    found = {dark: {"ok": True, "dark": False, "light": True}}
+    pick = lambda choice=None, **kw: resolve(choice, icons=icons, info=lambda u: found.get(u), **{"light": True, **kw}).url  # noqa: E731
+    assert pick() == "https://b/logo.png" and pick(light=False) == dark
+    found[light] = {"ok": True, "dark": True, "light": False}
+    assert pick() == light and pick(light=False) == dark
+    # A version picked for one background stays, whatever the setting.
+    choice = {"kind": "source", "source_id": 1, "xmltv_id": "a", "twin": "light"}
+    assert logos.clean_choice(choice) == choice and pick(choice, light=False) == pick(choice) == light
+    # The newest: CBS's 2020 design was only made for light backgrounds.
+    assert logos.newest_logos(CBS.format("d", "aa"), light=True) == [CBS.format("l", "ac")]
+    assert logos.logo_kind(CBS.format("l", "ac"), CBS.format("d", "aa"), light=True) == "newest"
+    assert logos.newest_logos(TNT4.format("d", "aa"), light=True) == [TNT4.format("l", "ae")]
+
+
+# ------------------------------------------------------------------ local stations
+
+US = "countries/united-states/us-local/"
+STATION_FILES = [US + f for f in (
+    "abc-7-wabc-us.png", "nbc-10-wbts-cd-us.png", "abc-13-wham-us.png", "cw/cw-wham-dt2-us.png", "abc-7-kgo-us.png",
+    "abc-13-ktnv-hz-us.png", "abc-13-ktnv-us.png", "univision-us.png")] + ["countries/united-states/abc-us.png", "README.md"]
+
+
+@pytest.fixture
+def stations(dirs):
+    (dirs / "station-logos.json").write_text(json.dumps({"fetched_at": 1, "stations": stationlogos.build(STATION_FILES)}), encoding="utf-8")
+
+
+def files(name):
+    return [m["url"].rsplit("/", 1)[1] for m in stationlogos.listed(name)]
+
+
+def test_a_stations_logos_are_found_by_call_sign(stations):
+    assert files("ABC - New York, NY (WABC)") == files("US: WABC New York HD") == ["abc-7-wabc-us.png"]
+    assert files("NBC - Boston, MA (WBTS)") == files("NBC 10 (WBTS-CD)") == ["nbc-10-wbts-cd-us.png"]
+    assert files("ABC - Las Vegas (KTNV)") == ["abc-13-ktnv-us.png", "abc-13-ktnv-hz-us.png"]  # the plain one first
+    # A station on two networks: the channel's own.
+    assert files("CW - Rochester (WHAM)") == ["cw-wham-dt2-us.png"] and files("ABC - Rochester (WHAM)") == ["abc-13-wham-us.png"]
+    assert files("MeTV - New York (WABC)") == files("NBC - New York (WABC)") == []  # not the station's main channel
+    assert files("ABC") == files("WEST Coast ABC") == files("HBO (WEST)") == files("KIDS TV") == files("ABC (WZZZ)") == []
+
+
+def test_a_sources_logo_that_names_the_station(stations):
+    network, own = "https://e.tmsimg.com/s10003_ld_h15_ac.png", "https://x/?u=https%3A%2F%2Fr.com%2FABC-WFTS-Tampa.png"
+    assert stationlogos.own_logos("ABC - Tampa, FL (WFTS)", [network, own]) == [own]
+    assert stationlogos.own_logos("ABC", [network, own]) == []
+    assert stationlogos.names_station("https://l/abc7wabcnewyorkny.png", "WABC")
+    assert not stationlogos.names_station("https://l/cbslosangeles.png", "WCBS")  # another city's
+    assert stationlogos.names_station("https://l/ABC%207%20-%20KGO.png", "KGO")
+    assert not stationlogos.names_station("https://l/bangkgold.png", "KGO")
+    # Automatic: ahead of the network's, if it's easy to see; the setting is named only when it's its doing.
+    icons = {(1, "a"): network, (2, "b"): own}
+    kw = {"icons": icons, "stations": lambda urls: stationlogos.own_logos("ABC - Tampa, FL (WFTS)", urls)}
+    got = resolve(None, **kw)
+    assert (got.url, got.via) == (own, "station")
+    got = resolve(None, info=lambda u: {"ok": True, "dark": u == own}, **kw)
+    assert (got.url, got.via) == (network, None)
+    got = resolve(None, info=lambda u: {"ok": True, "dark": u == network}, **kw)
+    assert (got.url, got.via) == (own, None)
+    assert resolve({"kind": "none"}, **kw).url is None
+
+
+def test_the_station_list_is_downloaded_once_a_day(dirs, monkeypatch):
+    replies = [httpx.Response(200, json={"tree": [{"path": p} for p in STATION_FILES]}), httpx.Response(403), httpx.Response(200, json={"tree": []})]
+    real = httpx.Client
+    monkeypatch.setattr(stationlogos.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(
+        lambda r: replies.pop(0)), headers=kw.get("headers")))
+    assert stationlogos.refresh() is True and stationlogos.refresh() is False  # fresh enough
+    assert stationlogos.status()["stations"] == 5
+    assert stationlogos.refresh(force=True) is False and stationlogos.refresh(force=True) is False  # refused, then empty
+    assert not replies and stationlogos.status()["stations"] == 5  # the list here is kept
+
+
+def test_station_logos_and_the_background_in_the_app(client, stations):
+    c, builds = client
+    with db.session_scope() as s:
+        s.get(OutputChannel, 1).name = "ABC - New York, NY (WABC)"
+    logo = lambda: c.get("/api/guide").json()["channels"][0]  # noqa: E731
+    data = c.get("/api/channels/1/logos").json()
+    assert [m["name"] for m in data["stations"]] == ["WABC"] and "is off" in data["stations"][0]["why"]
+    assert logo()["logo"] == "https://g/espn.png" and data["background"] == c.get("/api/status").json()["logo_background"] == "dark"
+    assert c.put("/api/settings", json={"logo_stations": True, "logo_background": "light"}).status_code == 200 and builds
+    assert logo()["logo"].endswith("/abc-7-wabc-us.png") and logo()["logo_via"] == "station"
+    data = c.get("/api/channels/1/logos").json()
+    assert data["background"] == "light" and "Automatic uses this" in data["stations"][0]["why"]
+    with db.session_scope() as s:
+        assert any(u.endswith("/abc-7-wabc-us.png") for u in logos.candidate_urls(s))
+    assert c.put("/api/settings", json={"logo_background": "blue"}).status_code == 400
+
+
+def test_a_server_that_refuses_programs_isnt_a_broken_logo(client, monkeypatch):
+    c, _ = client
+    logos._save_checks({"https://g/espn.png": {"ok": True, "dark": True, "at": 1, "v": 1}})
+    calls = []
+    def reply(request):  # noqa: E306
+        calls.append(str(request.url))
+        return httpx.Response(403, text="Please respect our robot policy https://w.wiki/4wJS when crawling us.")
+    serve(monkeypatch, reply)
+    scheduler.job_check_logos()
+    check = logos.check_info("https://g/espn.png")
+    assert (check["ok"], check["dark"], check["refused"]) == (True, True, True)  # as it was found before
+    calls.clear()
+    scheduler.job_check_logos()
+    assert not calls  # not asked again this week
 
 
 def test_busy_servers_are_asked_again():

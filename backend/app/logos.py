@@ -5,7 +5,8 @@ logo, or one of:
 
 - {"kind": "source", "source_id", "xmltv_id"}: that source's logo, whatever its address becomes.
   If the channel stops being mapped to it, or it no longer has a logo, the channel goes back to
-  automatic and the page says so. With "twin": true, its Gracenote version for dark backgrounds.
+  automatic and the page says so. With "twin": true, its Gracenote version for dark backgrounds;
+  with "twin": "light", the one for light backgrounds.
 - {"kind": "upload", "file"}: an image uploaded here, kept in LOGOS_DIR and served at /logos/.
   The guide links it through the app's address (Settings: public_base_url).
 - {"kind": "url", "url"} / {"kind": "iptv", "url"}: an address typed in, or one of iptv-org's.
@@ -17,9 +18,13 @@ With "Fill in missing logos" on, a channel left without one by its sources gets 
 day (refresh_iptv) and kept in IPTV_DIR.
 
 Each logo the channels can use is checked in the background (check_logos): whether it loads as an
-image, and whether it's dark artwork on a see-through background, which disappears on the dark
-guides most players have. Automatic prefers the best-ranked readable one; a Gracenote logo made for
-light backgrounds ("_ll_") brings its twin made for dark ones ("_ld_") once a check finds it.
+image, and whether its artwork would disappear on a dark guide, or on a light one. Automatic prefers
+the best-ranked readable one, for the background picked in Settings (logo_background; `light` below).
+A Gracenote logo made for the other background brings its twin made for this one ("_ld_" for dark,
+"_ll_" for light) once a check finds it.
+
+With "Use local stations' own logos" on, a channel with a call sign in its name gets its station's
+logo ahead of the network's (stationlogos.py).
 
 The app never sets logos in Dispatcharr. Dispatcharr's own logo for a channel is only shown beside
 these, for comparison.
@@ -73,7 +78,7 @@ def clean_choice(choice: Any) -> dict | None:
         sid, xid = choice.get("source_id"), choice.get("xmltv_id")
         if not isinstance(sid, int) or not isinstance(xid, str) or not xid:
             raise LogoError("A source logo needs the source and its channel")
-        return {"kind": "source", "source_id": sid, "xmltv_id": xid, **({"twin": True} if choice.get("twin") else {})}
+        return {"kind": "source", "source_id": sid, "xmltv_id": xid, **({"twin": "light" if choice["twin"] == "light" else True} if choice.get("twin") else {})}
     if kind == "upload":
         name = choice.get("file")
         if not isinstance(name, str) or not _UPLOAD_NAME.match(name) or not (config.LOGOS_DIR / name).is_file():
@@ -92,13 +97,16 @@ class Resolved:
     note: str | None = None  # why the choice couldn't be followed, or what's needed for it
     # The logo setting that gave it in place of the source's own: "newest" or "newest_dark" (Use the
     # newest Gracenote logos: its newest design, or the newest made for dark backgrounds when that's
-    # an older design), "prefer_iptv" (Prefer iptv-org's logos) or "fill" (Fill in missing logos
+    # an older design; "newest_light" with light backgrounds preferred), "station" (Use local
+    # stations' own logos), "prefer_iptv" (Prefer iptv-org's logos) or "fill" (Fill in missing logos
     # from iptv-org).
     via: str | None = None
     ranked: tuple[str, ...] = ()  # automatic: every logo it chose from, best-ranked first
 
 
-Check = dict  # {"ok": loads as an image, "dark": dark artwork on a see-through background, "at": when}
+# {"ok": loads as an image, "dark": hard to see on a dark guide, "light": on a light one (None: not
+# known), "at": when}
+Check = dict
 
 # Gracenote (tmsimg.com) keeps each station's logos through the years in two series, one made for
 # dark backgrounds ("ld") and one for light ("ll"), each versioned aa, ab, ac... The two series are
@@ -148,26 +156,30 @@ def _no_history(station: str) -> dict | None:
     return None
 
 
-def twin(url: str | None, history: Callable[[str], dict | None] | None = None) -> str | None:
+def twin(url: str | None, history: Callable[[str], dict | None] | None = None, light: bool = False) -> str | None:
     """A Gracenote logo for light backgrounds' version for dark ones: the dark-series logo uploaded
-    with it. None for any other logo, or while the station's history isn't known."""
+    with it (`light`: the other way round). None for any other logo, one already made for that
+    background, or while the station's history isn't known."""
+    have, want = ("d", "l") if light else ("l", "d")
     parts = gracenote_parts(url)
-    if not parts or parts[1] != "l":
+    if not parts or parts[1] != have:
         return None
     station, _, code = parts
     rec = (history or gracenote_history)(station)
-    when = ((rec or {}).get("l") or {}).get(code)
+    when = ((rec or {}).get(have) or {}).get(code)
     if when is None:
         return None
-    near = [(abs(at - when), c) for c, at in ((rec or {}).get("d") or {}).items() if abs(at - when) <= TWIN_WITHIN]
-    return gracenote_url(station, "d", min(near)[1]) + _query(url) if near else None
+    near = [(abs(at - when), c) for c, at in ((rec or {}).get(want) or {}).items() if abs(at - when) <= TWIN_WITHIN]
+    return gracenote_url(station, want, min(near)[1]) + _query(url) if near else None
 
 
-def newest_logos(url: str, history: Callable[[str], dict | None] | None = None) -> list[str]:
+def newest_logos(url: str, history: Callable[[str], dict | None] | None = None, light: bool = False) -> list[str]:
     """With "Use the newest Gracenote logos": a Gracenote logo's station's newest design (its
     dark-background version first, when it has one), then the newest version made for dark
     backgrounds if that's an older design (the newest is often only made for light backgrounds,
-    like CBS's 2020 logo). The logo itself for any other logo, or while the history isn't known."""
+    like CBS's 2020 logo). `light`: light backgrounds in place of dark. The logo itself for any
+    other logo, or while the history isn't known."""
+    want = "l" if light else "d"
     parts = gracenote_parts(url)
     rec = (history or gracenote_history)(parts[0]) if parts else None
     if not rec:
@@ -176,13 +188,13 @@ def newest_logos(url: str, history: Callable[[str], dict | None] | None = None) 
     versions = [(at, s, c) for s in ("d", "l") for c, at in (rec.get(s) or {}).items()]
     if not versions:
         return [url]
-    at, series, code = max(versions, key=lambda v: (v[0], v[1] == "d"))
+    at, series, code = max(versions, key=lambda v: (v[0], v[1] == want))
     newest = gracenote_url(station, series, code) + _query(url)
     out = [newest]
-    if series == "l" and (t := twin(newest, history)):
+    if series != want and (t := twin(newest, history, light)):
         out.insert(0, t)
-    dark = [(a, c) for a, s, c in versions if s == "d"]
-    if dark and (d := gracenote_url(station, "d", max(dark)[1]) + _query(url)) not in out:
+    made = [(a, c) for a, s, c in versions if s == want]
+    if made and (d := gracenote_url(station, want, max(made)[1]) + _query(url)) not in out:
         out.append(d)
     return out
 
@@ -194,25 +206,27 @@ def uploaded(url: str | None, history: Callable[[str], dict | None] | None = Non
     return ((rec or {}).get(parts[1]) or {}).get(parts[2]) if parts else None
 
 
-def logo_kind(url: str, given: str, history: Callable[[str], dict | None] | None = None) -> str:
+def logo_kind(url: str, given: str, history: Callable[[str], dict | None] | None = None, light: bool = False) -> str:
     """How a candidate relates to the logo a source gives (`given`): "given" itself, its "twin"
     (the version for dark backgrounds uploaded with it), Gracenote's "newest" design (or its dark
-    twin), or "newest_dark", the newest made for dark backgrounds when that's an older design."""
+    twin), or "newest_dark", the newest made for dark backgrounds when that's an older design.
+    `light`: "newest_light", the same for light backgrounds."""
     if url == given:
         return "given"
-    if url == twin(given, history):
+    if url in (twin(given, history), twin(given, history, True)):
         return "twin"
     parts = gracenote_parts(given)
     rec = (history or gracenote_history)(parts[0]) if parts else None
     latest = max((at for s in ("d", "l") for at in ((rec or {}).get(s) or {}).values()), default=None)
     when = uploaded(url, history)
-    return "newest_dark" if latest and when and latest - when > TWIN_WITHIN else "newest"
+    older = latest and when and latest - when > TWIN_WITHIN
+    return ("newest_light" if light else "newest_dark") if older else "newest"
 
 
-def readable(check: Check | None) -> bool:
-    """Loads, and isn't dark artwork on a see-through background (lost on a dark guide). Not checked
-    yet counts as readable."""
-    return check is None or (bool(check.get("ok")) and not check.get("dark"))
+def readable(check: Check | None, light: bool = False) -> bool:
+    """Loads, and doesn't disappear on a dark guide (`light`: a light one). Not checked yet counts as
+    readable."""
+    return check is None or (bool(check.get("ok")) and not check.get("light" if light else "dark"))
 
 
 def loads(check: Check | None) -> bool:
@@ -224,18 +238,18 @@ def _no_checks(url: str) -> Check | None:
 
 
 def source_logos(url: str, info: Callable[[str], Check | None] = _no_checks,
-                 newest: Callable[[str], list[str]] | None = None) -> list[str]:
-    """A source's logo as candidates: its dark-background twin first, once a check found it, then
-    itself. `newest`: with "Use the newest Gracenote logos", newest_logos in their place."""
+                 newest: Callable[[str], list[str]] | None = None, light: bool = False) -> list[str]:
+    """A source's logo as candidates: its twin for dark backgrounds (`light`: light ones) first, once
+    a check found it, then itself. `newest`: with "Use the newest Gracenote logos", newest_logos in their place."""
     if newest is not None and (found := newest(url)) != [url]:
         return found
-    t = twin(url)
+    t = twin(url, light=light)
     return [t, url] if t and info(t) is not None and loads(info(t)) else [url]
 
 
-def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks) -> str | None:
+def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks, light: bool = False) -> str | None:
     """The first readable logo, else the first that loads, else the first."""
-    for good in (readable, loads):
+    for good in (lambda c: readable(c, light), loads):
         for u in urls:
             if good(info(u)):
                 return u
@@ -245,7 +259,8 @@ def best(urls: list[str], info: Callable[[str], Check | None] = _no_checks) -> s
 def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: Callable[[int, str], str | None],
             *, fill: bool, iptv: Callable[[], list[dict]] | None = None, base: str | None = None,
             info: Callable[[str], Check | None] = _no_checks, newest: Callable[[str], list[str]] | None = None,
-            prefer_iptv: bool = False) -> Resolved:
+            prefer_iptv: bool = False, light: bool = False,
+            stations: Callable[[list[str]], list[str]] | None = None) -> Resolved:
     """The channel's logo. `mappings`: its (source_id, xmltv_id), best-ranked first, enabled sources
     only. `icon_of`: a source channel's logo. `iptv`: its iptv-org matches, looked up only when
     needed. `base`: the app's address for an uploaded logo in the guide; None for the page's own
@@ -253,7 +268,8 @@ def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: C
     best-ranked readable one, and a source's dark-background twin ahead of its own. `newest`: with
     "Use the newest Gracenote logos", a Gracenote logo's newest version, for automatic only (picks
     stay as picked). `prefer_iptv`: iptv-org's matches rank after the sources' Gracenote logos and
-    ahead of their others."""
+    ahead of their others. `light`: for a light guide. `stations`: with "Use local stations' own
+    logos", the station's own, given its sources' logos; they rank ahead of everything."""
     mappings = list(mappings)
     note = None
     kind = (choice or {}).get("kind")
@@ -274,47 +290,54 @@ def resolve(choice: dict | None, mappings: Iterable[tuple[int, str]], icon_of: C
     if kind == "source":
         key = (choice.get("source_id"), choice.get("xmltv_id"))
         if key in mappings and (url := icon_of(*key)):
-            if choice.get("twin"):  # its version for dark backgrounds, while it's there
-                url = source_logos(url, info)[0]
+            if choice.get("twin"):  # its version for the background it was picked for, while it's there
+                url = source_logos(url, info, light=choice["twin"] == "light")[0]
             return Resolved(url, "source")
         note = ("That source no longer has a logo for this channel; using the automatic one" if key in mappings
                 else "The channel isn't mapped to that source any more; using the automatic one")
     via: dict[str, str | None] = {}  # each candidate, and the setting that brought it in
     for sid, xid in mappings:
         if url := icon_of(sid, xid):
-            for u in source_logos(url, info, newest):
-                kind = logo_kind(u, url)
+            for u in source_logos(url, info, newest, light):
+                kind = logo_kind(u, url, light=light)
                 via.setdefault(u, None if kind in ("given", "twin") else kind)
     if prefer_iptv and iptv is not None and (found := [f["url"] for f in iptv()]):
         gracenote = {u: v for u, v in via.items() if is_gracenote(u)}
         via = {**gracenote, **{u: "prefer_iptv" for u in found if u not in gracenote},
                **{u: v for u, v in via.items() if u not in gracenote}}
+    if stations is not None and (own := stations([u for key in mappings if (u := icon_of(*key))])):
+        usual = best(list(via), info, light)  # what it would get anyway: not the setting's doing
+        via = {**{u: "station" for u in own}, **{u: v for u, v in via.items() if u not in own or u == usual}}
+        via = {u: via[u] for u in dict.fromkeys([*own, *via])}
     if via:
-        url = best(list(via), info)
+        url = best(list(via), info, light)
         return Resolved(url, "auto", note, via[url], tuple(via))
     if fill and iptv is not None:
         found = iptv()
         if found:
             urls = [f["url"] for f in found]
-            return Resolved(best(urls, info), "fill", note, "fill", tuple(urls))
+            return Resolved(best(urls, info, light), "fill", note, "fill", tuple(urls))
     return Resolved(None, "missing", note)
 
 
-def why_not(url: str, auto: Resolved, *, on: bool = True, iptv: bool = False, fill: bool = True) -> str | None:
+def why_not(url: str, auto: Resolved, *, on: bool = True, iptv: bool = False, fill: bool = True,
+            light: bool = False, station: bool = False) -> str | None:
     """Why automatic gives a channel the logo it does, or not this one, for the logo picker. None
     when what its check found (hard to see, doesn't load) says it already. `on`: a source that has
-    it is on; `iptv`: it's from iptv-org's list."""
+    it is on; `iptv`: it's from iptv-org's list; `station`: from tv-logos' list of stations'."""
     check = check_info(url)
     if url == auto.url:
-        if not readable(check):
+        if not readable(check, light):
             return "Automatic uses this: no other is easier to see"
         return "Automatic uses this: the best-ranked logo" + ("" if auto.ranked[:1] == (url,) else " that's easy to see")
-    if not readable(check):
+    if not readable(check, light):
         return None
     if url in auto.ranked:
         return "Not used: ranked lower"
     if not on:
         return "Not used: its source is off"
+    if station:
+        return "Not used: “Use local stations' own logos” is off"
     if iptv:
         return "Not used: its sources have a logo" if fill or auto.url else "Not used: filling in from iptv-org is off"
     return "Not used: a newer version is"
@@ -357,20 +380,27 @@ class Prefs:
     fill: bool = True  # logo_fill_iptv: a channel none of whose sources has a logo gets iptv-org's
     newest: bool = False  # logo_newest_gracenote: Gracenote logos' newest versions
     prefer_iptv: bool = False  # logo_prefer_iptv: iptv-org's ahead of the sources' other logos
+    light: bool = False  # logo_background: for a light guide in place of a dark one
+    stations: bool = False  # logo_stations: local stations' own logos ahead of their network's
 
     @classmethod
     def of(cls, values: dict) -> Prefs:
         return cls(bool(values.get("logo_fill_iptv", True)), bool(values.get("logo_newest_gracenote")),
-                   bool(values.get("logo_prefer_iptv")))
+                   bool(values.get("logo_prefer_iptv")), values.get("logo_background") == "light",
+                   bool(values.get("logo_stations")))
 
 
 def for_channel(ch, enabled: set[int], icons: dict[tuple[int, str], str], prefs: Prefs, *,
                 base: str | None = None, automatic: bool = False) -> Resolved:
     """`resolve` for an OutputChannel (mappings loaded): `enabled` source ids, `icons` from icon_lookup."""
+    from . import stationlogos
+
     maps = [(m.source_id, m.xmltv_id) for m in ch.mappings if m.source_id in enabled]
     return resolve(None if automatic else ch.logo, maps, lambda sid, xid: icons.get((sid, xid)), fill=prefs.fill,
-                   base=base, info=check_info, newest=newest_logos if prefs.newest else None,
-                   prefer_iptv=prefs.prefer_iptv,
+                   base=base, info=check_info,
+                   newest=(lambda u: newest_logos(u, light=prefs.light)) if prefs.newest else None,
+                   prefer_iptv=prefs.prefer_iptv, light=prefs.light,
+                   stations=(lambda urls: stationlogos.own_logos(ch.name, urls)) if prefs.stations else None,
                    iptv=lambda: iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
 
 
@@ -575,7 +605,7 @@ def iptv_matches(xmltv_ids: Iterable[str], names: Iterable[str]) -> list[dict]:
 CHECKS_FILE = "logo-checks.json"  # in DATA_DIR: logo address -> Check
 HISTORY_FILE = "gracenote-logos.json"  # in DATA_DIR: Gracenote station -> {"d": {version: uploaded}, "l": {...}, "at"}
 CHECK_AGE = 7 * 86400  # checked again after this
-CHECK_VERSION = 3  # checks made by an older measure() are made again
+CHECK_VERSION = 5  # checks made by an older measure() are made again
 CHECK_MAX_BYTES = 5 * 1024 * 1024
 _files: dict[str, dict[str, Any]] = {}  # name -> {"mtime", "data"}
 _files_lock = threading.Lock()
@@ -627,17 +657,20 @@ def gracenote_history(station: str) -> dict | None:
 
 
 def measure(data: bytes) -> Check:
-    """Whether bytes are an image, and whether it's hard to see on a dark guide. SVGs can't be
-    looked at here; they count as readable.
+    """Whether bytes are an image, and whether it's hard to see on a dark guide ("dark") or a light
+    one ("light"). SVGs can't be looked at here; they count as readable.
 
     Looked at 200 px wide: a pixel shows on a dark guide when it's light enough (luma 64+) or
     brightly coloured (a channel 120+ and luma 45+). Dark pixels more than 4 px from any that
     show are lost. A logo is hard to see when over 20% of it is lost, unless the dark part is a
     backdrop: what shows is at least a tenth of the logo and mostly edged by the dark part
     (white lettering on a navy box reads; black lettering beside a coloured emblem doesn't), or
-    the other way round (dark lettering on a white box)."""
+    the other way round (dark lettering on a white box). On a light guide the same goes for pixels
+    dark enough (luma 191-) or brightly coloured (a channel 135- and luma 210-), but the
+    first kind of backdrop must also be edged by what shows for over half its outline: white
+    lettering beside a coloured emblem ("NBC 10") often has white between the emblem's parts too."""
     if sniff(data) == ".svg":
-        return {"ok": True, "dark": None}
+        return {"ok": True, "dark": None, "light": None}
     from PIL import Image, ImageChops, ImageFilter, UnidentifiedImageError
 
     try:
@@ -646,39 +679,52 @@ def measure(data: bytes) -> Check:
             im = im.convert("RGBA")
             im.thumbnail((200, 200))
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
-        return {"ok": False, "dark": None}
+        return {"ok": False, "dark": None, "light": None}
     solid = im.getchannel("A").point(lambda a: 255 if a > 128 else 0)
     total = solid.histogram()[255]
     if total < 16:  # see-through, or a pixel or two: a placeholder (Gracenote's for a retired logo)
-        return {"ok": False, "dark": None, "empty": True}
+        return {"ok": False, "dark": None, "light": None, "empty": True}
     rgb = im.convert("RGB")
     luma = rgb.convert("L")
     r, g, b = rgb.split()
-    vivid = ImageChops.multiply(ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v >= 120 else 0),
-                                luma.point(lambda v: 255 if v >= 45 else 0))
-    shows = ImageChops.multiply(solid, ImageChops.lighter(luma.point(lambda v: 255 if v >= 64 else 0), vivid))
-    unseen = ImageChops.subtract(solid, shows)
-    lost = ImageChops.subtract(unseen, shows.filter(ImageFilter.MaxFilter(9))).histogram()[255] / total
-    def mostly_on(part, other) -> bool:  # the ring just outside `part` is mostly `other`, not see-through
+
+    def mostly_on(part, other, share: float = 0.6) -> bool:  # the ring just outside `part` is mostly `other`, not see-through
         ring = ImageChops.subtract(part.filter(ImageFilter.MaxFilter(5)), part)
         n = ring.histogram()[255]
-        return n > 0 and ImageChops.multiply(ring, other).histogram()[255] >= 0.6 * n
+        return n > 0 and ImageChops.multiply(ring, other).histogram()[255] >= share * n
 
-    backdrop = ((shows.histogram()[255] >= total / 10 and mostly_on(shows, unseen))  # light on a dark box
-                or mostly_on(unseen, shows))  # dark on a light one
-    return {"ok": True, "dark": lost > 0.2 and not backdrop}
+    def hard_to_see(plain, vivid, edged: float = 0) -> bool:  # the pixels that show: by their luma, or by their colour
+        shows = ImageChops.multiply(solid, ImageChops.lighter(plain, vivid))
+        unseen = ImageChops.subtract(solid, shows)
+        lost = ImageChops.subtract(unseen, shows.filter(ImageFilter.MaxFilter(9))).histogram()[255] / total
+        backdrop = ((shows.histogram()[255] >= total / 10 and mostly_on(shows, unseen)
+                     and mostly_on(unseen, shows, edged))  # light on a dark box
+                    or mostly_on(unseen, shows))  # dark on a light one
+        return lost > 0.2 and not backdrop
+
+    at_least = lambda ch, n: ch.point(lambda v: 255 if v >= n else 0)  # noqa: E731
+    at_most = lambda ch, n: ch.point(lambda v: 255 if v <= n else 0)  # noqa: E731
+    brightest = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    darkest = ImageChops.darker(ImageChops.darker(r, g), b)
+    return {"ok": True,
+            "dark": hard_to_see(at_least(luma, 64), ImageChops.multiply(at_least(brightest, 120), at_least(luma, 45))),
+            "light": hard_to_see(at_most(luma, 191), ImageChops.multiply(at_most(darkest, 135), at_most(luma, 210)), edged=0.52)}
 
 
 def check_url(http: httpx.Client, url: str) -> Check | None:
     """Download and measure a logo. None when it couldn't be reached, or the server is busy or
     failing (tried again next time); a refusal, a missing file or something that isn't an image is
-    a logo that doesn't load."""
+    a logo that doesn't load. A server that only refuses to be read by programs ("refused") can't be
+    looked at: its logos count as loading, and aren't asked for again until the next weekly check."""
     try:
         with http.stream("GET", url) as r:
             if r.status_code == 429 or r.status_code >= 500:
                 return None
+            if r.status_code == 403 and "robot policy" in r.read()[:2000].decode("utf-8", "replace").lower():
+                # Wikimedia, which iptv-org links a lot: no to programs like this one, not to players.
+                return {"ok": True, "dark": None, "light": None, "refused": True, "at": int(time.time()), "v": CHECK_VERSION}
             if r.status_code >= 400:
-                return {"ok": False, "dark": None, "missing": True, "at": int(time.time()), "v": CHECK_VERSION}
+                return {"ok": False, "dark": None, "light": None, "missing": True, "at": int(time.time()), "v": CHECK_VERSION}
             data = b""
             for chunk in r.iter_bytes():
                 data += chunk
@@ -707,18 +753,18 @@ def guide_logos(s) -> dict[int, str | None]:
 def candidate_urls(s) -> set[str]:
     """Every logo address the guide's channels could use: their sources' (with Gracenote twins),
     iptv-org's matches, and addresses picked."""
-    channels = _guide_channels(s)
-    urls: set[str] = set()
-    for url in icon_lookup(s, channels).values():
-        urls.add(url)
-        if t := twin(url):
-            urls.add(t)
-    from . import settings_store
+    from . import settings_store, stationlogos
 
-    urls.update([t for u in urls if (t := twin(u))])  # uploaded with it, from the stations' history
-    if settings_store.get(s, "logo_newest_gracenote"):
-        urls.update([n for u in list(urls) for n in newest_logos(u)])
+    channels = _guide_channels(s)
+    prefs = Prefs.of(settings_store.get_all(s))
+    urls: set[str] = set(icon_lookup(s, channels).values())
+    # The version uploaded with it for the guide's background, and for one picked for the other.
+    lights = {prefs.light} | {c["twin"] == "light" for ch in channels if (c := ch.logo or {}).get("twin")}
+    urls.update([t for u in urls for light in lights if (t := twin(u, light=light))])
+    if prefs.newest:
+        urls.update([n for u in list(urls) for n in newest_logos(u, light=prefs.light)])
     for ch in channels:
+        urls.update(m["url"] for m in stationlogos.listed(ch.name))
         urls.update(m["url"] for m in iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name]))
         if ch.logo and ch.logo.get("kind") in ("url", "iptv"):
             urls.add(ch.logo["url"])
@@ -784,8 +830,12 @@ def check_logos(s, limit: int = 400) -> int:
                      or now - c.get("at", 0) > CHECK_AGE)[:limit]
         results = dict(zip(due, pool.map(lambda u: check_url(http, u), due)))
     found = {u: c for u, c in results.items() if c is not None}
+    for u, c in found.items():
+        if c.get("refused"):  # what an earlier look found still goes
+            c.update({k: (done.get(u) or {}).get(k) for k in ("dark", "light")})
     if found:
         _save_checks(found)
-        log.info("Checked %d logos: %d don't load, %d hard to see on dark", len(found),
-                 sum(1 for c in found.values() if not c["ok"]), sum(1 for c in found.values() if c.get("dark")))
+        log.info("Checked %d logos: %d don't load, %d hard to see on dark, %d on light", len(found),
+                 *(sum(1 for c in found.values() if x(c)) for x in (lambda c: not c["ok"], lambda c: c.get("dark"),
+                                                                   lambda c: c.get("light"))))
     return looked + len(found)

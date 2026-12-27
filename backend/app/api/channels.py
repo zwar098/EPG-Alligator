@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import auth, logos, scheduler, settings_store
+from .. import auth, logos, scheduler, settings_store, stationlogos
 from .. import automap as matching
 from ..automap import auto_map, follow_source_order, search_source_channels
 from ..db import get_session
@@ -252,7 +252,7 @@ def _channel(s: Session, channel_id: int) -> OutputChannel:
 @router.get("/{channel_id}/logos")
 def logo_choices(channel_id: int, s: Session = Depends(get_session)):
     """Everything the channel's logo can be: each mapped source's (one entry per image, naming every
-    source that has it), iptv-org's matches, and Dispatcharr's own (to compare; not a choice)."""
+    source that has it), iptv-org's matches, its station's from tv-logos, and Dispatcharr's own (to compare; not a choice)."""
     ch = _channel(s, channel_id)
     sources = {src.id: src for src in s.scalars(select(Source))}
     icons = logos.icon_lookup(s, [ch])
@@ -264,23 +264,27 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
         src = sources.get(m.source_id)
         if not url or src is None:
             continue
-        own = logos.source_logos(url, logos.check_info)  # a Gracenote twin for dark backgrounds first
+        own = logos.source_logos(url, logos.check_info, light=prefs.light)  # its twin for the background first
+        if (ch.logo or {}).get("twin"):  # one picked for the other background
+            own += [u for u in logos.source_logos(url, logos.check_info, light=ch.logo["twin"] == "light") if u not in own]
         # With "Use the newest Gracenote logos", its newest versions first (a pick is kept exactly,
         # so one of those is picked as an address).
-        newer = [v for v in logos.newest_logos(url) if v not in own] if prefs.newest else []
+        newer = [v for v in logos.newest_logos(url, light=prefs.light) if v not in own] if prefs.newest else []
         for v in newer + own:
-            kind = logos.logo_kind(v, url)
+            kind = logos.logo_kind(v, url, light=prefs.light)
+            series = (logos.gracenote_parts(v) or (None, None))[1]
             entry = by_url.setdefault(v, {"url": v, "source_id": m.source_id, "xmltv_id": m.xmltv_id,
-                                          "kind": kind, "twin": kind == "twin", "newest": v in newer,
+                                          "kind": kind, "newest": v in newer,
                                           "gracenote": logos.is_gracenote(v), "uploaded": logos.uploaded(v),
-                                          "series": (logos.gracenote_parts(v) or (None, None))[1],
+                                          "series": series,
+                                          "twin": kind == "twin" and ("light" if series == "l" else True),
                                           "check": logos.check_info(v), "sources": []})
             if not any(e["id"] == src.id for e in entry["sources"]):
                 entry["sources"].append({"id": src.id, "name": src.name, "rank": rank + 1, "enabled": src.enabled})
     current = _logos(s, [ch])[ch.id]
     auto = logos.for_channels(s, [ch], automatic=True)[ch.id]  # for the Automatic tile
     for url, e in by_url.items():
-        e["why"] = logos.why_not(url, auto, on=any(x["enabled"] for x in e["sources"]))
+        e["why"] = logos.why_not(url, auto, on=any(x["enabled"] for x in e["sources"]), light=prefs.light)
     return {
         "choice": ch.logo,
         "current": _logo_out(current, ch.logo),
@@ -288,9 +292,12 @@ def logo_choices(channel_id: int, s: Session = Depends(get_session)):
         "sources": list(by_url.values()),
         "unmapped": [{"source_id": m.source_id, "name": sources[m.source_id].name, "rank": i + 1}
                      for i, m in enumerate(ch.mappings) if m.source_id in sources and not icons.get((m.source_id, m.xmltv_id))],
-        "iptv": [{**m, "check": logos.check_info(m["url"]), "why": logos.why_not(m["url"], auto, iptv=True, fill=prefs.fill)}
+        "iptv": [{**m, "check": logos.check_info(m["url"]), "why": logos.why_not(m["url"], auto, iptv=True, fill=prefs.fill, light=prefs.light)}
                  for m in logos.iptv_matches([m.xmltv_id for m in ch.mappings], [ch.name])],
         "iptv_list": logos.iptv_status(),
+        "stations": [{**m, "check": logos.check_info(m["url"]), "why": logos.why_not(m["url"], auto, station=True, light=prefs.light)}
+                     for m in stationlogos.listed(ch.name)],
+        "background": "light" if prefs.light else "dark",
         "dispatcharr": f"/api/channels/{ch.id}/dispatcharr-logo" if ch.dispatcharr_logo_id else None,
         "fill": prefs.fill,
         "newest": prefs.newest,

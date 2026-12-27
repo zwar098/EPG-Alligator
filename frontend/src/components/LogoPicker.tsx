@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, ChannelLogo, LogoCheck, LogoChoice, LogoChoices, LogoVia } from "../api";
+import { api, ChannelLogo, LogoBackground, LogoCheck, LogoChoice, LogoChoices, LogoVia } from "../api";
 import { ErrorNote, Modal, useAction } from "./ui";
 
 /** The logo setting that gave a channel its logo, in words; null when it's the sources' own. */
@@ -10,6 +10,10 @@ export function logoVia(via: LogoVia | undefined): string | null {
       return "Gracenote's newest version (\"Use the newest Gracenote logos\")";
     case "newest_dark":
       return "Gracenote's newest version for dark backgrounds (\"Use the newest Gracenote logos\")";
+    case "newest_light":
+      return "Gracenote's newest version for light backgrounds (\"Use the newest Gracenote logos\")";
+    case "station":
+      return "the local station's own logo (\"Use local stations' own logos\")";
     case "prefer_iptv":
       return "iptv-org's logo, ranked ahead of its sources' (\"Prefer iptv-org's logos\")";
     case "fill":
@@ -43,7 +47,7 @@ export function logoHow(logo: ChannelLogo): string {
   }
 }
 
-/** A channel's logo in the table: the image on a dark tile, or a dash. One a logo setting gave it
+/** A channel's logo in the table: the image on a tile like the player's guide, or a dash. One a logo setting gave it
  * (newest Gracenote, iptv-org's) has a mark in its corner. */
 export function LogoThumb({ logo }: { logo?: ChannelLogo }) {
   const [broken, setBroken] = useState(false);
@@ -79,20 +83,22 @@ function sourceDetail(e: SourceLogo): string {
     case "given":
       return `As the source gives it${y ? ` · ${y} version` : ""}`;
     case "twin":
-      return `Its version for dark backgrounds${y ? ` · ${y}` : ""}`;
+      return `Its version for ${e.twin === "light" ? "light" : "dark"} backgrounds${y ? ` · ${y}` : ""}`;
     case "newest":
       return ["Newest version", y, e.series === "l" ? "made for light backgrounds" : e.series === "d" ? "made for dark backgrounds" : null]
         .filter(Boolean)
         .join(" · ");
     case "newest_dark":
       return ["Newest for dark backgrounds", y].filter(Boolean).join(" · ");
+    case "newest_light":
+      return ["Newest for light backgrounds", y].filter(Boolean).join(" · ");
   }
 }
 
 /** What a check found that matters, in words. */
-function checkNote(check?: LogoCheck): { text: string; error: boolean } | null {
+function checkNote(check: LogoCheck | undefined, background: LogoBackground): { text: string; error: boolean } | null {
   if (check?.ok === false) return { text: "Doesn't load for players", error: true };
-  if (check?.dark) return { text: "Hard to see on a dark guide", error: false };
+  if (check?.[background]) return { text: `Hard to see on a ${background} guide`, error: false };
   return null;
 }
 
@@ -101,7 +107,7 @@ function keyOf(choice: LogoChoice | null, data: LogoChoices): string {
   switch (choice.kind) {
     case "source": {
       // Several sources can share one image: the pick is that image's entry (or its twin's).
-      const entry = data.sources.find((e) => !e.newest && e.twin === !!choice.twin && e.sources.some((s) => s.id === choice.source_id));
+      const entry = data.sources.find((e) => !e.newest && e.twin === (choice.twin || false) && e.sources.some((s) => s.id === choice.source_id));
       return entry ? `source:${entry.url}` : `source:${choice.source_id}`;
     }
     case "upload":
@@ -152,11 +158,13 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     ? (autoEntry.kind === "given"
         ? `Now ${sourceName(autoEntry)}'s logo`
         : autoEntry.kind === "twin"
-          ? `Now ${sourceName(autoEntry)}'s logo, its version for dark backgrounds`
+          ? `Now ${sourceName(autoEntry)}'s logo, its version for ${data.background} backgrounds`
           : autoEntry.kind === "newest"
             ? "Now Gracenote's newest version"
-            : "Now Gracenote's newest version for dark backgrounds") +
-      (bestRanked ? "" : ": easier to see than better-ranked sources' logos")
+            : `Now Gracenote's newest version for ${data.background} backgrounds`) +
+      (data.auto.via === "station" ? ": the station's own" : bestRanked ? "" : ": easier to see than better-ranked sources' logos")
+    : data.auto.via === "station"
+      ? "Now the station's own, from tv-logos"
     : autoIptv && data.auto.how === "auto"
       ? "Now iptv-org's: Prefer iptv-org's logos is on"
       : data.auto.how === "fill"
@@ -169,7 +177,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     choice: e.newest
       ? { kind: "url", url: e.url }
       : e.twin
-        ? { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id, twin: true }
+        ? { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id, twin: e.twin }
         : { kind: "source", source_id: e.source_id, xmltv_id: e.xmltv_id },
     url: e.url,
     // Labelled by where the image comes from: the source, or Gracenote for a newer version of its logo.
@@ -178,7 +186,16 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     check: e.check,
     why: e.why,
   }));
-  const listed = new Set(fromSources.map((o) => o.key));
+  const fromStations: Option[] = data.stations.map((l) => ({
+    key: `url:${l.url}`,
+    choice: { kind: "url", url: l.url },
+    url: l.url,
+    label: `tv-logos · ${l.name}`,
+    detail: "The local station's own",
+    check: l.check,
+    why: l.why,
+  }));
+  const listed = new Set([...fromSources, ...fromStations].map((o) => o.key));
   // Gracenote's newer versions go with iptv-org's, in the row of logos from logo sites.
   const sourceOwn = fromSources.filter((o) => o.key.startsWith("source:"));
   const newer = fromSources.filter((o) => !o.key.startsWith("source:"));
@@ -228,7 +245,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
   };
 
   const tile = (o: Option) => {
-    const found = o.url && broken.has(o.url) ? { text: "Doesn't load", error: true } : checkNote(o.check);
+    const found = o.url && broken.has(o.url) ? { text: "Doesn't load", error: true } : checkNote(o.check, data.background);
     return (
       <button key={o.key} type="button" className={`logo-tile ${chosen === o.key ? "active" : ""}`} onClick={() => setStaged(o.choice)} aria-pressed={chosen === o.key}>
         <Previews url={o.url} broken={!!o.url && broken.has(o.url)} onBroken={(u) => setBroken((s) => new Set(s).add(u))} />
@@ -261,7 +278,8 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
       </div>
 
       <p className="muted small">
-        Automatic uses the first logo that loads and is easy to see on a dark guide, going by the order of the channel's sources.
+        Automatic uses the first logo that loads and is easy to see on a {data.background} guide, going by the order of the channel's sources.
+        {data.auto.via === "station" && " Use local stations' own logos is on, so its station's logo comes first."}
         {data.prefer_iptv && " Prefer iptv-org's logos is on, so Gracenote logos come first, then iptv-org's, then the rest."}
       </p>
 
@@ -274,8 +292,8 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
       </section>
 
       <section className="stack-sm">
-        <h4>From Gracenote and iptv-org</h4>
-        {newer.length + fromIptv.length > 0 && <div className="logo-grid">{[...newer, ...fromIptv].map(tile)}</div>}
+        <h4>{data.stations.length > 0 ? "From Gracenote, iptv-org and tv-logos" : "From Gracenote and iptv-org"}</h4>
+        {fromStations.length + newer.length + fromIptv.length > 0 && <div className="logo-grid">{[...fromStations, ...newer, ...fromIptv].map(tile)}</div>}
         {!fromIptv.length && (
           <p className="muted small">
             {data.iptv_list.channels ? "No match in iptv-org's list for this channel." : "iptv-org's list hasn't been downloaded yet; it's fetched a minute after the app starts, then daily."}

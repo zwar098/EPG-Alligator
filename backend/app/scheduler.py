@@ -141,13 +141,18 @@ def job_check_logos() -> None:
 
 
 def job_iptv_logos() -> None:
-    """iptv-org's logo list, downloaded again once it's a day old."""
-    from . import logos
+    """iptv-org's logo list and tv-logos' list of stations' logos, downloaded again once a day old."""
+    from . import logos, stationlogos
 
     try:
         logos.refresh_iptv()
     except Exception:  # noqa: BLE001 - the copy already here (or none) will do
         log.exception("Updating iptv-org's logo list failed")
+    try:
+        if stationlogos.refresh():
+            check_logos_soon()  # they're used once checked
+    except Exception:  # noqa: BLE001 - the same
+        log.exception("Updating tv-logos' list of station logos failed")
 
 
 def job_check_alerts() -> None:
@@ -535,7 +540,7 @@ def reschedule() -> None:
     # at every few hours, downloaded once a day (logos.refresh_iptv). The next build uses it.
     scheduler.add_job(job_iptv_logos, "interval", hours=4, id="iptv-logos",
                       next_run_time=datetime.now() + timedelta(seconds=30))
-    # Each logo the channels could use, checked once (and weekly): does it load, is it readable on dark.
+    # Each logo the channels could use, checked once (and weekly): does it load, is it readable.
     scheduler.add_job(job_check_logos, "interval", hours=1, id="logo-checks",
                       next_run_time=datetime.now() + timedelta(seconds=90))
     try:

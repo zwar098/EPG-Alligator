@@ -49,6 +49,7 @@ def status(request: Request, s: Session = Depends(get_session)):
         "setup_complete": values["setup_complete"],
         "auth_enabled": values["auth_enabled"],
         "tmdb_enabled": bool(values.get("tmdb_enabled")),
+        "logo_background": values.get("logo_background") or "dark",  # the tiles logos are shown on
         "espn_enabled": any(rulebook.is_on(r, values) for r in rulebook.ESPN),
         "authenticated": (not values["auth_enabled"]) or auth.current_user(request) is not None,
     }
@@ -179,9 +180,11 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, f"Rebuild schedule: {exc}") from exc
     if "skip_build_if_recent" in values:
         values["skip_build_if_recent"] = bool(values["skip_build_if_recent"])
-    for key in ("logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv"):
+    for key in ("logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations"):
         if key in values:
             values[key] = bool(values[key])
+    if values.get("logo_background", "dark") not in ("dark", "light"):
+        raise HTTPException(400, "Logos are for a dark or a light guide")
     if "guide_days" in values:
         days = float(values["guide_days"])
         if not 1 <= days <= 21:
@@ -237,10 +240,10 @@ def put_settings(body: dict[str, Any], s: Session = Depends(get_session)):
     channels_changed = any(k in values for k in ignore.SETTING_KEYS) and ignore.apply_ignore_rules(s) > 0
     s.commit()
     scheduler.reschedule()
-    if any(k in values for k in ("logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "public_base_url")):
+    if any(k in values for k in ("logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations", "logo_background", "public_base_url")):
         scheduler.request_build(delay=5)  # the guide's logos depend on them
-    if values.get("logo_newest_gracenote"):
-        scheduler.check_logos_soon()  # find the newest versions now, not at the next hourly check
+    if values.get("logo_newest_gracenote") or values.get("logo_stations") or "logo_background" in values:
+        scheduler.check_logos_soon()  # find the newest versions, and those for the background, now
     if channels_changed:
         # Channels came back or dropped out: map the returning ones, then reload and rebuild.
         scheduler.map_new_channels()

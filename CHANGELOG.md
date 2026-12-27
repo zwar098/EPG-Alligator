@@ -6,6 +6,21 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- **Change a logo from the guide**: click a channel's logo on the Guide page to pick another.
+- **Use local stations' own logos**, a setting (Settings › Guide, off by default): a channel with a call sign in its
+  name, like "ABC - New York (WABC)", gets its station's logo ("ABC 7") in place of the network's. They come from
+  [tv-logos](https://github.com/tv-logo/tv-logos), or from a source's logo that names the station.
+- **Prefer logos for** dark or light backgrounds, a setting (Settings › Guide), to match your player's guide. It
+  picks logos that are easy to see there, and Gracenote's version for that background. It was always dark before.
+
+### Fixed
+
+- Logos on Wikipedia's servers, which iptv-org often links, are no longer taken as broken when those servers
+  refuse automated checks.
+- A backup keeps a picked Gracenote logo's version for dark backgrounds, instead of the source's own version.
+
 ## [0.5.0] - 2026-12-27
 
 Search your guide's listings, and choose how each league is named, with or without its sport.

@@ -1,7 +1,7 @@
 import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GuideData, GuideProgramme, GuideSearch, LogoVia, ProgrammeDetail, api } from "../api";
 import { HistorySteps, SourcesSay } from "../components/ListingHistory";
-import { LogoMark, logoVia } from "../components/LogoPicker";
+import LogoPicker, { LogoMark, logoVia } from "../components/LogoPicker";
 import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixListing } from "../components/FixListing";
@@ -65,6 +65,7 @@ export default function Guide() {
   const [found, setFound] = useState<number | null>(null); // a search result to show in the guide
   const toShow = useRef(false); // it isn't in view yet
   const [openId, setOpenId] = useState<number | null>(null);
+  const [logoFor, setLogoFor] = useState<{ id: number; name: string } | null>(null); // the channel whose logo is being changed
   const [now, setNow] = useState(Date.now() / 1000);
   const params = new URLSearchParams({ start: String(start), hours: String(hours) });
   const asked = useDebounced(q.trim(), 200);
@@ -215,7 +216,7 @@ export default function Guide() {
           {(guide.data?.channels ?? []).map((ch) => (
             <div key={ch.id} className="guide-row">
               <div className="guide-ch" style={{ width: chWidth }} title={ch.name}>
-                <GuideLogo url={ch.logo} via={ch.logo_via} />
+                <GuideLogo url={ch.logo} via={ch.logo_via} name={ch.name} onClick={() => setLogoFor(ch)} />
                 <span className="guide-ch-text">
                   {ch.number != null && <span className="muted small">{ch.number}</span>}
                   <span className="guide-ch-name">{ch.name}</span>
@@ -238,6 +239,7 @@ export default function Guide() {
         </div>
       </div>
       {openId !== null && <ProgrammeModal id={openId} onClose={() => setOpenId(null)} />}
+      {logoFor && <LogoPicker channel={logoFor} onClose={() => setLogoFor(null)} onSaved={guide.reload} />}
     </>
   );
 }
@@ -399,15 +401,21 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
   );
 }
 
-/** A channel's logo beside its name; a blank tile when it has none or it doesn't load. */
-function GuideLogo({ url, via }: { url: string | null; via: LogoVia }) {
+/** A channel's logo beside its name, to click to change it; a blank tile when it has none or it doesn't load. */
+function GuideLogo({ url, via, name, onClick }: { url: string | null; via: LogoVia; name: string; onClick: () => void }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [url]);
   const why = logoVia(via);
   return (
-    <span className="guide-logo" title={url && broken ? "This logo doesn't load" : why ? `Logo: ${why}` : undefined}>
+    <button
+      type="button"
+      className="guide-logo"
+      onClick={onClick}
+      aria-label={`Change ${name}'s logo`}
+      title={`${url && broken ? "This logo doesn't load. " : why ? `Logo: ${why}. ` : ""}Click to change it`}
+    >
       {url && !broken && <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} />}
       {url && via && <LogoMark />}
-    </span>
+    </button>
   );
 }

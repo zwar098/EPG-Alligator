@@ -105,7 +105,8 @@ def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
 def _logo_out(choice: dict, source_names: dict[int, str]) -> dict:
     """A logo choice for the file: a source by its name, as mappings are."""
     if choice.get("kind") == "source":
-        return {"kind": "source", "source": source_names.get(choice.get("source_id")), "xmltv_id": choice.get("xmltv_id")}
+        return {"kind": "source", "source": source_names.get(choice.get("source_id")), "xmltv_id": choice.get("xmltv_id"),
+                **({"twin": choice["twin"]} if choice.get("twin") else {})}
     return dict(choice)
 
 

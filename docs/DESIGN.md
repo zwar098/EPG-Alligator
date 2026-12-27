@@ -398,6 +398,8 @@ a backdrop, though: white lettering edged by a navy box (what shows is a tenth o
 more, and the ring just outside it is 60%+ the dark part) reads, and so does dark lettering on
 a white box (the other way round). Black lettering beside a coloured emblem doesn't. SVGs count
 as readable. Unreachable servers, and ones answering 429 or 5xx, are tried again next hour.
+Wikimedia answers programs with a 403 naming its robot policy: that isn't a broken logo, so it counts
+as loading, keeps what an earlier check found, and is left alone for the week.
 Checks carry the measure's version (`CHECK_VERSION`), and ones from an older measure are made
 again. Results go in `/config/logo-checks.json`; builds only read them, and a logo not checked yet
 counts as readable, so nothing waits on a download. When the checks change the logo an
@@ -430,6 +432,22 @@ the checks a few seconds later.
 matches rank after the sources' Gracenote logos (any on tmsimg.com, versioned or not, like
 `GNLZZGG…`) and ahead of their others (which have no versions to tell an old one by). The
 readability rules still apply.
+
+**Local stations** (`logo_stations`, off by default; `stationlogos.py`). Sources mostly give a
+local station its network's logo, and some give another city's. With the setting on, a channel with
+a call sign in its name ("(WABC)", or a bare "WABC" that's in the list) ranks its station's own
+logos ahead of everything: tv-logos' (github.com/tv-logo/tv-logos, whose US station files are named
+by call sign), then its sources' logos whose address names the call sign. Only tv-logos' list of
+files is downloaded (daily, `/config/station-logos.json`); the guide links the images, as the
+project states no licence. A file of another network than the channel's is skipped (WHAM is on ABC
+and The CW), and so are a station's other channels ("MeTV (WCVB)").
+
+**Dark or light** (`logo_background`, "dark" by default): the player's guide logos are for. Checks
+measure both ("dark" and "light": hard to see there); on light, a pixel shows when its luma is 191 or
+less or it's brightly coloured. The setting picks which one readable logos go by, which Gracenote
+twin comes first (`_ld_` or `_ll_`) and which of the newest versions. A picked twin keeps the one it
+was picked for (`"twin": true` is dark, `"light"` light). The app's own logo tiles take the setting's
+background, from `/api/status`.
 
 The picker (`GET /api/channels/{id}/logos`) lists each source's logo once per image, naming every
 source that has it with its rank (twins as their own entries), iptv-org's matches, what each

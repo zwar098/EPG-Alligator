@@ -30,6 +30,21 @@ export function GuideSettings({ s, set, advanced }: Props) {
       )}
     </div>
     <RebuildSchedule s={s} set={set} />
+    <Field
+      label="Prefer logos for"
+      hint="Match your player's guide. Channels on Automatic get a logo that's easy to see there, and the version made for that background when there is one. Logos you picked stay as they are."
+    >
+      <select value={s.logo_background} onChange={(e) => set({ logo_background: e.target.value as Settings["logo_background"] })}>
+        <option value="dark">Dark backgrounds</option>
+        <option value="light">Light backgrounds</option>
+      </select>
+    </Field>
+    <Toggle
+      checked={s.logo_stations}
+      onChange={(v) => set({ logo_stations: v })}
+      label="Use local stations' own logos"
+      hint="Sources often give a local station its network's logo. With this on, a channel on Automatic with a call sign in its name, like “ABC - New York (WABC)”, gets the station's own (“ABC 7”): from tv-logos, a list on GitHub kept by its community, or from a source's logo that names the station. The network's logo is used when neither has one."
+    />
     <Toggle
       checked={s.logo_fill_iptv}
       onChange={(v) => set({ logo_fill_iptv: v })}

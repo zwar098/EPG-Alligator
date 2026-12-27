@@ -50,12 +50,17 @@ export default function App() {
     load();
     const onUnauthorized = () => load();
     window.addEventListener("epgagg:unauthorized", onUnauthorized);
-    window.addEventListener("epgagg:status", onUnauthorized); // settings saved: TMDB or ESPN may have been turned on or off
+    window.addEventListener("epgagg:status", onUnauthorized); // settings saved: TMDB or ESPN turned on or off, logos for another background
     return () => {
       window.removeEventListener("epgagg:unauthorized", onUnauthorized);
       window.removeEventListener("epgagg:status", onUnauthorized);
     };
   }, [load]);
+
+  // The background logos are shown on, across the app: the one they're picked for.
+  useEffect(() => {
+    document.documentElement.dataset.logos = status?.logo_background ?? "dark";
+  }, [status]);
 
   if (!status) return <div className="center muted">{error ? `Cannot reach the server: ${error}` : "Loading…"}</div>;
   if (status.auth_enabled && !status.authenticated) return <Login onDone={load} />;

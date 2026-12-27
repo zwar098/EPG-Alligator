@@ -40,7 +40,7 @@ export const api = {
   del: <T>(path: string) => request<T>("DELETE", path),
 };
 
-export type Status = { version: string; setup_complete: boolean; auth_enabled: boolean; authenticated: boolean; tmdb_enabled: boolean; espn_enabled: boolean };
+export type Status = { version: string; setup_complete: boolean; auth_enabled: boolean; authenticated: boolean; tmdb_enabled: boolean; espn_enabled: boolean; logo_background: LogoBackground };
 
 export type EspnGame = {
   id: string;
@@ -115,6 +115,8 @@ export type Settings = {
   logo_fill_iptv: boolean;
   logo_newest_gracenote: boolean;
   logo_prefer_iptv: boolean;
+  logo_stations: boolean;
+  logo_background: LogoBackground;
   max_parallel_downloads: number;
   merge_mode: "priority" | "majority";
   title_similarity: number;
@@ -237,13 +239,19 @@ type NameMatch = { channel: string; source: string; name: string; xmltv_id: stri
 export type MatchPreview = { names: number; lowest: number | null; added: NameMatch[]; lost: NameMatch[] };
 
 export type LogoChoice =
-  | { kind: "source"; source_id: number; xmltv_id: string; twin?: boolean }
+  | { kind: "source"; source_id: number; xmltv_id: string; twin?: LogoTwin }
   | { kind: "upload"; file: string }
   | { kind: "url" | "iptv"; url: string }
   | { kind: "none" };
 
 /** The logo the guide gives a channel, and how it got it. */
-export type LogoVia = "newest" | "newest_dark" | "prefer_iptv" | "fill" | null;
+export type LogoVia = "newest" | "newest_dark" | "newest_light" | "station" | "prefer_iptv" | "fill" | null;
+
+/** The player's guide the logos are for. */
+export type LogoBackground = "dark" | "light";
+
+/** A Gracenote logo's version for dark backgrounds (true) or light ones. */
+export type LogoTwin = boolean | "light";
 
 export type ChannelLogo = {
   url: string | null;
@@ -254,8 +262,8 @@ export type ChannelLogo = {
   choice: LogoChoice | null;
 };
 
-/** What checking a logo found: whether it loads, and whether it's dark artwork on a see-through background. */
-export type LogoCheck = { ok: boolean; dark: boolean | null; at: number } | null;
+/** What checking a logo found: whether it loads, and whether it's hard to see on a dark guide, or a light one. */
+export type LogoCheck = { ok: boolean; dark: boolean | null; light?: boolean | null; at: number } | null;
 
 export type IptvLogo = { url: string; width: number | null; height: number | null; format: string | null; feed: string | null; channel: string; name: string; match: "id" | "name"; check: LogoCheck; why: string | null };
 
@@ -265,15 +273,15 @@ export type LogoChoices = {
   /** What automatic gives it. */
   auto: ChannelLogo;
   /** One per image, best-ranked first, naming every source that has it; `twin`: a Gracenote logo's version for
-   * dark backgrounds; `newest`: a Gracenote logo's newest version (with "Use the newest Gracenote logos" on). */
+   * the guide's background; `newest`: a Gracenote logo's newest version (with "Use the newest Gracenote logos" on). */
   sources: {
     url: string;
     source_id: number;
     xmltv_id: string;
-    /** How it relates to the logo the source gives: that logo, its dark-background twin, Gracenote's newest design,
-     * or the newest Gracenote made for dark backgrounds when that's an older design. */
-    kind: "given" | "twin" | "newest" | "newest_dark";
-    twin: boolean;
+    /** How it relates to the logo the source gives: that logo, its twin for the guide's background, Gracenote's newest
+     * design, or the newest Gracenote made for dark (or light) backgrounds when that's an older design. */
+    kind: "given" | "twin" | "newest" | "newest_dark" | "newest_light";
+    twin: LogoTwin;
     newest: boolean;
     gracenote: boolean;
     /** When Gracenote uploaded it (Unix time); its series: made for dark ("d") or light ("l") backgrounds. */
@@ -286,6 +294,9 @@ export type LogoChoices = {
   unmapped: { source_id: number; name: string; rank: number }[];
   iptv: IptvLogo[];
   iptv_list: { channels: number; fetched_at: number | null };
+  /** Its local station's own, from tv-logos; `name`: the call sign. */
+  stations: { url: string; name: string; check: LogoCheck; why: string | null }[];
+  background: LogoBackground;
   dispatcharr: string | null;
   fill: boolean;
   newest: boolean;
