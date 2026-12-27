@@ -32,7 +32,7 @@ from .sources import ingest
 from .sources.ingest import guide_window, is_stale, load_lock
 from .sportsdata import espn, teamindex
 from .sportsdata import encores as encore_memory
-from .sportsdata import thumbs
+from .sportsdata import oneoff, thumbs
 from .sportsdata.college import CollegeFinder
 from .sportsdata.encores import EncoreFiller
 from .sportsdata.ranks import Ranker
@@ -377,6 +377,18 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
     def uses(rule: str, d: dict) -> bool:
         """Whether a rule is used on a listing: it's on, and no fix keeps it off."""
         return choices.on(rule) and not fixes.skips(d, rule)
+
+    # A one-off event whose source names its teams on some channels only.
+    if choices.on("same_event"):
+        everything = [(ch, mp) for ch, _, merged in merged_all for mp in merged]
+        for i, (sub_title, givers) in oneoff.find_teams([(mp.start, mp.stop, mp.data) for _, mp in everything]).items():
+            ch, mp = everything[i]
+            if not uses("same_event", mp.data):
+                continue
+            data = {**mp.data, "sub_title": sub_title}
+            history.record(mp.steps, "same_event", mp.data, data, **{
+                "from": [[everything[j][0].id, everything[j][1].start] for j in givers[:3]]})
+            mp.data = fix(ch, mp, data) if fixer else data
 
     if tba or replays or college:
         progress.update(stage="Checking games with ESPN", done=None, total=None, unit="")

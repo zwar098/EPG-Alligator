@@ -6,6 +6,16 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- A one-off event whose source names the teams on some channels only gets them on the others too: the CFP
+  quarterfinal at the Peach Bowl had no teams on ESPN2, ESPNU and SEC Network, so it wasn't treated as a
+  game there. The rule, "Teams taken from another channel", has a switch on the Rules page.
+
+### Fixed
+
+- The sponsors in "VRBO Fiesta Bowl", "SERVPRO First Responder Bowl" and "Ethos Citrus Bowl" are dropped.
+
 ## [0.4.0] - 2026-12-27
 
 See how your guide is made, and change it: every listing shows its steps, a new Rules page explains and

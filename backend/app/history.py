@@ -44,6 +44,8 @@ RULES: dict[str, Rule] = {
     "left_out": Rule("Source left out", "A source whose schedule doesn't match the others isn't used for the channel."),
     "stale": Rule("Stale source not used", "A source that hasn't updated lately waits while a fresher one has the channel."),
     "tba_sources": Rule("Teams taken from another source", "The best source says TBA; another names the teams."),
+    "same_event": Rule("Teams taken from another channel", "The same one-off event is on another channel, with its teams.",
+                       "rules"),
     "fixed": Rule("Your fix", "A fix you made for this show, from a listing in the Guide.", "fixes"),
     # ---- ESPN
     "college_league": Rule("College league recognised", "The listing doesn't name its league; ESPN has the two teams' game.",
@@ -359,6 +361,9 @@ class History:
 
     def _tba_sources(self, x, c):
         return f"Teams taken from {self.source(x.get('source'))}", "The best source says TBA; this one names the teams."
+
+    def _same_event(self, x, c):
+        return RULES["same_event"].name, f"The same event is on {self.airings(x.get('from'))}, which names the teams."
 
     def _college_league(self, x, c):
         return RULES["college_league"].name, "The listing doesn't name its league. ESPN's schedule has these two teams playing."

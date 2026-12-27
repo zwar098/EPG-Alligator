@@ -1095,6 +1095,11 @@ means the listing is left as the source had it). `espn.py` holds the client:
   since) is looked for in the Championship, League One, League Two and the Premier League, in
   that order, not in the Premier League alone.
 
+**One-off events** (`oneoff.py`): a sports listing with no subtitle ("CFP Quarterfinal at the Chick-fil-A
+Peach Bowl" on ESPN2) gets it from a listing with the same title that starts within 30 minutes on another
+channel. The title needs an event word, and every listing in the guide with it that names teams must name the
+same two, so league titles are never filled in. It runs before the ESPN rules, which then see a game.
+
 **TBA teams** (`tba.py`): a "Teams TBA" listing gets the teams of the one ESPN game that fits its
 league, start time (within 30 minutes), network and any team it already names. "TBA vs TBA" and
 "Teams TBA" fill both teams. A playoff round in the listing rules out games ESPN's note puts in

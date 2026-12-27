@@ -98,9 +98,9 @@ RENAMES: list[tuple[str, str]] = [
 BRANDS = [
     # College events and bowls
     "Edward Jones", "Allstate", "AutoZone", "Bucked Up", "Chick-fil-A", "Isleta", "Sheraton", "Wasabi",
-    "Live Oak Bank", "Iowa Corn", "MGM Springfield", "Baha Mar", "Capital One", "Goodyear", "Vrbo", "Cheez-It",
+    "Live Oak Bank", "Iowa Corn", "MGM Springfield", "Baha Mar", "Capital One", "Goodyear", "Vrbo", "VRBO", "Cheez-It",
     "TaxSlayer", "Go Bowling", "Radiance Technologies", "SRS Distribution", "Kinder's", "Union Home Mortgage",
-    "StaffDNA", "Scooter's Coffee", "TransPerfect", "DirecTV", "Valero", "Servpro", "Lockheed Martin", "EasyPost",
+    "StaffDNA", "Scooter's Coffee", "TransPerfect", "DirecTV", "Valero", "Servpro", "SERVPRO", "Ethos", "Lockheed Martin", "EasyPost",
     "Easypost", "Snoop Dogg", "IS4S", "Bad Boy Mowers", "Jimmy Kimmel", "Tony the Tiger", "Dr Pepper", "AT&T",
     "Prudential", "Air Force Reserve", "Avocados From Mexico",
     # Golf, tennis

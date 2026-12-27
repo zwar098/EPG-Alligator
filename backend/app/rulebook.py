@@ -16,7 +16,7 @@ from .formatting.formats import SAME_GAME_WITHIN, normalize_formats
 from .merge import engine
 from .metadata import tmdb
 from .settings_store import DEFAULTS
-from .sportsdata import college, encores, espn, ranks, replays, tba, thumbs
+from .sportsdata import college, encores, espn, oneoff, ranks, replays, tba, thumbs
 
 
 @dataclass(frozen=True)
@@ -30,7 +30,7 @@ class Group:
 # In the order the build runs them.
 GROUPS = (
     Group("merging", "Merging the sources", "Each channel's sources become one schedule.",
-          ("merged", "desc_tags", "desc_matchup", "left_out", "stale", "tba_sources", "fixed")),
+          ("merged", "desc_tags", "desc_matchup", "left_out", "stale", "tba_sources", "fixed", "same_event")),
     Group("espn", "ESPN and live games", "Games are checked against ESPN's public schedules and results.",
           ("college_league", "espn_teams", "espn_encore", "espn_live", "espn_replay", "espn_joined", "live_title")),
     Group("guessing", "Guessing the category",
@@ -54,6 +54,7 @@ SWITCHES = {
 
 # Rules switched on the Rules page itself -> what happens with it off. Kept as `rules_off`.
 OFF = {
+    "same_event": "These listings go without their teams, so they may not be treated as games.",
     "college_league": "These listings go without a league, so they may not be treated as games.",
     "espn_teams": "These games stay “Teams TBA”, unless another source or an earlier airing names the teams.",
     "espn_encore": "These repeats stay “Teams TBA”.",
@@ -330,6 +331,11 @@ def explain(values: dict) -> dict[str, dict]:
             "If every source of a channel is stale, they're used anyway, with a warning.",
         ],),
         "tba_sources": (["Every source that names the teams must name the same ones, and a team the listing already names must match."],),
+        "same_event": ([
+            "For a sports listing without a subtitle, whose title has a word such as " + ", ".join(f"“{w}”" for w in oneoff.WORDS) + ".",
+            "Every listing in the guide with that title that names teams must name the same two, so “NFL Football” is never filled in.",
+            f"The other channel's listing must start within {_time(oneoff.WINDOW)} of it.",
+        ],),
         # ---- ESPN
         "college_league": ([
             "For a listing with two teams, no league, and no category that rules sport out.",
