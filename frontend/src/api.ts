@@ -457,6 +457,16 @@ export type RulesData = {
   groups: { id: string; name: string; about: string; rules: Rule[] }[];
 };
 
+/** What unsaved rule changes would do. "picture_unsure" isn't a change: game-thumbs hasn't been asked yet. */
+export type FieldChange = { field: string; before: unknown; after: unknown };
+export type TriedListing = { channel: string | null; start: number; stop: number; title: string | null; sub_title: string | null; changes: FieldChange[] };
+export type RuleTrial = {
+  listings: number;
+  changed: number;
+  fields: { field: string; count: number; more: number; values: { before: unknown; after: unknown; count: number; at: number[] }[] }[];
+  changes: TriedListing[]; // "at" points into it
+};
+
 /** Leagues in the last build's guide, and the titles of its games without one. */
 export type GuideLeagues = Record<"names" | "without", { name: string; count: number }[]>;
 

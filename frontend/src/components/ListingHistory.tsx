@@ -1,12 +1,12 @@
 // How a listing was made, for the programme details: the steps from the sources to the guide, what
 // was checked without changing anything, and what each source says.
 import { Link } from "react-router-dom";
-import { HistoryStep, SourceVersions } from "../api";
+import { FieldChange, HistoryStep, SourceVersions } from "../api";
 import { Badge, fmtTime } from "./ui";
 
 const ANSWERS: Record<string, string> = { ok: "found", missing: "not found", wrong: "a different team" };
 
-function Value({ field, value }: { field: string; value: unknown }) {
+export function Value({ field, value }: { field: string; value: unknown }) {
   if (value === null || value === undefined) return <span className="muted">none</span>;
   if (value === true) return <>yes</>;
   if (field === "icon" && typeof value === "string") return <img className="step-pic" src={value} alt="" loading="lazy" />;
@@ -16,6 +16,18 @@ function Value({ field, value }: { field: string; value: unknown }) {
 }
 
 const FLAGS = ["is_new", "is_live", "is_premiere", "previously_shown"];
+
+/** "before → after" for one field. */
+export function Change({ field, before, after }: FieldChange) {
+  const flag = FLAGS.includes(field);
+  return (
+    <>
+      {flag ? (before ? "yes" : "no") : <Value field={field} value={before} />}
+      <span className="muted" aria-label="became"> → </span>
+      {flag ? (after ? "yes" : "no") : <Value field={field} value={after} />}
+    </>
+  );
+}
 
 export function HistorySteps({ steps, checked, labels }: { steps: HistoryStep[]; checked: string[]; labels: Record<string, string> }) {
   return (
@@ -40,17 +52,11 @@ export function HistorySteps({ steps, checked, labels }: { steps: HistoryStep[];
               )}
             </div>
             <div className="small">{s.text}</div>
-            {s.changes.map((c) => {
-              const flag = FLAGS.includes(c.field);
-              return (
-                <div key={c.field} className="small step-change">
-                  <span className="muted">{labels[c.field] ?? c.field}:</span>{" "}
-                  {flag ? (c.before ? "yes" : "no") : <Value field={c.field} value={c.before} />}
-                  <span className="muted" aria-label="became"> → </span>
-                  {flag ? (c.after ? "yes" : "no") : <Value field={c.field} value={c.after} />}
-                </div>
-              );
-            })}
+            {s.changes.map((c) => (
+              <div key={c.field} className="small step-change">
+                <span className="muted">{labels[c.field] ?? c.field}:</span> <Change {...c} />
+              </div>
+            ))}
             {s.tried.length > 0 && (
               <div className="small step-change">
                 <span className="muted">Names tried with game-thumbs:</span>{" "}

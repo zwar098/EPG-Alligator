@@ -1,10 +1,11 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { GuideLeagues, Rule, RuleListings, RuleSettings, RulesData, api } from "../api";
+import { GuideLeagues, Rule, RuleListings, RuleSettings, RuleTrial, RulesData, TriedListing, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
-import { ErrorNote, PageHeader, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
-import { ProgrammeModal } from "./Guide";
+import { Change, Value } from "../components/ListingHistory";
+import { ErrorNote, Modal, PageHeader, fmtDateTime, fmtTime, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { FIELD_LABELS, ProgrammeModal } from "./Guide";
 
 type Filter = "all" | "change" | "off";
 type Draft = Record<string, string | string[]> & { rules_off?: string[] }; // only what was edited; limits as typed
@@ -46,21 +47,39 @@ export default function Rules() {
     setSavedNote(false);
     setDraft((old) => ({ ...old, ...d }));
   };
+  // The draft with its limits as numbers; an error for one that can't be used.
+  const edits = () => {
+    const body: Record<string, unknown> = { ...draft };
+    for (const n of (data.data?.groups ?? []).flatMap((g) => g.rules.flatMap((r) => r.switch?.numbers ?? []))) {
+      if (!(n.key in body)) continue;
+      const typed = String(body[n.key]).trim();
+      const v = Number(typed);
+      if (!typed || !Number.isInteger(v) || v < n.min || v > n.max)
+        throw new Error(`${n.label} must be a whole number from ${n.min} to ${n.max}`);
+      body[n.key] = v;
+    }
+    return body;
+  };
   const onSave = () =>
     save.run(async () => {
-      const body: Record<string, unknown> = { ...draft };
-      for (const n of (data.data?.groups ?? []).flatMap((g) => g.rules.flatMap((r) => r.switch?.numbers ?? []))) {
-        if (!(n.key in body)) continue;
-        const typed = String(body[n.key]).trim();
-        const v = Number(typed);
-        if (!typed || !Number.isInteger(v) || v < n.min || v > n.max)
-          throw new Error(`${n.label} must be a whole number from ${n.min} to ${n.max}`);
-        body[n.key] = v;
-      }
-      await api.put("/api/rules", body);
+      await api.put("/api/rules", edits());
       await data.reload();
       setDraft({});
+      setTried(null);
       setSavedNote(true);
+    });
+
+  // What the edits would do, worked out without saving them.
+  const [tried, setTried] = useState<{ result: RuleTrial; draft: Draft } | null>(null);
+  const [trying, setTrying] = useState(false);
+  const onTry = () =>
+    save.run(async () => {
+      setTrying(true);
+      try {
+        setTried({ result: await api.post<RuleTrial>("/api/rules/try", edits()), draft });
+      } finally {
+        setTrying(false);
+      }
     });
 
   // "/rules#live_news", from a listing's history: show that rule, whatever was filtered.
@@ -129,12 +148,14 @@ export default function Rules() {
       {(dirty || save.error || savedNote) && (
         <div className="save-bar" role="status">
           <ErrorNote error={save.error} />
+          {dirty && tried && <Tried result={tried.result} old={tried.draft !== draft} onClose={() => setTried(null)} />}
           <div className="row gap wrap">
             {dirty ? (
               <>
-                <span className="grow">Unsaved changes. Saving rebuilds the guide.</span>
-                <button className="btn" disabled={save.busy} onClick={() => { setDraft({}); save.setError(null); }}>Discard</button>
-                <button className="btn primary" disabled={save.busy} onClick={onSave}>{save.busy ? "Saving…" : "Save"}</button>
+                <span className="grow">{trying ? "Working out what would change. This takes some seconds…" : "Unsaved changes. Saving rebuilds the guide."}</span>
+                <button className="btn" disabled={save.busy} onClick={() => { setDraft({}); setTried(null); save.setError(null); }}>Discard</button>
+                <button className="btn" disabled={save.busy} title="See what these changes would do to the guide, without saving them" onClick={onTry}>{trying ? "Trying…" : tried ? "Try again" : "Try it"}</button>
+                <button className="btn primary" disabled={save.busy} onClick={onSave}>{save.busy && !trying ? "Saving…" : "Save"}</button>
               </>
             ) : (
               <>
@@ -147,6 +168,75 @@ export default function Rules() {
       )}
       {detail !== null && <ProgrammeModal id={detail} onClose={() => setDetail(null)} />}
     </>
+  );
+}
+
+const TRIED_LABELS: Record<string, string> = { ...FIELD_LABELS, type: "Content type", icon: "Picture", picture_unsure: "Picture may change" };
+
+// What the unsaved changes would do: the same change to many listings is one line.
+function Tried({ result, old, onClose }: { result: RuleTrial; old: boolean; onClose: () => void }) {
+  const [shown, setShown] = useState<TriedListing | null>(null);
+  return (
+    <div className="tried">
+      <div className="row gap">
+        <strong className="grow">
+          {result.changed ? `${result.changed.toLocaleString()} of ${plural(result.listings, "listing")} would change` : "No listings would change"}
+          {old && <span className="muted"> · Out of date: you've edited the rules since</span>}
+        </strong>
+        <button className="icon-btn" aria-label="Close the results" onClick={onClose}>×</button>
+      </div>
+      {!result.changed && <p className="muted small">With today's guide, that is. A rule or name can still matter for later listings.</p>}
+      <div className="tried-fields small">
+        {result.fields.map((f) => (
+          <div key={f.field}>
+            <div className="tried-field">
+              {TRIED_LABELS[f.field] ?? f.field} <span className="muted">{f.count.toLocaleString()}</span>
+            </div>
+            {f.values.map((v, i) => (
+              <details key={i}>
+                <summary>
+                  {f.field === "picture_unsure" ? "Depends on answers game-thumbs gives at the next build" : <Change field={f.field} before={v.before} after={v.after} />}
+                  <span className="muted"> · {plural(v.count, "listing")}</span>
+                </summary>
+                <ul className="rule-airings">
+                  {v.at.map((n) => {
+                    const x = result.changes[n];
+                    return (
+                      <li key={n}>
+                        <button className="link-btn small" onClick={() => setShown(x)}>{fmtDateTime(x.start)} · {x.channel}</button>
+                        <span className="muted"> {[x.title, x.sub_title].filter(Boolean).join(" · ")}</span>
+                      </li>
+                    );
+                  })}
+                  {v.count > v.at.length && <li className="muted">and {(v.count - v.at.length).toLocaleString()} more</li>}
+                </ul>
+              </details>
+            ))}
+            {f.more > 0 && <div className="muted">and {plural(f.more, "other change")}</div>}
+          </div>
+        ))}
+      </div>
+      {shown && (
+        <Modal title={shown.title ?? "Programme"} onClose={() => setShown(null)} wide>
+          <div className="stack">
+            <p className="muted">{shown.channel} · {fmtDateTime(shown.start)} – {fmtTime(shown.stop)}</p>
+            <table className="table compact">
+              <thead><tr><th>Field</th><th>Now</th><th>With your changes</th></tr></thead>
+              <tbody>
+                {shown.changes.map((c) => (
+                  <tr key={c.field}>
+                    <td className="muted nowrap">{TRIED_LABELS[c.field] ?? c.field}</td>
+                    {c.field === "picture_unsure" ? <td colSpan={2}>Depends on answers game-thumbs gives at the next build</td> : (
+                      <><td><Value field={c.field} value={c.before} /></td><td><Value field={c.field} value={c.after} /></td></>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }
 

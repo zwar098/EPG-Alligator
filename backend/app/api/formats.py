@@ -14,7 +14,7 @@ from ..db import get_session
 from ..formatting.formats import (ALIASES, ART_VARS, DEFAULT_FORMATS, OPTION_KEYS, VARIABLE_GROUPS, VARIABLES,
                                   format_problems, normalize_formats, validate_formats)
 from ..formatting.template import FILTER_HELP, TemplateError
-from ..preview import classified
+from ..preview import classified, reading
 
 router = APIRouter(prefix="/api/formats", dependencies=[Depends(auth.require_user)])
 
@@ -67,6 +67,11 @@ class PreviewBody(BaseModel):
 def preview(body: PreviewBody, s: Session = Depends(get_session)):
     """Classify upcoming programmes with the draft formats and render a sample of one type. The
     classification is remembered per draft (see app/preview.py), so switching types is quick."""
+    with reading:
+        return _preview(body, s)
+
+
+def _preview(body: PreviewBody, s: Session) -> dict:
     formats = normalize_formats(body.formats)
     problems = validate_formats(formats)
     try:

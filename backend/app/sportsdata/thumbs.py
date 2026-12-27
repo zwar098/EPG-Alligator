@@ -286,6 +286,11 @@ def wanted(league: str | None, away: str | None, home: str | None) -> set[str]:
     return keys
 
 
+def unknown(keys: set[str]) -> set[str]:
+    """Those game-thumbs hasn't answered (or not lately)."""
+    return {k for k in keys if _answer(k) is None}
+
+
 def _ask(client: httpx.Client, base: str, key: str) -> str | None:
     league, name = key.split("|", 1)
     try:

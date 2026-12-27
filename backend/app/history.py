@@ -137,7 +137,7 @@ def hide(steps: list, listing: dict, fields: list[str]) -> None:
 
 def shown(step: dict) -> bool:
     """Whether a stored step is worth showing: not one that only leaves internal ids out."""
-    return step.get("r") in RULES and not (step["r"] == "hidden" and set(step["h"]) <= _QUIET)
+    return step.get("r") in RULES and not (step["r"] == "hidden" and set(step["h"]) <= QUIET)
 
 
 def setting(rule: str) -> dict | None:
@@ -175,7 +175,7 @@ _FIELDS = {
     "country": "country", "language": "language",
 }
 # Said by another field already ("season", "rating"), or meaning nothing to a reader.
-_QUIET = {"rating_system", "xmltv_ns", "onscreen", "dd_progid", "previously_shown_date"}
+QUIET = {"rating_system", "xmltv_ns", "onscreen", "dd_progid", "previously_shown_date"}
 _CONTEXT = 4  # words kept around a change in a long text
 _LONG = 90
 
@@ -295,7 +295,7 @@ class History:
             title, text = words(x, c)
         elif s["r"] == "hidden":
             title = f"Left out by the {self.type} format"
-            text = f"Not in the guide: {_join([_FIELDS.get(f, f) for f in s['h'] if f not in _QUIET])}."
+            text = f"Not in the guide: {_join([_FIELDS.get(f, f) for f in s['h'] if f not in QUIET])}."
         return {
             "rule": s["r"], "title": title, "text": text, "changes": self._changes(c),
             "setting": setting(s["r"]),
@@ -306,7 +306,7 @@ class History:
     def _changes(c: dict[str, list]) -> list[dict]:
         out = []
         for f, (before, after) in c.items():
-            if f in _QUIET:
+            if f in QUIET:
                 continue
             if isinstance(before, str) and isinstance(after, str) and f != "icon":
                 before, after = shorten(before, after)
@@ -332,7 +332,7 @@ class History:
             return f"From {self.source(base)}", text + " No other source matched it."
         given: dict[int, list[str]] = {}
         for f, v in (self.d.get("_prov") or {}).items():
-            if isinstance(v, int) and v in others and f not in _QUIET:
+            if isinstance(v, int) and v in others and f not in QUIET:
                 given.setdefault(v, []).append(_FIELDS.get(f, f))
         text += "".join(f" {self.source(i)} added the {_join(fs)}." for i, fs in given.items())
         rest = [self.source(i) for i in others if i not in given]

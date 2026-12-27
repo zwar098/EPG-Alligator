@@ -30,6 +30,9 @@ Click a programme in the Guide to see how its listing was made, step by step.
   exactly as typed; add leagues the app doesn't know, by the words that mean them; and change the
   built-in list of well-known shows and their categories. The page offers the leagues in your guide,
   and the games that have none.
+- **Try it** on the Rules page: see which listings your changes would change, before and after, without
+  saving. The same change to many listings is one line. It takes some seconds, as it makes the guide
+  twice, with and without your changes; builds wait until it's done.
 - **What each source says**: the same details show every source's own version of the listing,
   with the ones that weren't used.
 

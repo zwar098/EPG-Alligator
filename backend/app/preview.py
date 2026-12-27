@@ -70,6 +70,9 @@ class Classified:
 _lock = threading.Lock()
 _cache: OrderedDict[str, Classified] = OrderedDict()
 _guide = 0  # counts rebuilt guides
+# Held while listings are read and formatted for a preview, and by a trial of rule changes
+# (trial.py), which has other leagues and team names in use.
+reading = threading.RLock()
 
 
 def forget() -> None:
@@ -100,7 +103,11 @@ def classified(s: Session, values: dict, formats: dict) -> Classified:
             _cache.move_to_end(key)
             return hit
         guide = _guide
-    formatter = make_formatter(values, formats)
+    with reading:
+        return _classify(s, make_formatter(values, formats), formats, key, now, guide)
+
+
+def _classify(s: Session, formatter: Formatter, formats: dict, key: str, now: float, guide: int) -> Classified:
     found = s.execute(
         select(OutputProgramme, OutputChannel.name)
         .join(OutputChannel, OutputChannel.id == OutputProgramme.channel_id)

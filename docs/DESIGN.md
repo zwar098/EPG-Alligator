@@ -270,6 +270,12 @@ rule once, with the setting behind it (none: always on).
   a listing that says one keeps it, whatever league its teams play in. Team names feed `|fullteams` and
   `espn.norm_name`, so ESPN's teams match by them (a built-in short name comes first). For the well-known
   shows only the changes are saved. `pipeline.make_formatter` puts the leagues and team names in use.
+- Try it (`trial.py`, `POST /api/rules/try`) runs `pipeline.make` twice, with the saved settings and the
+  edited ones, and compares the listings. `make` works the guide out and `_build` saves it; with
+  `trial=True` it keeps nothing for later builds and doesn't ask game-thumbs anything new (such listings
+  are told as "picture may change"). Anything new in `make` that saves or changes what the whole app uses
+  must respect `trial`, or be put back in `trial.run`; `test_trial.py` compares every table and file.
+  `pipeline.making` makes builds and trials take turns, and `preview.reading` the Formats preview.
 - Clean-ups made while a source is read (`xmltv_parser.py`) aren't in it: the original isn't kept.
 - "What each source says" is read from the sources when opened, so it can be newer than the build.
 

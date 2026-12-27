@@ -8,7 +8,7 @@ import { UpdatingNote, useBuildFinished } from "../components/Activity";
 const PX_PER_MIN = 4;
 const SLOT = 1800;
 
-const FIELD_LABELS: Record<string, string> = {
+export const FIELD_LABELS: Record<string, string> = {
   title: "Title", sub_title: "Subtitle", desc: "Description", season: "Season", episode: "Episode", part: "Part",
   original_air_date: "Original air date", year: "Year", categories: "Categories", keywords: "Keywords", icon: "Poster",
   rating: "Rating", star_rating: "Star rating", is_new: "New", is_live: "Live", is_premiere: "Premiere",

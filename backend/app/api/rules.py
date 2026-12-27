@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import auth, history, rulebook, scheduler, settings_store
+from .. import auth, history, rulebook, scheduler, settings_store, trial
 from ..db import get_session
 from ..models import BuildRun, OutputChannel, OutputProgramme
 
@@ -76,8 +76,30 @@ class RulesBody(BaseModel):
 @router.put("")
 def save(body: RulesBody, s: Session = Depends(get_session)):
     """Save changes from the page and rebuild the guide with them."""
-    given = body.model_dump(exclude_none=True)
     before = settings_store.get_all(s)
+    changed = _changed(body, before)
+    if changed:
+        settings_store.set_many(s, changed)
+        s.commit()
+        scheduler.request_build(delay=2)
+    return _settings({**before, **changed})
+
+
+@router.post("/try")
+def try_out(body: RulesBody, s: Session = Depends(get_session)):
+    """What the page's changes would do to the guide, without saving them. Takes some seconds."""
+    before = settings_store.get_all(s)
+    changed = _changed(body, before)
+    s.rollback()  # the runs read for themselves
+    try:
+        return trial.run(before, {**before, **changed})
+    except trial.Busy as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+def _changed(body: RulesBody, before: dict) -> dict[str, Any]:
+    """The settings the page's changes change. HTTPException for one that can't be used."""
+    given = body.model_dump(exclude_none=True)
     try:
         for key, now in rulebook.texts(before).items():
             text = given.pop(key, now)
@@ -87,12 +109,7 @@ def save(body: RulesBody, s: Session = Depends(get_session)):
         values = rulebook.check(given)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    changed = {k: v for k, v in values.items() if before.get(k) != v}
-    if changed:
-        settings_store.set_many(s, changed)
-        s.commit()
-        scheduler.request_build(delay=2)
-    return _settings({**before, **changed})
+    return {k: v for k, v in values.items() if before.get(k) != v}
 
 
 @router.get("/leagues")
