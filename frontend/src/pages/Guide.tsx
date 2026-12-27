@@ -4,18 +4,11 @@ import { HistorySteps, SourcesSay } from "../components/ListingHistory";
 import { LogoMark, logoVia } from "../components/LogoPicker";
 import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtTime, useApi } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
+import { FixListing } from "../components/FixListing";
+import { FIELD_LABELS } from "../components/Tried";
 
 const PX_PER_MIN = 4;
 const SLOT = 1800;
-
-export const FIELD_LABELS: Record<string, string> = {
-  title: "Title", sub_title: "Subtitle", desc: "Description", season: "Season", episode: "Episode", part: "Part",
-  original_air_date: "Original air date", year: "Year", categories: "Categories", keywords: "Keywords", icon: "Poster",
-  rating: "Rating", star_rating: "Star rating", is_new: "New", is_live: "Live", is_premiere: "Premiere",
-  previously_shown: "Repeat", previously_shown_date: "First shown", credits: "Credits", country: "Country",
-  language: "Language", onscreen: "Episode (as listed)", xmltv_ns: "Episode (xmltv_ns)", dd_progid: "Programme id",
-  rating_system: "Rating system",
-};
 
 const METHOD_LABELS: Record<string, string> = {
   primary: "From the top-priority source",
@@ -239,6 +232,7 @@ function ProgrammeBlock({ p, left, width, live, onOpen }: { p: GuideProgramme; l
 export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => void }) {
   const [d, setD] = useState<ProgrammeDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<{ rule?: string } | null>(null);
   useEffect(() => {
     api.get<ProgrammeDetail>(`/api/guide/programme/${id}`).then(setD, (e) => setError(e.message));
   }, [id]);
@@ -256,6 +250,7 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
     return String(v);
   };
 
+  if (fixing) return <FixListing id={id} rule={fixing.rule} onBack={() => setFixing(null)} onClose={onClose} />;
   return (
     <Modal title={(d?.data.title as string) ?? "Programme"} onClose={onClose} wide>
       <ErrorNote error={error} />
@@ -274,6 +269,7 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
             {!d.history && d.why && <span className="muted small">{d.why}</span>}
             {!d.history && d.method && <Badge tone="info">{METHOD_LABELS[d.method] ?? d.method}</Badge>}
             {!d.history && <span className="muted small">Matched in: {d.sources.join(", ")}</span>}
+            {d.history && <button className="btn small" onClick={() => setFixing({})}>Fix this listing</button>}
           </div>
           {d.output?.title && (
             <div className="output-box">
@@ -288,7 +284,7 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
             </div>
           )}
           {d.history ? (
-            <HistorySteps steps={d.history} checked={d.checked} labels={FIELD_LABELS} />
+            <HistorySteps steps={d.history} checked={d.checked} labels={FIELD_LABELS} onSkip={(rule) => setFixing({ rule })} />
           ) : (
             <p className="muted small">How this listing was made shows here after the next guide build.</p>
           )}

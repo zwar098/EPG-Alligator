@@ -253,10 +253,11 @@ class SportsSorter:
             return True
         return bool(self.title_pattern and d.get("title") and self.title_pattern.search(d["title"]))
 
-    def sort(self, d: dict, start: int | None = None, stop: int | None = None) -> tuple[str, str]:
-        """(type id, why) for a sports listing."""
+    def sort(self, d: dict, start: int | None = None, stop: int | None = None, want: str | None = None) -> tuple[str, str]:
+        """(type id, why) for a sports listing. `want`: Games or Events when a fix says it's always
+        one, so only whether it's a replay or a classic is worked out."""
         minutes = (stop - start) // 60 if start and stop else 0
-        tid, why, game = self._sort(d, start, minutes)
+        tid, why, game = self._sort(d, start, minutes, want)
         replays = GAME_REPLAYS if game else EVENT_REPLAYS
         if tid == CLASSICS:
             return (tid, why) if self.classics_on else (replays, f"{why}; Classics is off")
@@ -264,14 +265,14 @@ class SportsSorter:
         # Live or New: coverage joined in progress, or a game the source split in two. Highlights
         # and condensed replays are never marked New.
         fresh = d.get("is_live") or d.get("is_new")
-        if limit and 0 < minutes <= limit and not fresh:
+        if limit and 0 < minutes <= limit and not fresh and not want:
             what = "highlights or a condensed replay" if tid == GAMES else "highlights"
             return SHOWS, f"{minutes} min: {what}, not the whole {'game' if tid == GAMES else 'event'}"
         if tid in (GAMES, EVENTS) and d.get("previously_shown") and not fresh:
             return replays, f"marked Repeat; {why}"
         return tid, why
 
-    def _sort(self, d: dict, start: int | None, minutes: int = 0) -> tuple[str, str, bool]:
+    def _sort(self, d: dict, start: int | None, minutes: int = 0, want: str | None = None) -> tuple[str, str, bool]:
         """(type id, why, whether it's a game rather than an event) before the length, replay
         and Classics switch checks. `minutes`: how long the listing runs, 0 when not known."""
         cats = {c.lower() for c in d.get("categories") or []}
@@ -298,17 +299,19 @@ class SportsSorter:
         # replays type it goes to.
         game = info.league not in _COMBAT and (
             teams or bool(_TEAMS_TBA.search(text)) or bool(info.league and is_broadcast(d.get("title"))))
-        if w := word(SHOWS):
+        if want:
+            game = want == GAMES
+        if not want and (w := word(SHOWS)):
             return SHOWS, f"“{w}” in the title", game
         # The category gives way to an Events word (a downhill race the source files as
         # "non-event") and to two sides playing longer than highlights run (Sky's 130-minute
         # "Int Rugby U: AUS v NZ 2nd Test").
         whole_game = teams and minutes > (self.short[GAMES] or 60)
-        if (c := cat(SHOWS)) and not word(EVENTS) and not whole_game:
+        if not want and (c := cat(SHOWS)) and not word(EVENTS) and not whole_game:
             return SHOWS, f"category “{c}”", game
         event_word, event_cat = word(EVENTS), cat(EVENTS)
         # A date only says "classic" for a game or event: a show's first air date says nothing.
-        competition = teams or info.league in _COMBAT or event_word or event_cat
+        competition = want or teams or info.league in _COMBAT or event_word or event_cat
         old = is_old(d, start, info.league, self.classic_seasons, self.tz) if competition else None
         if old:
             played, year = played_on(d, showing_day(start, self.tz))
@@ -319,6 +322,8 @@ class SportsSorter:
                 return CLASSICS, f"“{w}” in the title", game
             if c := cat(CLASSICS):
                 return CLASSICS, f"category “{c}”", game
+        if want:
+            return want, "your fix", game
         if info.league in _COMBAT:
             return EVENTS, f"a {info.league_name} fight card", game
         if teams:

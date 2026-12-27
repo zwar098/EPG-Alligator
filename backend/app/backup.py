@@ -31,6 +31,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import config, logos, settings_store
+from .fixes import channel_of
 from .formatting.formats import normalize_formats, validate_formats
 from .models import ChannelMapping, OutputChannel, Source, TmdbTitle
 
@@ -277,13 +278,22 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> d
     matched, unmatched, missing_sources = set(), [], set()
     selected = mappings = logo_choices = 0
     logo_files = _restore_logo_files(data, out["warnings"])
+
+    def here(item: dict, id_key: str = "dispatcharr_id") -> OutputChannel | None:
+        """The channel in this app that the file's is."""
+        if ch := by_id.get(item.get(id_key)) or by_uuid.get(item.get("uuid")):
+            return ch
+        same = by_name.get(str(item.get("name") or "").strip().lower()) or []
+        return same[0] if len(same) == 1 else None
+
+    if new.get("fixes"):  # those for one channel: Dispatcharr may know it by another id here
+        settings_store.set_many(s, {"fixes": [
+            {**f, "channel": channel_of(ch)} if f.get("channel") and (ch := here(f["channel"], "id")) else f
+            for f in new["fixes"]]})
     for item in data.get("channels") or []:
         if not isinstance(item, dict):
             continue
-        ch = by_id.get(item.get("dispatcharr_id")) or by_uuid.get(item.get("uuid"))
-        if ch is None:
-            same = by_name.get(str(item.get("name") or "").strip().lower()) or []
-            ch = same[0] if len(same) == 1 else None
+        ch = here(item)
         if ch is None or ch.id in matched:
             unmatched.append(str(item.get("name") or item.get("dispatcharr_id")))
             continue

@@ -13,8 +13,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import selectinload
 
-from . import history, logos, preview, progress, rulebook, settings_store
+from . import fixes, history, logos, preview, progress, rulebook, settings_store
 from .db import session_scope
+from .fixes import Fixes
 from .formatting import flags, guessing, lists, notetext, sports, sportsort
 from .formatting.formats import ART_TYPES as ART_TYPE_IDS
 from .formatting.formats import Formatter, normalize_formats
@@ -355,13 +356,35 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
 
     # A show's league, from its listings that say it, for its listings that don't.
     sports.set_show_leagues(sports.learn_show_leagues(mp.data for _, _, merged in merged_all for mp in merged))
+
+    # Your fixes: what each says about its show goes with the listing from here on.
+    fixer = Fixes(values.get("fixes"))
+
+    def fix(ch: OutputChannel, mp, data: dict) -> dict:
+        notes = fixer.notes(ch, data, mp.steps)
+        if notes == {k: data[k] for k in fixes.NOTES if k in data}:
+            return data
+        mp.steps[:] = [x for x in mp.steps if x["r"] != "fixed"]
+        if notes:
+            history.record(mp.steps, "fixed", force=True, type=notes.get("_sort_as"), skip=notes.get("_skip"))
+        return {**{k: v for k, v in data.items() if k not in fixes.NOTES}, **notes}
+
+    if fixer:
+        for ch, _, merged in merged_all:
+            for mp in merged:
+                mp.data = fix(ch, mp, mp.data)
+
+    def uses(rule: str, d: dict) -> bool:
+        """Whether a rule is used on a listing: it's on, and no fix keeps it off."""
+        return choices.on(rule) and not fixes.skips(d, rule)
+
     if tba or replays or college:
         progress.update(stage="Checking games with ESPN", done=None, total=None, unit="")
     if college:
         college.prefetch([(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged])
         for _, _, merged in merged_all:
             for mp in merged:
-                if code := college.league(mp.data, mp.start, mp.stop):
+                if uses("college_league", mp.data) and (code := college.league(mp.data, mp.start, mp.stop)):
                     # "Drake at Michigan State": no league said. _espn_league: for the ESPN page.
                     mp.data = {**mp.data, "_league": code, "_espn_league": code}
                     history.record(mp.steps, "college_league", force=True)
@@ -397,13 +420,13 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             data, prov = mp.data, mp.provenance
             check = {}  # why ESPN changed nothing, for the ESPN page
             filled = tba.fill(data, mp.start, mp.stop, ch.name) if tba else None
-            if filled and choices.on("espn_teams"):
+            if filled and uses("espn_teams", data):
                 teams_filled += 1
                 before = data
                 data, field = filled
                 history.record(mp.steps, "espn_teams", before, data)
                 prov = {**prov, field: "espn"}
-                if choices.on("espn_live") and not data.get("is_live") and not dated_before(data, local_day(mp.start)):
+                if uses("espn_live", data) and not data.get("is_live") and not dated_before(data, local_day(mp.start)):
                     # ESPN has the game at the listing's time: the live airing.
                     before = data
                     data, fields = as_live(data)
@@ -413,7 +436,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             elif tba and tba.last_reason and not filled:
                 # A TBA game ESPN couldn't place: maybe an encore of one this channel aired.
                 encore = encores.fill(data, mp.start, mp.stop, ch.id, tba.last_reason) \
-                    if choices.on("espn_encore") else None
+                    if uses("espn_encore", data) else None
                 if encore:
                     before = data
                     data, fields = encore
@@ -425,7 +448,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                 encores.record(ch.id, mp.start, mp.stop, mp.data, data.get("_espn"))
             replay = replays.check(data, mp.start, mp.stop) if replays else None
             by = "espn_live" if replays and replays.last_reason == "live" else "espn_replay"
-            if replay and choices.on(by):
+            if replay and uses(by, data):
                 before = data
                 data, fields = replay
                 marked[by] += 1
@@ -433,7 +456,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                 prov = {**prov, **{f: "espn" for f in fields}}
             elif replays and replays.last_reason and not replay:
                 check["replay"] = replays.last_reason
-            if (choices.on("espn_joined") and replays.last_reason == "in_progress" and data.get("is_new")
+            if (uses("espn_joined", data) and replays.last_reason == "in_progress" and data.get("is_new")
                     and not data.get("previously_shown")):
                 # ESPN has the game on now, and the source calls this New: coverage joined in
                 # progress (TSN's 30 minutes of Texans at Steelers), not a replay.
@@ -442,8 +465,8 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                 history.record(mp.steps, "espn_joined", before, data)
                 prov = {**prov, **{f: "guess:the game is on now" for f in fields}}
                 joined_live += 1
-            elif choices.on("live_title") and not (
-                    replays and (replays.last_reason == "marked" or replay and choices.on(by))):
+            elif uses("live_title", data) and not (
+                    replays and (replays.last_reason == "marked" or replay and uses(by, data))):
                 # "Live EFL: Bolton v Blackburn", "Live Abu Dhabi F1 GP: Qualifying": live by
                 # its title, ESPN covering it or not.
                 titled = live_in_title(data, local_day(mp.start), lambda d=data, mp=mp: formatter.classify(
@@ -457,6 +480,8 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                 data = {**data, "_espn_check": check}
             if note_finder and (note := note_finder.note(data, mp.start, mp.stop)):
                 data = {**data, "_espn_note": note}  # for {event_note}
+            if fixer.any_teams:
+                data = fix(ch, mp, data)  # a fix for two teams ESPN has just named
             ready.append((ch, number, mp, data, prov))
 
     # Categories for listings that would otherwise fall into Other (and ads' other airings).
@@ -488,6 +513,8 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
     echoes = flags.previous_showings([(data, mp.start, local_day(mp.start)) for _, _, mp, data, _ in ready]) \
         if choices.on("previous_showing") else {}
     for i, played in echoes.items():
+        if fixes.skips(ready[i][3], "previous_showing"):
+            continue
         ch, number, mp, data, prov = ready[i]
         history.record(mp.steps, "previous_showing", force=True, played=played)
         ready[i] = (ch, number, mp, {**data, "_played": played}, prov)
@@ -510,6 +537,10 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
     replayed = flags.replays_of_live([(data, mp.start) for _, _, mp, data, _ in ready],
                                      [t in (sportsort.SHOWS, "news") for t in types], lent["aired_live"]) \
         if choices.on("aired_live") else {}
+    simulcasts, reaired, shared, replayed = (
+        {i: got for i, got in found.items() if not fixes.skips(ready[i][3], rule)}
+        for rule, found in (("simulcast", simulcasts), ("aired_earlier", reaired), ("same_episode", shared),
+                            ("aired_live", replayed)))
     flagged = {"shared": len(shared), "replays": len(replayed), "repeats": 0, "live news": 0,
                "simulcasts": len(simulcasts), "dated games": 0, "re-aired games": 0, "classics": 0,
                "live titles": 0}
@@ -529,29 +560,29 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             aired = data.get("original_air_date")
         if i in replayed:  # not New, and not flagged Repeat either
             data = flag(i, "aired_live", replayed[i], why)
-        elif choices.on("desc_dated") and (got := flags.dated_in_desc(data, day)):
+        elif uses("desc_dated", data) and (got := flags.dated_in_desc(data, day)):
             data = flag(i, "desc_dated", got, why)
             flagged["repeats"] += 1
-        elif choices.on("first_aired") and (got := flags.repeat_by_date(data, day)):
+        elif uses("first_aired", data) and (got := flags.repeat_by_date(data, day)):
             data = flag(i, "first_aired", got, why, aired=aired)
             flagged["repeats"] += 1
-        if choices.on("live_news") and (got := flags.live_news(data, types[i], choices.taped)):
+        if uses("live_news", data) and (got := flags.live_news(data, types[i], choices.taped)):
             data = flag(i, "live_news", got, why)
             flagged["live news"] += 1
-        if choices.on("live_title") and types[i] in sportsort.SPORTS_TYPES and \
+        if uses("live_title", data) and types[i] in sportsort.SPORTS_TYPES and \
                 (got := live_in_title(data, day, lambda: True)):
             # Sport only by the categories guessed since the ESPN check ("Live Bobsleigh").
             data = flag(i, "live_title", got, why)
             flagged["live titles"] += 1
         elif i in simulcasts:
             data = flag(i, "simulcast", simulcasts[i], why)
-        elif choices.on("dated_game") and competitions[i] and (got := flags.dated_replay(data, day)):
+        elif uses("dated_game", data) and competitions[i] and (got := flags.dated_replay(data, day)):
             data = flag(i, "dated_game", got, why, aired=aired)
             flagged["dated games"] += 1
         elif i in reaired:
             data = flag(i, "aired_earlier", reaired[i], why)
             flagged["re-aired games"] += 1
-        elif choices.on("classic") and types[i] == sportsort.CLASSICS and (got := flags.classic_repeat(data)):
+        elif uses("classic", data) and types[i] == sportsort.CLASSICS and (got := flags.classic_repeat(data)):
             data = flag(i, "classic", got, why)
             flagged["classics"] += 1
         if why:
@@ -569,6 +600,8 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         progress.update(stage="Looking up college rankings", done=None, total=None, unit="")
         ranker = Ranker(tz)
         for i, (ch, number, mp, data, prov) in enumerate(ready):
+            if fixes.skips(data, "ranks"):
+                continue
             try:
                 got = ranker.ranks(data, mp.start, types[i])
             except Exception:  # noqa: BLE001 - ranks must never stop a build

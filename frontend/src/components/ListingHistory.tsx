@@ -29,7 +29,7 @@ export function Change({ field, before, after }: FieldChange) {
   );
 }
 
-export function HistorySteps({ steps, checked, labels }: { steps: HistoryStep[]; checked: string[]; labels: Record<string, string> }) {
+export function HistorySteps({ steps, checked, labels, onSkip }: { steps: HistoryStep[]; checked: string[]; labels: Record<string, string>; onSkip: (rule: string) => void }) {
   return (
     <div>
       <span className="sample-label">How this listing was made</span>
@@ -49,6 +49,11 @@ export function HistorySteps({ steps, checked, labels }: { steps: HistoryStep[];
                 <Link className="small" to={`/rules#${s.rule}`} title={`How “${s.title}” decides`}>
                   About this rule
                 </Link>
+              )}
+              {s.skippable && (
+                <button className="link-btn small" title={`Don't use “${s.title}” on this show`} onClick={() => onSkip(s.rule)}>
+                  Not for this show
+                </button>
               )}
             </div>
             <div className="small">{s.text}</div>

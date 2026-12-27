@@ -422,6 +422,7 @@ export type HistoryStep = {
   text: string;
   changes: { field: string; before: unknown; after: unknown }[];
   setting: { label: string; to: string } | null;
+  skippable: boolean; // a fix can keep the rule off this show
   /** game-thumbs: league, team, the name asked for and its answer ("ok", "missing", "wrong"). */
   tried: [string, string, string, string | null][];
 };
@@ -454,7 +455,32 @@ export type RulesData = {
   listings: number;
   built: number | null;
   counted: boolean; // false: built before listings kept their steps
+  fixes: SavedFix[];
+  types: { id: string; name: string }[];
   groups: { id: string; name: string; about: string; rules: Rule[] }[];
+};
+
+/** An exception for one show: always sorted as `type`, or the rule `skip` isn't used on it. */
+export type Fix = {
+  title: string;
+  teams: [string, string] | null; // null: every listing with the title
+  channel: { id: number; uuid: string | null; name: string } | null; // null: every channel
+  type?: string;
+  skip?: string;
+};
+export type SavedFix = Fix & { key: string; count: number }; // count: the guide's listings it's for
+
+/** What a listing's fix window offers. */
+export type FixOptions = {
+  title: string;
+  teams: [string, string] | null;
+  channel: NonNullable<Fix["channel"]>;
+  counts: { teams: boolean; channel: boolean; count: number }[];
+  types: { id: string; name: string }[];
+  type: string | null; // how it's sorted now
+  rules: { id: string; name: string }[]; // applied to it, and can be skipped
+  names: { league: string | null; teams: string[] };
+  fixes: (Fix & { key: string })[]; // already made for it
 };
 
 /** What unsaved rule changes would do. "picture_unsure" isn't a change: game-thumbs hasn't been asked yet. */

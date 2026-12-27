@@ -42,6 +42,7 @@ DEFAULTS: dict[str, Any] = {
     # The Rules page (rulebook.py): rules switched off, and what some of them go by. All of these are
     # saved through /api/rules.
     "rules_off": [],
+    "fixes": [],  # exceptions for one show, made from its listing (fixes.py)
     "tba_minutes": 30,  # how far a "Teams TBA" listing may start from the game that fills it in
     "game_hours": 3,  # a game may still be on this long after it starts, so a listing then isn't a repeat
     "long_game_hours": 4,  # the same for football and baseball

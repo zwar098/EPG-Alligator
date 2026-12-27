@@ -135,6 +135,8 @@ export function SourceStatus({ status, stale, enabled }: { status: string; stale
   return <Badge tone="ok">Healthy</Badge>;
 }
 
+export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="field">

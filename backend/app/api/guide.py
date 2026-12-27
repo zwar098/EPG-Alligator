@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import auth, history, logos, settings_store
+from .. import auth, history, logos, rulebook, settings_store
 from ..db import get_session
 from ..formatting.formats import normalize_formats
 from ..models import BuildRun, ChannelMapping, OutputChannel, OutputProgramme, Source, SourceProgramme
@@ -121,7 +121,7 @@ def programme(programme_id: int, s: Session = Depends(get_session)):
                                channels=dict(s.execute(select(OutputChannel.id, OutputChannel.name)).all()),
                                espn_reasons=ESPN_REASONS)
     return {
-        "history": told.steps() if told else None,
+        "history": [{**x, "skippable": x["rule"] in rulebook.OFF} for x in told.steps()] if told else None,
         "checked": told.checked() if told else [],
         "versions": _source_versions(s, p, sources),
         "id": p.id, "start": p.start, "stop": p.stop, "channel": ch.name if ch else None, "data": data,

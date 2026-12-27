@@ -31,6 +31,7 @@ SETTINGS = {
     "merging": ("Settings › Merging", "/settings#merging"),
     "tmdb": ("Settings › TMDB", "/settings#tmdb"),
     "formats": ("Formats", "/formats"),
+    "fixes": ("Your fixes", "/rules#fixes"),
     "rules": ("Change this rule", "/rules"),  # on the Rules page itself, at the rule
 }
 
@@ -43,6 +44,7 @@ RULES: dict[str, Rule] = {
     "left_out": Rule("Source left out", "A source whose schedule doesn't match the others isn't used for the channel."),
     "stale": Rule("Stale source not used", "A source that hasn't updated lately waits while a fresher one has the channel."),
     "tba_sources": Rule("Teams taken from another source", "The best source says TBA; another names the teams."),
+    "fixed": Rule("Your fix", "A fix you made for this show, from a listing in the Guide.", "fixes"),
     # ---- ESPN
     "college_league": Rule("College league recognised", "The listing doesn't name its league; ESPN has the two teams' game.",
                            "rules"),
@@ -339,6 +341,13 @@ class History:
         if rest:
             text += f" {_join(rest)} matched too."
         return f"Merged from {len(ids)} sources", text
+
+    def _fixed(self, x, c):
+        said = []
+        if tid := x.get("type"):
+            said.append(f"Always sorted as {self.types.get(tid, tid)}.")
+        said += [f"“{RULES[r].name}” isn't used on it." for r in x.get("skip") or [] if r in RULES]
+        return RULES["fixed"].name, " ".join(said) or RULES["fixed"].about
 
     def _desc_tags(self, x, c):
         return RULES["desc_tags"].name, f"{self.source(x.get('source'))}'s description ended with “{x.get('cut')}”: " \

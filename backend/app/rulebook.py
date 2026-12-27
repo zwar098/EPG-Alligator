@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from . import fixes
 from .formatting import flags, guessing, lists, notetext, sports, sportsort
 from .formatting.formats import SAME_GAME_WITHIN, normalize_formats
 from .merge import engine
@@ -29,7 +30,7 @@ class Group:
 # In the order the build runs them.
 GROUPS = (
     Group("merging", "Merging the sources", "Each channel's sources become one schedule.",
-          ("merged", "desc_tags", "desc_matchup", "left_out", "stale", "tba_sources")),
+          ("merged", "desc_tags", "desc_matchup", "left_out", "stale", "tba_sources", "fixed")),
     Group("espn", "ESPN and live games", "Games are checked against ESPN's public schedules and results.",
           ("college_league", "espn_teams", "espn_encore", "espn_live", "espn_replay", "espn_joined", "live_title")),
     Group("guessing", "Guessing the category",
@@ -142,7 +143,7 @@ SENTENCES = {
 }
 PAIRS = {k: label for k, label, *_ in TEXTS["read_game"]}  # lists saved as their text
 CHANGES = {"taped_changes": "taped shows", "sponsor_changes": "sponsors", "known_changes": "well-known shows"}
-SETTING_KEYS = ("rules_off", *NUMBERS, *CHOICES, *CHANGES, *PAIRS)
+SETTING_KEYS = ("rules_off", "fixes", *NUMBERS, *CHOICES, *CHANGES, *PAIRS)
 TEXT_LIMIT = 20000  # characters in a list
 
 
@@ -173,6 +174,8 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(off, list) or not all(isinstance(r, str) for r in off):
             raise ValueError("The rules switched off must be a list")
         out["rules_off"] = [r for r in OFF if r in off]  # not one a newer version had
+    if "fixes" in values:
+        out["fixes"] = fixes.check(values["fixes"], OFF)
     for key, (_, label, low, high) in NUMBERS.items():
         if key in values:
             n = values[key]
@@ -308,6 +311,12 @@ def explain(values: dict) -> dict[str, dict]:
         "desc_matchup": ([
             "Some sources run the matchup into the description: “Tottenham Hotspur v ArsenalBitter north London rivals…”.",
             "Only when the listing has no subtitle, its title names no teams, and ESPN knows both teams.",
+        ],),
+        "fixed": ([
+            "Click a programme in the Guide, then “Fix this listing”: always sort the show as one type, or keep a rule off it.",
+            "A fix is for every airing of the show, on every channel or one, and for a game can be for just those two teams.",
+            "The whole title must match, apart from capitals and “!”: a fix for “Today” doesn't touch “Early Today”.",
+            "When two fixes give a show different types, the one for fewer listings decides.",
         ],),
         "left_out": ([
             f"A source is left out of a channel when it agrees with every other source less than {_pct(engine.OUTLIER_BELOW)} "

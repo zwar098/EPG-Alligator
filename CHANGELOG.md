@@ -33,6 +33,11 @@ Click a programme in the Guide to see how its listing was made, step by step.
 - **Try it** on the Rules page: see which listings your changes would change, before and after, without
   saving. The same change to many listings is one line. It takes some seconds, as it makes the guide
   twice, with and without your changes; builds wait until it's done.
+- **Fix this listing**, in a programme's details in the Guide: an exception for one show. Always sort it as
+  one content type, or keep a rule off it ("Not for this show" beside each step does the same), on every
+  channel or one, and for a game just for those two teams. Try it first, like any rule change. Your fixes
+  are listed on the Rules page, where you can remove them, and are part of backups. It also takes a
+  team's or league's name to the lists on the Rules page, to rename it.
 - **What each source says**: the same details show every source's own version of the listing,
   with the ones that weren't used.
 

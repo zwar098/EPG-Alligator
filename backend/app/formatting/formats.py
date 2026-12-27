@@ -482,10 +482,16 @@ class Formatter:
     def is_ad(self, d: dict) -> bool:
         """Whether a category puts the listing in Other before anything else (paid programming)."""
         other = self.by_id.get("other")
-        return bool(other and other["_cats"] & {c.lower() for c in d.get("categories") or []})
+        return bool(other and not d.get("_sort_as") and other["_cats"] & {c.lower() for c in d.get("categories") or []})
 
     def classify_why(self, d: dict, start: int | None = None, stop: int | None = None) -> tuple[dict, str]:
         """The content type for a programme, and why (shown on the Guide page)."""
+        want = d.get("_sort_as")  # a fix (fixes.py)
+        if want in (GAMES, EVENTS) and want in self.by_id:
+            tid, why = self.sorter.sort(d, start, stop, want)
+            return self.by_id.get(tid) or self.by_id[want], why
+        if want in self.by_id:
+            return self.by_id[want], "your fix"
         cats = {c.lower() for c in d.get("categories") or []}
         other = self.by_id.get("other")
         if other and cats & other["_cats"]:
@@ -511,6 +517,7 @@ class Formatter:
 
     def variables(self, d: dict, t: dict, start: int, stop: int) -> dict:
         season, episode = d.get("season"), d.get("episode")
+        skip = d.get("_skip") or ()
         if season and season >= 1000:
             se = ""  # daily shows numbered by date (season 2026, episode 1203) read better without it
         else:
@@ -556,7 +563,7 @@ class Formatter:
             note = (espn_note or listing_note) if self.event_note_source == "espn" else (listing_note or espn_note)
             whole = note
             note = self.this_years(note, start)
-            values["event_note"] = self.sponsors.note(note) if self.sponsors else note
+            values["event_note"] = self.sponsors.note(note) if self.sponsors and "sponsors" not in skip else note
             by = "espn" if whole and whole == espn_note else "listing" if own_note else "shared"
             was = d.get("_espn_note") if by == "espn" else whole
             values["_note"] = {"note": note, "was": was if was != note else None, "by": by}
@@ -686,7 +693,7 @@ class Formatter:
             history.record(steps, "event_note", force=True, **note,
                            **({"from": d.get("_shared_from")} if note["by"] == "shared" else {}))
         written = out
-        if self.sponsors and t["id"] in SPORTS_TYPES:
+        if self.sponsors and t["id"] in SPORTS_TYPES and "sponsors" not in (d.get("_skip") or ()):
             whole = {**values, "event_note": note.get("note")}
             written = {
                 "title": _tidy(render(t["_tpl"]["title"], whole, ctx)) or d.get("title") or "To Be Announced",
@@ -722,7 +729,8 @@ class Formatter:
         ctx = self._ctx(values)
         # Sponsors out of a sports listing's text, whatever made it: not other listings, where a
         # brand can be a name ("Jimmy Kimmel Live!").
-        plain = self.sponsors.text if self.sponsors and t["id"] in SPORTS_TYPES else (lambda x: x)
+        skip = d.get("_skip") or ()  # rules a fix keeps off this listing (fixes.py)
+        plain = self.sponsors.text if self.sponsors and t["id"] in SPORTS_TYPES and "sponsors" not in skip else (lambda x: x)
         out["title"] = _tidy(plain(render(t["_tpl"]["title"], values, ctx))) or d.get("title") or "To Be Announced"
         out["sub_title"] = _tidy(plain(render(t["_tpl"]["sub_title"], values, ctx))) or None
         out["desc"] = plain(render(t["_tpl"]["desc"], values, ctx)) or None
@@ -768,12 +776,12 @@ class Formatter:
         def drop(flag: str, rule: str, **details) -> None:
             history.record(noted, rule, {flag: out.pop(flag, None)}, {}, **details)
 
-        if self.live_replaces_new and out.get("is_live"):
+        if self.live_replaces_new and out.get("is_live") and "live_replaces_new" not in skip:
             drop("is_new", "live_replaces_new")  # live already means new
-        if t["id"] == "movie" and out.get("is_premiere") and self.old_film(d, start):
+        if t["id"] == "movie" and out.get("is_premiere") and "old_film" not in skip and self.old_film(d, start):
             drop("is_premiere", "old_film", year=d.get("year") or (d.get("original_air_date") or "")[:4])
         # After the old-film check: a premiere that isn't kept doesn't take New with it.
-        if self.premiere_replaces_new and out.get("is_premiere"):
+        if self.premiere_replaces_new and out.get("is_premiere") and "premiere_replaces_new" not in skip:
             drop("is_new", "premiere_replaces_new")  # a premiere is new already
         out["_type"] = t["id"]
         out["_why"] = why

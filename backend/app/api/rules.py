@@ -13,8 +13,9 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import auth, history, rulebook, scheduler, settings_store, trial
+from .. import auth, fixes, history, rulebook, scheduler, settings_store, trial
 from ..db import get_session
+from ..formatting.formats import normalize_formats
 from ..models import BuildRun, OutputChannel, OutputProgramme
 
 router = APIRouter(prefix="/api/rules", dependencies=[Depends(auth.require_user)])
@@ -22,22 +23,29 @@ router = APIRouter(prefix="/api/rules", dependencies=[Depends(auth.require_user)
 EVERY = {"merged", "sorted"}  # steps every listing has, so they aren't stored
 AIRINGS = 25  # shown per title
 STEPS = func.json_extract(OutputProgramme.data, "$._steps")  # just the steps, not whole listings
+# Read together: getting at anything in 10,000 listings takes the better part of a second.
+TITLES = select(OutputProgramme.id, func.json_extract(OutputProgramme.data, "$.title"), STEPS)
 
 
 @router.get("")
 def rules(s: Session = Depends(get_session)):
     values = settings_store.get_all(s)
     counts: Counter = Counter()
-    listings, told = 0, False
-    for steps in s.scalars(select(STEPS)):
-        listings += 1
+    told, titles = False, {}
+    for pid, title, steps in s.execute(TITLES):
         told = told or steps is not None
-        counts.update({x["r"] for x in json.loads(steps or "[]") if history.shown(x)})
+        steps = json.loads(steps or "[]")
+        titles[pid] = fixes.title_of({"title": title}, steps)
+        counts.update({x["r"] for x in steps if history.shown(x)})
+    listings = len(titles)
+    fixed = _count(s, values.get("fixes") or [], titles)
     how = rulebook.explain(values)
     built = s.scalar(select(BuildRun.finished_at).where(BuildRun.status == "ok").order_by(BuildRun.id.desc()).limit(1))
     return {
         "listings": listings, "built": built, "settings": _settings(values),
         "counted": told,  # False: the guide was built before listings kept their steps
+        "fixes": [{**f, "key": k, "count": fixed[k]} for f in values.get("fixes") or [] for k in [fixes.key(f)]],
+        "types": _types(values),
         "groups": [{
             "id": g.id, "name": g.name, "about": g.about,
             "rules": [{
@@ -49,13 +57,36 @@ def rules(s: Session = Depends(get_session)):
     }
 
 
+def _types(values: dict) -> list[dict]:
+    """The content types a fix can pick, by the user's names for them."""
+    names = {t["id"]: t["name"] for t in normalize_formats(values.get("formats"))["types"]}
+    return [{"id": t, "name": names[t]} for t in fixes.TYPES if t in names]
+
+
+def _count(s: Session, saved: list[dict], titles: dict[int, str]) -> Counter:
+    """How many of the guide's listings each fix is for, by its key. `titles`: every listing's, as
+    its sources give it."""
+    out: Counter = Counter()
+    if not saved:
+        return out
+    found, channels = fixes.Fixes(saved), {c.id: c for c in s.scalars(select(OutputChannel))}
+    likely = [pid for pid, t in titles.items() if fixes.title_key(t) in found.by_title]
+    for at in range(0, len(likely), 500):
+        for p in s.scalars(select(OutputProgramme).where(OutputProgramme.id.in_(likely[at:at + 500]))):
+            if ch := channels.get(p.channel_id):
+                out.update(fixes.key(f) for f in found.matching(ch, p.data, p.data.get("_steps")))
+    return out
+
+
 def _settings(values: dict) -> dict[str, Any]:
     """What the page edits: the rules switched off, the limits and choices, and the lists as text."""
     return {"rules_off": values.get("rules_off") or [], **{k: values[k] for k in (*rulebook.NUMBERS, *rulebook.CHOICES)},
-            **rulebook.texts(values)}
+            **rulebook.texts(values), "remove_fixes": []}
 
 
 class RulesBody(BaseModel):
+    add_fix: dict | None = None  # one more, from a listing in the Guide
+    remove_fixes: list[str] | None = None  # their keys: not the whole list, which may be newer than the page's
     rules_off: list[str] | None = None
     tba_minutes: float | None = None
     live_early_minutes: float | None = None
@@ -106,6 +137,10 @@ def _changed(body: RulesBody, before: dict) -> dict[str, Any]:
             if text != now:
                 setting, value = rulebook.from_text(key, text)
                 given[setting] = value
+        add, remove = given.pop("add_fix", None), set(given.pop("remove_fixes", []))
+        if add or remove:
+            kept = [f for f in before.get("fixes") or [] if fixes.key(f) not in remove]
+            given["fixes"] = fixes.with_added(kept, fixes.check([add], rulebook.OFF)[0]) if add else kept
         values = rulebook.check(given)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -127,6 +162,33 @@ def leagues(s: Session = Depends(get_session)):
             without[shown or "To Be Announced"] += 1
     return {k: [{"name": n, "count": c} for n, c in sorted(found.items(), key=lambda x: (-x[1], x[0].lower()))]
             for k, found in (("names", names), ("without", without))}
+
+
+@router.get("/fix/{programme_id}")
+def fix_for(programme_id: int, s: Session = Depends(get_session)):
+    """What a listing's fix window offers: the show it's for, the types and rules to pick from,
+    and how many listings each choice of "applies to" has."""
+    p = s.get(OutputProgramme, programme_id)
+    ch = s.get(OutputChannel, p.channel_id) if p else None
+    if p is None or ch is None:
+        raise HTTPException(404, "This listing is gone: the guide was rebuilt. Open it again from the Guide.")
+    values = settings_store.get_all(s)
+    steps = p.data.get("_steps") or []
+    title, teams, channel = fixes.title_of(p.data, steps), fixes.teams_of(p.data), fixes.channel_of(ch)
+    scopes = [{"title": title, "teams": t, "channel": c} for t in ([teams, None] if teams else [None]) for c in (None, channel)]
+    titles = {pid: fixes.title_of({"title": t}, json.loads(x or "[]")) for pid, t, x in s.execute(TITLES)}
+    counts = _count(s, [{**x, "type": "other"} for x in scopes], titles)
+    read = next((x.get("x") or {} for x in steps if x["r"] == "read_game"), {})
+    done = {x["r"]: history.RULES[x["r"]].name for x in steps if x["r"] in rulebook.OFF and history.shown(x)}
+    return {
+        "title": title, "teams": teams, "channel": channel,
+        "counts": [{"teams": bool(x["teams"]), "channel": bool(x["channel"]), "count": counts[fixes.key({**x, "type": "other"})]}
+                   for x in scopes],
+        "types": _types(values), "type": (p.data.get("_out") or {}).get("_type"),
+        "rules": [{"id": r, "name": name} for r, name in done.items()],
+        "names": {"league": read.get("name"), "teams": [t for t in (read.get("away"), read.get("home")) if t] or teams or []},
+        "fixes": [{**f, "key": fixes.key(f)} for f in fixes.Fixes(values.get("fixes")).matching(ch, p.data, steps)],
+    }
 
 
 @router.get("/{rule}/listings")

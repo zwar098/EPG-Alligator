@@ -1,14 +1,15 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { GuideLeagues, Rule, RuleListings, RuleSettings, RuleTrial, RulesData, TriedListing, api } from "../api";
+import { GuideLeagues, Rule, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
-import { Change, Value } from "../components/ListingHistory";
-import { ErrorNote, Modal, PageHeader, fmtDateTime, fmtTime, useAction, useApi, useLeaveWarning } from "../components/ui";
-import { FIELD_LABELS, ProgrammeModal } from "./Guide";
+import { FixWords, takeListLine } from "../components/FixListing";
+import { Tried } from "../components/Tried";
+import { ErrorNote, PageHeader, fmtDateTime, plural, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { ProgrammeModal } from "./Guide";
 
 type Filter = "all" | "change" | "off";
-type Draft = Record<string, string | string[]> & { rules_off?: string[] }; // only what was edited; limits as typed
+type Draft = Record<string, string | string[]> & { rules_off?: string[]; remove_fixes?: string[] }; // only what was edited; limits as typed
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "change", label: "Can be changed" },
@@ -18,10 +19,9 @@ const TITLES = 20; // shown at first
 const SUGGESTED = 12; // too
 
 const applied = (r: Rule) => r.count === null || r.count > 0;
-const changeable = (r: Rule) => !!r.setting; // here or on another page
+const changeable = (r: Rule) => !!r.setting && r.id !== "fixed"; // here or on another page; fixes have their own section
 const passes = (r: Rule, f: Filter) => f === "all" || (f === "off" ? r.on === false : changeable(r));
 const plain = (v: unknown) => (Array.isArray(v) ? [...v].sort().join() : String(v));
-const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export default function Rules() {
   const data = useApi<RulesData>("/api/rules");
@@ -82,6 +82,24 @@ export default function Rules() {
       }
     });
 
+  // Come here from a fix window, or closed one: the list of fixes may be longer now.
+  const seen = useRef(key);
+  useEffect(() => {
+    if (seen.current !== key) data.reload();
+    seen.current = key;
+  }, [key]);
+
+  // A name to add to a list, from a listing's fix window: its line waits for the new name.
+  const [toList, setToList] = useState<{ list: string; n: number } | null>(null);
+  useEffect(() => {
+    const add = saved && takeListLine();
+    if (!add) return;
+    const now = String(draft[add.list] ?? saved[add.list]).trimEnd();
+    const has = now.split("\n").some((t) => t.split("=")[0].trim().toLowerCase() === add.name.trim().toLowerCase());
+    if (!has) change({ [add.list]: `${now}${now ? "\n" : ""}${add.name} = ` });
+    setToList((x) => ({ list: add.list, n: (x?.n ?? 0) + 1 }));
+  }, [saved, key]);
+
   // "/rules#live_news", from a listing's history: show that rule, whatever was filtered.
   useEffect(() => {
     if (!target) return;
@@ -126,6 +144,9 @@ export default function Rules() {
       )}
       {!data.data && !data.error && <p className="muted">Loading…</p>}
       <div className="stack-lg">
+        {data.data && saved && !words && filter !== "off" && (data.data.fixes.length > 0 || target === "fixes") && (
+          <YourFixes data={data.data} removed={draft.remove_fixes ?? []} onChange={(remove_fixes) => change({ remove_fixes })} />
+        )}
         {shown.map((g) => (
           <section key={g.id} className="panel">
             <h3>{g.name}</h3>
@@ -138,7 +159,7 @@ export default function Rules() {
               foldable={filter === "all" && !words && !!data.data?.counted}
               target={target}
               row={(r) => (
-                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} visit={key} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} />
+                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} visit={key} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} toList={toList} />
               )}
             />
           </section>
@@ -166,77 +187,8 @@ export default function Rules() {
           </div>
         </div>
       )}
-      {detail !== null && <ProgrammeModal id={detail} onClose={() => setDetail(null)} />}
+      {detail !== null && <ProgrammeModal id={detail} onClose={() => { setDetail(null); data.reload(); }} />}
     </>
-  );
-}
-
-const TRIED_LABELS: Record<string, string> = { ...FIELD_LABELS, type: "Content type", icon: "Picture", picture_unsure: "Picture may change" };
-
-// What the unsaved changes would do: the same change to many listings is one line.
-function Tried({ result, old, onClose }: { result: RuleTrial; old: boolean; onClose: () => void }) {
-  const [shown, setShown] = useState<TriedListing | null>(null);
-  return (
-    <div className="tried">
-      <div className="row gap">
-        <strong className="grow">
-          {result.changed ? `${result.changed.toLocaleString()} of ${plural(result.listings, "listing")} would change` : "No listings would change"}
-          {old && <span className="muted"> · Out of date: you've edited the rules since</span>}
-        </strong>
-        <button className="icon-btn" aria-label="Close the results" onClick={onClose}>×</button>
-      </div>
-      {!result.changed && <p className="muted small">With today's guide, that is. A rule or name can still matter for later listings.</p>}
-      <div className="tried-fields small">
-        {result.fields.map((f) => (
-          <div key={f.field}>
-            <div className="tried-field">
-              {TRIED_LABELS[f.field] ?? f.field} <span className="muted">{f.count.toLocaleString()}</span>
-            </div>
-            {f.values.map((v, i) => (
-              <details key={i}>
-                <summary>
-                  {f.field === "picture_unsure" ? "Depends on answers game-thumbs gives at the next build" : <Change field={f.field} before={v.before} after={v.after} />}
-                  <span className="muted"> · {plural(v.count, "listing")}</span>
-                </summary>
-                <ul className="rule-airings">
-                  {v.at.map((n) => {
-                    const x = result.changes[n];
-                    return (
-                      <li key={n}>
-                        <button className="link-btn small" onClick={() => setShown(x)}>{fmtDateTime(x.start)} · {x.channel}</button>
-                        <span className="muted"> {[x.title, x.sub_title].filter(Boolean).join(" · ")}</span>
-                      </li>
-                    );
-                  })}
-                  {v.count > v.at.length && <li className="muted">and {(v.count - v.at.length).toLocaleString()} more</li>}
-                </ul>
-              </details>
-            ))}
-            {f.more > 0 && <div className="muted">and {plural(f.more, "other change")}</div>}
-          </div>
-        ))}
-      </div>
-      {shown && (
-        <Modal title={shown.title ?? "Programme"} onClose={() => setShown(null)} wide>
-          <div className="stack">
-            <p className="muted">{shown.channel} · {fmtDateTime(shown.start)} – {fmtTime(shown.stop)}</p>
-            <table className="table compact">
-              <thead><tr><th>Field</th><th>Now</th><th>With your changes</th></tr></thead>
-              <tbody>
-                {shown.changes.map((c) => (
-                  <tr key={c.field}>
-                    <td className="muted nowrap">{TRIED_LABELS[c.field] ?? c.field}</td>
-                    {c.field === "picture_unsure" ? <td colSpan={2}>Depends on answers game-thumbs gives at the next build</td> : (
-                      <><td><Value field={c.field} value={c.before} /></td><td><Value field={c.field} value={c.after} /></td></>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Modal>
-      )}
-    </div>
   );
 }
 
@@ -250,7 +202,39 @@ type RowProps = {
   settings: RuleSettings;
   draft: Draft;
   onChange: (d: Draft) => void;
+  toList: { list: string; n: number } | null; // a list to open and go to
 };
+
+// Exceptions for one show, made from its listing. Removing one waits for Save, like any other edit.
+function YourFixes({ data, removed, onChange }: { data: RulesData; removed: string[]; onChange: (keys: string[]) => void }) {
+  const rules = Object.fromEntries(data.groups.flatMap((g) => g.rules.map((r) => [r.id, r.name])));
+  const types = Object.fromEntries(data.types.map((t) => [t.id, t.name]));
+  return (
+    <section className="panel" id="fixes">
+      <h3>Your fixes</h3>
+      <div className="rule-head muted small">
+        <span>Exceptions for one show. Add one with “Fix this listing” in a programme's details in the Guide.</span>
+      </div>
+      {data.fixes.length === 0 && <p className="muted small">None yet.</p>}
+      <div className="rules">
+        {data.fixes.map((f) => {
+          const gone = removed.includes(f.key);
+          return (
+            <div key={f.key} className="rule fix-row">
+              <div className={gone ? "fix-gone" : undefined}>
+                <FixWords fix={f} rules={rules} types={types} />
+                <div className="small muted">{f.count ? plural(f.count, "listing") : "Matches nothing in the guide now"}</div>
+              </div>
+              <button className="btn small" onClick={() => onChange(gone ? removed.filter((k) => k !== f.key) : [...removed, f.key].sort())}>
+                {gone ? "Keep" : "Remove"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 // A group's rules. Those that can't be changed and changed nothing last time wait behind a button.
 function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: boolean; target: string; row: (r: Rule) => ReactNode }) {
@@ -271,7 +255,7 @@ function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: 
 
 // One rule: its name and a sentence, how many listings it changed, and its switch or a link to its
 // setting. Everything else opens below.
-function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange }: RowProps) {
+function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange, toList }: RowProps) {
   const [open, setOpen] = useState(target);
   const [list, setList] = useState(false);
   const boxes = useRef<Record<string, HTMLTextAreaElement | null>>({});
@@ -279,6 +263,11 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
   useEffect(() => {
     if (target) setOpen(true);
   }, [target]);
+  useEffect(() => {
+    if (!toList || !r.switch?.texts.some((t) => t.key === toList.list)) return;
+    setOpen(true);
+    setToText((x) => ({ key: toList.list, n: x.n + 1 }));
+  }, [toList]);
   useEffect(() => {
     if (toText.n) boxes.current[toText.key]?.focus();
   }, [toText]);
