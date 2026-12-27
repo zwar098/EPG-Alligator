@@ -13,8 +13,9 @@ Combine several XMLTV guide sources into one accurate guide for the
   as an EPG source in Dispatcharr and links each channel to its guide.
 - **Channel logos.** See every source's logo for a channel and pick one, upload your own, or
   give an address. By default a channel gets its best-ranked source's logo that's easy to see
-  on a dark guide (and loads), and one with none is filled in from
-  [iptv-org](https://github.com/iptv-org/database). Logos show on the Guide tab and go in the
+  on a dark guide (or a light one, if you choose), and one with none is filled in from
+  [iptv-org](https://github.com/iptv-org/database). Local stations can get their own logo in place
+  of their network's, from [tv-logos](https://github.com/tv-logo/tv-logos). Logos show on the Guide tab and go in the
   guide only; Dispatcharr's own logos are never changed.
 - **Formats you control.** Programmes are sorted into content types (Sports, Movies, News,
   Kids, Series, or your own), and each type has templates for its title, subtitle,
@@ -49,7 +50,7 @@ To update: `docker compose pull && docker compose up -d`.
 Images are built for Intel/AMD (amd64) and ARM (arm64, e.g. Raspberry Pi 4/5). Tags:
 
 - `latest`: the newest release.
-- `0.5.0`, `0.5`: a specific release, if you'd rather update by hand.
+- `0.6.0`, `0.6`: a specific release, if you'd rather update by hand.
 - `main`: the main branch, ready for the next release.
 - `dev`: work in progress, for trying changes early. It may break.
 
