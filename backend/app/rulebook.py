@@ -112,10 +112,6 @@ TEXTS = {
         "listing stays in Other. Shows added to the built-in list in later updates appear on their own, unless you "
         "deleted them.", ""),),
     "read_game": (
-        ("league_names", "League names", "league name",
-         "One per line: the league = your name for it, used exactly as you type it, with no sport added. It's what "
-         "{league_sport} and {league_name} show in your formats. A tournament keeps its year in front. ESPN results, "
-         "artwork and sorting don't change.", "English Premier League = Premier League"),
         ("added_leagues", "Added leagues", "added league",
          "For leagues the app doesn't know. One per line: the league = words that mean it, separated by commas. They're "
          "looked for in the title, subtitle and categories, after the built-in leagues' own words. These leagues have no "
@@ -124,6 +120,15 @@ TEXTS = {
          "One per line: a team as your listings write it = its full name. The |fullteams filter in your formats shows the "
          "full name, and ESPN's games are matched by it too. These come before ESPN's names.",
          "Plymouth P. = Plymouth Parkway"),
+    ),
+}
+# And ones edited as a table: (key, label, one of them, hint).
+TABLES = {
+    "read_game": (
+        ("league_names", "League names", "league name",
+         "What {league_name} and {league_title} show in your formats. Leave your name empty to keep the league's own. "
+         "Untick the sport to leave it out of {league_title}. A tournament keeps its year. ESPN results, artwork and "
+         "sorting don't change."),
     ),
 }
 # Their rules' sentences on the page, with the box to edit where {the setting} is.
@@ -144,8 +149,9 @@ SENTENCES = {
 }
 PAIRS = {k: label for k, label, *_ in TEXTS["read_game"]}  # lists saved as their text
 CHANGES = {"taped_changes": "taped shows", "sponsor_changes": "sponsors", "known_changes": "well-known shows"}
-SETTING_KEYS = ("rules_off", "fixes", *NUMBERS, *CHOICES, *CHANGES, *PAIRS)
+SETTING_KEYS = ("rules_off", "fixes", *NUMBERS, *CHOICES, *CHANGES, *PAIRS, "league_names")
 TEXT_LIMIT = 20000  # characters in a list
+ROW_LIMIT, NAME_LIMIT = 500, 120  # leagues in a table, characters in a name
 
 
 class Choices:
@@ -196,6 +202,15 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
                 isinstance(c.get(k, []), list) and all(isinstance(x, str) for x in c.get(k, [])) for k in ("removed", "added"))):
             raise ValueError(f"The list of {name} is damaged")
         out[key] = c
+    if "league_names" in values:
+        rows = values["league_names"]
+        if not isinstance(rows, str) and not (isinstance(rows, list) and all(
+                isinstance(r, dict) and isinstance(r.get("league"), str) and isinstance(r.get("name") or "", str) for r in rows)):
+            raise ValueError("The list of league names is damaged")
+        if len(rows) > (TEXT_LIMIT if isinstance(rows, str) else ROW_LIMIT) or not isinstance(rows, str) and any(
+                len(r["league"]) > NAME_LIMIT or len(r.get("name") or "") > NAME_LIMIT for r in rows):
+            raise ValueError(f"League names can have up to {ROW_LIMIT} leagues, with names of up to {NAME_LIMIT} characters")
+        out["league_names"] = lists.league_rows(rows)
     for key, label in PAIRS.items():
         if key in values:
             if not isinstance(values[key], str) or len(values[key]) > TEXT_LIMIT:
@@ -236,7 +251,7 @@ def from_text(key: str, text: str) -> tuple[str, Any]:
 
 def switch(rule: str) -> dict | None:
     """A rule's controls on the page: {"off": what happens without it (None: it has no switch),
-    "sentence", "numbers", "choices", "texts"}. None for a rule that isn't changed there."""
+    "sentence", "numbers", "choices", "tables", "texts"}. None for a rule that isn't changed there."""
     if rule not in OFF and rule not in SENTENCES:
         return None
     built_in = texts({})
@@ -247,6 +262,7 @@ def switch(rule: str) -> dict | None:
                     for k, (r, label, low, high) in NUMBERS.items() if r == rule],
         "choices": [{"key": k, "label": name, "options": [{"value": v, "label": words} for v, words in options]}
                     for k, (r, name, options) in CHOICES.items() if r == rule],
+        "tables": [{"key": key, "label": label, "noun": noun, "hint": hint} for key, label, noun, hint in TABLES.get(rule, ())],
         "texts": [{"key": key, "label": label, "noun": noun, "hint": hint, "example": example, "default": built_in[key]}
                   for key, label, noun, hint, example in TEXTS.get(rule, ())],
     }

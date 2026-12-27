@@ -38,7 +38,7 @@ def guide(tmp_path, monkeypatch):
         # No lookups online: every rule that asks ESPN is off.
         from app import rulebook
         formats = normalize_formats(None)
-        next(t for t in formats["types"] if t["id"] == "sports")["templates"]["title"] = "{league_sport}"
+        next(t for t in formats["types"] if t["id"] == "sports")["templates"]["title"] = "{league_title}"
         settings_store.set_many(s, {"rules_off": sorted(rulebook.ESPN), "formats": formats})
         src = Source(name="A", kind="file", location=str(tmp_path / "a.xml"), priority=1)
         ch = OutputChannel(dispatcharr_id=1, name="One", number=1, selected=True)
@@ -72,7 +72,7 @@ def test_a_trial_says_what_saving_does_and_saves_nothing(guide):
     in_use = (sports.show_leagues(), sports._added, espn._own_names, pipeline.inputs())
     with db.session_scope() as s:
         off = settings_store.get(s, "rules_off")
-        edits = api.RulesBody(rules_off=[*off, "live_news"], league_names="English Premier League = Premier League",
+        edits = api.RulesBody(rules_off=[*off, "live_news"], league_names=[{"league": "English Premier League", "name": "Premier League", "sport": False}],
                               added_leagues="Super League = Super League", own_team_names="Leeds = Leeds Rhinos",
                               known_shows="Some Quiz = Series, Game Show")
         got = api.try_out(edits, s)
@@ -105,7 +105,7 @@ def test_nothing_changed_and_bad_edits(guide):
         got = api.try_out(api.RulesBody(), s)
         assert got["changed"] == 0 and got["fields"] == [] and got["listings"] == 5
         with pytest.raises(HTTPException, match="both sides"):
-            api.try_out(api.RulesBody(league_names="NFL ="), s)
+            api.try_out(api.RulesBody(added_leagues="NFL ="), s)
 
 
 def test_a_failed_trial_puts_things_back(guide, monkeypatch):

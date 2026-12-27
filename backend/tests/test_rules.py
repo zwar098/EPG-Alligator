@@ -36,7 +36,7 @@ def test_switches_are_real_settings_and_have_a_place_to_change_them():
     assert set(rulebook.ESPN) < set(rulebook.OFF) and rulebook.switch("event_note")["off"] is None
     for rule in {*rulebook.OFF, *rulebook.SENTENCES}:
         sw = rulebook.switch(rule)  # whatever can be edited has its place in the sentence
-        keys = [n["key"] for n in sw["numbers"] + sw["choices"]] + [t["key"] for t in sw["texts"]]
+        keys = [x["key"] for kind in ("numbers", "choices", "tables", "texts") for x in sw[kind]]
         assert re.findall(r"{(\w+)}", sw["sentence"] or "") == keys
     for rule in rulebook.OFF:
         assert rulebook.is_on(rule, DEFAULTS) is True and rulebook.is_on(rule, {"rules_off": [rule]}) is False
@@ -119,15 +119,23 @@ def test_saving_from_the_page(tmp_path, monkeypatch):
         by_id = {r["id"]: r for g in api.rules(s)["groups"] for r in g["rules"]}
         assert by_id["classic"]["on"] is False and by_id["classic"]["switch"]["off"]
         assert by_id["merged"]["switch"] is None
-        lines = {"league_names": "NFL=Pro Football\n\nNFL = Pro Football", "added_leagues": "WSL = WSL",
+        lines = {"added_leagues": "WSL=WSL\n\nWSL = WSL",
                  "own_team_names": "Plymouth P. = Plymouth Parkway",
                  "known_shows": start["known_shows"].replace("Wheel Of Fortune = Series, Game Show\n", "") + "\nMy Show = News"}
         got = api.save(api.RulesBody(**lines), s)
-        assert got["league_names"] == "NFL = Pro Football" and got["known_shows"].endswith("\nMy Show = News")
+        assert got["added_leagues"] == "WSL = WSL" and got["known_shows"].endswith("\nMy Show = News")
         assert settings_store.get(s, "known_changes") == {"removed": ["wheel of fortune"], "added": ["My Show = News"]}
         for key in lines:
             with pytest.raises(HTTPException, match="both sides"):
                 api.save(api.RulesBody(**{key: "NFL ="}), s)
+        rows = [{"league": " NFL ", "name": "Pro  Football"}, {"league": "NBA", "name": "NBA", "sport": True},
+                {"league": "MLB", "sport": False}, {"league": "", "name": "x"}]
+        got = api.save(api.RulesBody(league_names=rows), s)["league_names"]  # one that changes nothing goes
+        assert got == [{"league": "NFL", "name": "Pro Football", "sport": True}, {"league": "MLB", "name": "", "sport": False}]
+        with pytest.raises(HTTPException, match="characters"):
+            api.save(api.RulesBody(league_names=[{"league": "NFL", "name": "x" * 121}]), s)
+        with pytest.raises(HTTPException, match="damaged"):
+            api.league_shows(api.LeaguesBody(rows=[{"league": 5}]), s)
         with pytest.raises(HTTPException, match="at least 2 letters"):
             api.save(api.RulesBody(added_leagues="A = a, ,"), s)
         api.save(api.RulesBody(rules_off=[]), s)  # switched back on; the rest stays
@@ -141,6 +149,8 @@ def test_saving_from_the_page(tmp_path, monkeypatch):
         check_settings({"taped_changes": {"added": [1]}})
     with pytest.raises(HTTPException):
         check_settings({"league_names": 5})
+    # 0.4.0's text, from a backup of it
+    assert rulebook.check({"league_names": "NFL = Pro"})["league_names"] == [{"league": "NFL", "name": "Pro", "sport": False}]
 
 
 def test_well_known_shows_keep_only_the_changes():

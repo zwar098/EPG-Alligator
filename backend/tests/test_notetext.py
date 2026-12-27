@@ -96,9 +96,9 @@ def test_only_sports_listings_lose_sponsors():
 
 def test_saved_nosponsor_filters_are_dropped():
     f = normalize_formats({"types": [{"id": "sports", "templates": {
-        "title": "{league_sport|nosponsor}[ - {event_note}]", "desc": "{desc | nosponsor||title}"}}]})
+        "title": "{league_title|nosponsor}[ - {event_note}]", "desc": "{desc | nosponsor||title}"}}]})
     games = next(t for t in f["types"] if t["id"] == "sports")
-    assert games["templates"]["title"] == "{league_sport}[ - {event_note}]"
+    assert games["templates"]["title"] == "{league_title}[ - {event_note}]"
     assert games["templates"]["desc"] == "{desc||title}"
     assert validate_formats(f) == []
 

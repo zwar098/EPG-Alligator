@@ -15,8 +15,15 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   quarterfinal at the Peach Bowl had no teams on ESPN2, ESPNU and SEC Network, so it wasn't treated as a
   game there. The rule, "Teams taken from another channel", has a switch on the Rules page.
 
+- **League names** on the Rules page (Sports details read) are now a table: for each league, your name for it, a
+  tick box for whether its sport is added, and what `{league_name}` and `{league_title}` then show, updated as you
+  type. "English Premier League" can lose its "Football" with one click, or become "EPL Football". Names saved in
+  0.4.0 carry over and show the same.
+
 ### Changed
 
+- The variable `{league_sport}` is now `{league_title}`, since not every league has its sport added. Your saved
+  formats are updated for you.
 - Formats page: each sports type has a short description of its own, and the order sport is sorted in is on the
   Rules page, under "Content type chosen". The sports types' names are fixed; one you had renamed goes
   back to its standard name.

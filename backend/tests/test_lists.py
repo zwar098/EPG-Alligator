@@ -1,5 +1,7 @@
 """The Rules page's league names, added leagues and team names, in the guide's text and lookups."""
 
+import datetime
+
 import pytest
 
 from app.formatting import lists, sports
@@ -21,10 +23,10 @@ def clean():
 
 
 def titles(d: dict, **values) -> tuple[str, str, dict]:
-    """(title, {league_name}, the variables) of a game titled with {league_sport} and its note."""
+    """(title, {league_name}, the variables) of a game titled with {league_title} and its note."""
     fmts = normalize_formats(None)
     games = next(t for t in fmts["types"] if t["id"] == "sports")
-    games["templates"]["title"] = "{league_sport}[ - {event_note}]"
+    games["templates"]["title"] = "{league_title}[ - {event_note}]"
     f = make_formatter({**DEFAULTS, "sport_naming": "league", **values}, fmts)
     d = {"categories": ["Sports", "Sports event"], **d}
     return f.format(d, T0, T0 + 7200)["title"], f.variables(d, games, T0, T0 + 7200)
@@ -41,6 +43,48 @@ def test_a_leagues_name_is_used_as_typed():
             assert (title, v["league_name"], v["league"]) == ("Premier League", "Premier League", "epl")
             assert v["_read"]["name"] == "English Premier League" and v["_read"]["own"]
     assert not titles(EPL, league_names="NFL = Pro Football")[1]["_read"]["own"]
+
+
+def row(league: str, name: str = "", sport: bool = True) -> list[dict]:
+    return [{"league": league, "name": name, "sport": sport}]
+
+
+@pytest.mark.parametrize("d, rows, name, title", [
+    (EPL, row("English Premier League", "EPL"), "EPL", "EPL Football"),
+    (EPL, row("English Premier League", "EPL", False), "EPL", "EPL"),
+    (EPL, row("English Premier League", "", False), "English Premier League", "English Premier League"),
+    (EPL, row("English Premier League", "EPL Football"), "EPL Football", "EPL Football"),
+    (EPL, row("NFL", "", False), "English Premier League", "English Premier League Football"),
+    # None is ever added to these, whatever the row says.
+    ({"title": "College Football", "sub_title": "Texas at Georgia"}, row("College Football", "CFB"), "CFB", "CFB"),
+    ({"title": "College Football", "sub_title": "Texas at Georgia"}, row("College Football", "", False),
+     "NCAA Football", "College Football"),
+    ({"title": "2026 FIFA World Cup", "sub_title": "Mexico v South Korea"}, row("FIFA World Cup", "World Cup"),
+     "World Cup", "2026 World Cup"),
+    ({"title": "2026 FIFA World Cup", "sub_title": "Mexico v South Korea"}, row("FIFA World Cup", "", False),
+     "FIFA World Cup", "2026 FIFA World Cup"),
+])
+def test_your_name_and_the_sport_are_separate(d, rows, name, title):
+    got, v = titles(d, league_names=rows)
+    assert (v["league_name"], got) == (name, title)
+
+
+def test_the_page_shows_what_a_row_does():
+    rows = [*row("English Premier League", "EPL"), *row("nba", "", False), *row("FIFA World Cup", "World Cup"),
+            *row("ATP Tour"), *row("NFL Europe", "", False), *row("Super League", "SL"), *row("")]
+    got = lists.league_shows(rows, "league", "Super League = Super League Rugby")
+    year = datetime.date.today().year
+    assert [(x["known"], x["name"], x["title"], x["sport"]) for x in got] == [
+        (True, "EPL", "EPL Football", "Football"), (True, "NBA", "NBA", "Basketball"),
+        (True, "World Cup", f"{year} World Cup", None), (True, "ATP Tour", "ATP Tennis", "Tennis"),
+        (False, None, None, None), (True, "SL", "SL", None), (False, None, None, None)]
+    for _, name, _ in sports.LEAGUES:  # every league the Rules page lists can be a row
+        assert lists.league_shows(row(name), "league")[0]["known"], name
+
+
+def test_the_variables_old_name_still_works():
+    fmts = normalize_formats({"types": [{"id": "sports", "templates": {"title": "{league_sport||title}[ - {event_note}]"}}]})
+    assert next(t for t in fmts["types"] if t["id"] == "sports")["templates"]["title"] == "{league_title||title}[ - {event_note}]"
 
 
 def test_college_goes_by_what_the_guide_says():

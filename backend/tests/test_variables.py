@@ -92,7 +92,7 @@ def test_artwork_variables_only_in_the_artwork_url():
     assert validate_formats(f) == ["Movies › desc: Unknown variable {channel}"]
 
 
-def test_league_sport_reads_like_a_guide_title():
+def test_league_title_reads_like_a_guide_title():
     cases = {
         ("NCAAF", "Alabama at Georgia"): "College Football",
         ("College Basketball", "UConn vs. Illinois"): "College Basketball",
@@ -106,20 +106,20 @@ def test_league_sport_reads_like_a_guide_title():
         ("High School Football", "Mater Dei at St. John Bosco"): "High School Football",
     }
     for (title, sub), want in cases.items():
-        assert parse_sports(title, sub, ["Sports"]).league_sport == want, title
-    assert parse_sports("PGA Tour Golf", "Final Round", ["Golf"]).league_sport is None  # no league
+        assert parse_sports(title, sub, ["Sports"]).league_title == want, title
+    assert parse_sports("PGA Tour Golf", "Final Round", ["Golf"]).league_title is None  # no league
     f = normalize_formats(None)
-    next(t for t in f["types"] if t["id"] == "sports")["templates"]["title"] = "{league_sport||title}"
+    next(t for t in f["types"] if t["id"] == "sports")["templates"]["title"] = "{league_title||title}"
     out = Formatter(f).format({"title": "NCAAF", "sub_title": "Alabama at Georgia", "categories": ["Sports"]}, T0, T0 + 3 * 3600)
     assert out["title"] == "College Football"
 
 
-def test_league_sport_odd_cases():
-    assert parse_sports("Biathlon World Cup", "Sprint", ["Sports"]).league_sport is None
-    assert parse_sports("Alpine Skiing World Cup", "Downhill", ["Skiing"]).league_sport is None
-    assert parse_sports("The Hundred Women's", "Oval Invincibles v Welsh Fire", ["Cricket"]).league_sport == \
+def test_league_title_odd_cases():
+    assert parse_sports("Biathlon World Cup", "Sprint", ["Sports"]).league_title is None
+    assert parse_sports("Alpine Skiing World Cup", "Downhill", ["Skiing"]).league_title is None
+    assert parse_sports("The Hundred Women's", "Oval Invincibles v Welsh Fire", ["Cricket"]).league_title == \
         "The Hundred Cricket (Women's)"
-    assert parse_sports("United Rugby Championship", "Ospreys vs. Leinster", ["Rugby"]).league_sport == \
+    assert parse_sports("United Rugby Championship", "Ospreys vs. Leinster", ["Rugby"]).league_title == \
         "United Rugby Championship"
 
 
@@ -134,11 +134,11 @@ def test_sport_naming_where_you_watch_or_where_the_league_plays():
     ]
     for title, sub, viewer, league in cases:
         info = parse_sports(title, sub, ["Sports"])
-        assert (info.league_sport_name(), info.league_sport_name("league")) == (viewer, league), title
+        assert (info.league_title_name(), info.league_title_name("league")) == (viewer, league), title
     d = {"title": "Premier League", "sub_title": "Arsenal v Chelsea", "categories": ["Sports"]}
-    assert (values(d)["sport"], values(d)["league_sport"]) == ("Soccer", "English Premier League Soccer")
+    assert (values(d)["sport"], values(d)["league_title"]) == ("Soccer", "English Premier League Soccer")
     v = values(d, sport_naming="league")
-    assert (v["sport"], v["league_sport"]) == ("Football", "English Premier League Football")
+    assert (v["sport"], v["league_title"]) == ("Football", "English Premier League Football")
     assert values(d, sport_naming="league", matchup_style="sport")["matchup"] == "Arsenal v Chelsea"  # still soccer
     # No league to go by: the American name.
     assert values({"title": "Soccer Saturday", "categories": ["Sports", "Soccer"]}, sport_naming="league")["sport"] == "Soccer"

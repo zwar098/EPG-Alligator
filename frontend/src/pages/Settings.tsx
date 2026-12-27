@@ -39,7 +39,7 @@ export default function Settings() {
               What ESPN changes, where event notes come from and which sponsors are dropped are on the <Link to="/rules#espn_teams">Rules page</Link>, and so are your names for <Link to="/rules#read_game">leagues and teams</Link>.
             </p>
             <Field
-              label="Sport naming ({sport} and {league_sport} in Formats)"
+              label="Sport naming ({sport} and {league_title} in Formats)"
               hint="Where you watch uses the US names: “English Premier League Soccer”. Where the league plays uses the name in the league's own country: “English Premier League Football”, but still “MLS Soccer”. Competitions with no single home country (Champions League, World Cup) say Football. Only soccer reads differently. It also steers matchups set to one style per sport: leagues in the US and Canada go “Away at Home” (“LAFC at Galaxy”)."
             >
               <select value={s.sport_naming} onChange={(e) => set({ sport_naming: e.target.value as SettingsData["sport_naming"] })}>

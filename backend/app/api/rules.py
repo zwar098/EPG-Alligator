@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import auth, fixes, history, rulebook, scheduler, settings_store, trial
 from ..db import get_session
+from ..formatting import lists
 from ..formatting.formats import normalize_formats
 from ..models import BuildRun, OutputChannel, OutputProgramme
 
@@ -79,9 +80,9 @@ def _count(s: Session, saved: list[dict], titles: dict[int, str]) -> Counter:
 
 
 def _settings(values: dict) -> dict[str, Any]:
-    """What the page edits: the rules switched off, the limits and choices, and the lists as text."""
+    """What the page edits: the rules switched off, the limits and choices, the leagues, and the lists as text."""
     return {"rules_off": values.get("rules_off") or [], **{k: values[k] for k in (*rulebook.NUMBERS, *rulebook.CHOICES)},
-            **rulebook.texts(values), "remove_fixes": []}
+            **rulebook.texts(values), "league_names": lists.league_rows(values.get("league_names")), "remove_fixes": []}
 
 
 class RulesBody(BaseModel):
@@ -99,7 +100,7 @@ class RulesBody(BaseModel):
     taped_shows: str | None = None
     sponsors_to_drop: str | None = None
     known_shows: str | None = None
-    league_names: str | None = None
+    league_names: list[dict] | None = None
     added_leagues: str | None = None
     own_team_names: str | None = None
 
@@ -144,7 +145,25 @@ def _changed(body: RulesBody, before: dict) -> dict[str, Any]:
         values = rulebook.check(given)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    before = {**before, "league_names": lists.league_rows(before.get("league_names"))}  # text in 0.4.0
     return {k: v for k, v in values.items() if before.get(k) != v}
+
+
+class LeaguesBody(BaseModel):
+    rows: list[dict]
+    added_leagues: str | None = None  # the page's, maybe not saved yet
+
+
+@router.post("/leagues/shows")
+def league_shows(body: LeaguesBody, s: Session = Depends(get_session)):
+    """What the page's league names make {league_name} and {league_title} show, as they're typed."""
+    try:
+        rulebook.check({"league_names": body.rows})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    values = settings_store.get_all(s)
+    added = values.get("added_leagues") if body.added_leagues is None else body.added_leagues
+    return lists.league_shows(body.rows, values.get("sport_naming") or "viewer", added)
 
 
 @router.get("/leagues")

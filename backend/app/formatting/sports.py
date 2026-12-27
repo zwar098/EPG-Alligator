@@ -11,6 +11,7 @@ first, the usual convention for soccer listings.
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import functools
 import re
 from dataclasses import dataclass
@@ -179,7 +180,7 @@ LEAGUES: list[tuple[str, str, str]] = [
 ]
 _LEAGUE_RES = [(code, name, re.compile(pat, re.I)) for code, name, pat in LEAGUES]
 
-# National-team tournaments (football unless _SPORT_OF_NAME says), and the Club World Cup: {league_sport} is the tournament's name and
+# National-team tournaments (football unless _SPORT_OF_NAME says), and the Club World Cup: {league_title} is the tournament's name and
 # the year the listing gives ("2026 CONCACAF W Championship"), with no sport after it. The value is
 # the league of its qualifiers (art and ESPN), by confederation for the World Cups; empty for
 # flags. Leagues proper (the Champions League) and friendlies aren't tournaments.
@@ -277,7 +278,7 @@ class SportsInfo:
     # What the game is by the title, when the teams are in the subtitle ("2026 MLS Cup" over "New
     # England Revolution at Vancouver Whitecaps FC"): {event_note} when nothing else says.
     title_note: str | None = None
-    tournament: str | None = None  # a tournament's name and year, for {league_sport}: "2026 CONCACAF W Championship"
+    tournament: str | None = None  # a tournament's name and year, for {league_title}: "2026 CONCACAF W Championship"
 
     def matchup(self, style: str = "listing", naming: str = "viewer") -> str | None:
         """The two teams as one phrase. "listing": in the listing's order and word ("Lakers at
@@ -311,11 +312,22 @@ class SportsInfo:
             return "Football"
         return self.sport
 
-    @property
-    def league_sport(self) -> str | None:
-        return self.league_sport_name()
+    def sport_to_add(self, naming: str = "viewer") -> str | None:
+        """The sport {league_title} says after the league's name. None when it never does: the name
+        already says it ("Boxing"), college games ("College Football" is the name), a fight
+        promotion ("UFC"), a tournament, or a league the user added."""
+        name, sport = self.league_name, self.sport_name(naming)
+        if not name or not sport or self.tournament or self.league_added or (self.league or "").startswith("ncaa") \
+                or self.league in _COMBAT or name in _NAME_ONLY or name in _NO_LEAGUE_TITLE \
+                or sport.lower() in name.lower():
+            return None
+        return sport
 
-    def league_sport_name(self, naming: str = "viewer") -> str | None:
+    @property
+    def league_title(self) -> str | None:
+        return self.league_title_name()
+
+    def league_title_name(self, naming: str = "viewer") -> str | None:
         """The league and sport as US guides title games: "College Football", "Women's College
         Basketball", "NFL Football", "English Premier League Soccer" (or "… Football", named
         where the league plays). A league whose name already says the sport ("Boxing") or a
@@ -326,25 +338,46 @@ class SportsInfo:
         if self.league_added:
             return self.league_name  # exactly as the user typed it
         name, sport = self.league_name, self.sport_name(naming)
-        if not name or name in _NO_LEAGUE_SPORT:
+        if not name or name in _NO_LEAGUE_TITLE:
             return None
         if (self.league or "").startswith("ncaa") and sport:
             women = "Women's " if "Women's" in name else ""  # men's events don't say so
             return f"{women}College {sport}"
         name = name.removesuffix(" Tour")  # "ATP Tour" -> "ATP Tennis"
-        if not sport or self.league in _COMBAT or name in _NAME_ONLY or sport.lower() in name.lower():
-            return name
-        base, paren, note = name.partition(" (")
-        return f"{base} {sport} ({note}" if paren else f"{name} {sport}"  # "The Hundred Cricket (Women's)"
+        return with_sport(name, self.sport_to_add(naming))
 
     def as_vars(self, matchup_style: str = "listing", sport_naming: str = "viewer") -> dict:
         return {
             "league": self.league, "league_name": self.league_name, "sport": self.sport_name(sport_naming),
-            "league_sport": self.league_sport_name(sport_naming),
+            "league_title": self.league_title_name(sport_naming),
             "home_team": self.home_team, "away_team": self.away_team,
             "matchup": self.matchup(matchup_style, sport_naming),
             "event_note": self.event_note, "broadcast_note": self.broadcast_note,
         }
+
+
+def with_sport(name: str, sport: str | None) -> str:
+    """"NFL" -> "NFL Football"; a name that says the sport stays as it is."""
+    if not sport or sport.lower() in name.lower():
+        return name
+    base, paren, note = name.partition(" (")
+    return f"{base} {sport} ({note}" if paren else f"{name} {sport}"  # "The Hundred Cricket (Women's)"
+
+
+def known_league(name: str) -> SportsInfo | None:
+    """A built-in league by its name or a title that says it ("NFL", "College Football"), as a
+    listing of it would be read. A tournament gets this year."""
+    year = str(datetime.date.today().year)
+    found = next(((c, n) for c, n, _ in LEAGUES if n.casefold() == name.casefold()), None)
+    if not found:
+        title = name if _YEAR.search(name) else f"{year} {name}"
+        info = parse_sports(title, None, ["Sports"])
+        return info if info.league_name else None
+    code, own = found
+    info = SportsInfo(league=code or None, league_name=own, sport=sport_of(code, own, [own]))
+    if own in TOURNAMENTS:
+        info.tournament = f"{own} {year}" if own in _YEAR_AFTER else f"{year} {own}"
+    return info
 
 
 def _clean_team(name: str) -> str:
@@ -593,7 +626,7 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
 
 
 def _tournament(info: SportsInfo, rx: re.Pattern, title: str | None, sub_title: str | None) -> None:
-    """A tournament's name for {league_sport}: ours, with the year the listing gives where the
+    """A tournament's name for {league_title}: ours, with the year the listing gives where the
     tournament puts it ("2026 FIFA World Cup", "UEFA Euro 2028"), and "Qualifying" for its
     qualifiers, which have a league of their own ("fifa.worldq.concacaf")."""
     texts = [t for t in (title, sub_title) if t]
@@ -841,11 +874,11 @@ HOME_FIRST_SPORTS = {"Soccer", "Rugby", "Rugby League", "Cricket"}
 # still "Soccer", and their matchups go "Away at Home".
 NORTH_AMERICAN_LEAGUES = {"mls", "usa.nwsl", "ncaas", "ncaaws", "mlc"}
 SPORT_NAMINGS = ("viewer", "league")
-# Leagues {league_sport} gives by name alone: the sport would read oddly after them.
+# Leagues {league_title} gives by name alone: the sport would read oddly after them.
 _NAME_ONLY = {"International Friendly", "Women's International Friendly"}
 # And ones it leaves empty: "World Cup" is every other sport's ("Biathlon World Cup"), so the
 # listing's own title says more.
-_NO_LEAGUE_SPORT = {"World Cup"}
+_NO_LEAGUE_TITLE = {"World Cup"}
 
 
 _ENGLISH = {"epl", "championship", "league-one", "league-two"}

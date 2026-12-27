@@ -1,27 +1,27 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { GuideLeagues, Rule, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
+import { GuideLeagues, LeagueRow, Rule, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixWords, takeListLine } from "../components/FixListing";
+import { LeagueTable, Suggestions, sameLeague } from "../components/LeagueTable";
 import { Tried } from "../components/Tried";
 import { ErrorNote, PageHeader, fmtDateTime, plural, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
 
 type Filter = "all" | "change" | "off";
-type Draft = Record<string, string | string[]> & { rules_off?: string[]; remove_fixes?: string[] }; // only what was edited; limits as typed
+type Draft = Record<string, string | string[] | LeagueRow[]> & { rules_off?: string[]; remove_fixes?: string[]; league_names?: LeagueRow[] }; // only what was edited; limits as typed
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "change", label: "Can be changed" },
   { value: "off", label: "Off" },
 ];
 const TITLES = 20; // shown at first
-const SUGGESTED = 12; // too
 
 const applied = (r: Rule) => r.count === null || r.count > 0;
 const changeable = (r: Rule) => !!r.setting && r.id !== "fixed"; // here or on another page; fixes have their own section
 const passes = (r: Rule, f: Filter) => f === "all" || (f === "off" ? r.on === false : changeable(r));
-const plain = (v: unknown) => (Array.isArray(v) ? [...v].sort().join() : String(v));
+const plain = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).sort().join() : String(v));
 
 export default function Rules() {
   const data = useApi<RulesData>("/api/rules");
@@ -94,9 +94,14 @@ export default function Rules() {
   useEffect(() => {
     const add = saved && takeListLine();
     if (!add) return;
-    const now = String(draft[add.list] ?? saved[add.list]).trimEnd();
-    const has = now.split("\n").some((t) => t.split("=")[0].trim().toLowerCase() === add.name.trim().toLowerCase());
-    if (!has) change({ [add.list]: `${now}${now ? "\n" : ""}${add.name} = ` });
+    if (add.list === "league_names") {
+      const rows = draft.league_names ?? saved.league_names;
+      if (!rows.some((r) => sameLeague(r.league, add.name))) change({ league_names: [...rows, { league: add.name, name: "", sport: true }] });
+    } else {
+      const now = String(draft[add.list] ?? saved[add.list]).trimEnd();
+      const has = now.split("\n").some((t) => sameLeague(t.split("=")[0], add.name));
+      if (!has) change({ [add.list]: `${now}${now ? "\n" : ""}${add.name} = ` });
+    }
     setToList((x) => ({ list: add.list, n: (x?.n ?? 0) + 1 }));
   }, [saved, key]);
 
@@ -115,7 +120,7 @@ export default function Rules() {
   const all = useMemo(() => groups.flatMap((g) => g.rules), [groups]);
   const words = q.trim().toLowerCase();
   const found = (r: Rule) =>
-    !words || [r.name, r.about, ...r.points, ...r.steps, ...r.lists.flatMap((l) => [l.label, ...l.items]), ...(r.switch?.texts ?? []).map((t) => saved?.[t.key])].join(" ").toLowerCase().includes(words);
+    !words || [r.name, r.about, ...r.points, ...r.steps, ...r.lists.flatMap((l) => [l.label, ...l.items]), ...(r.switch?.texts ?? []).map((t) => saved?.[t.key]), ...(r.switch?.tables.length ? (saved?.league_names ?? []).flatMap((x) => [x.league, x.name]) : [])].join(" ").toLowerCase().includes(words);
   const shown = groups.map((g) => ({ ...g, visible: g.rules.filter((r) => passes(r, filter) && found(r)) })).filter((g) => g.visible.length > 0);
 
   return (
@@ -258,13 +263,13 @@ function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: 
 function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange, toList }: RowProps) {
   const [open, setOpen] = useState(target);
   const [list, setList] = useState(false);
-  const boxes = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const boxes = useRef<Record<string, HTMLElement | null>>({});
   const [toText, setToText] = useState({ key: "", n: 0 }); // the list to go to; n: each click counts
   useEffect(() => {
     if (target) setOpen(true);
   }, [target]);
   useEffect(() => {
-    if (!toList || !r.switch?.texts.some((t) => t.key === toList.list)) return;
+    if (!toList || ![...(r.switch?.texts ?? []), ...(r.switch?.tables ?? [])].some((t) => t.key === toList.list)) return;
     setOpen(true);
     setToText((x) => ({ key: toList.list, n: x.n + 1 }));
   }, [toList]);
@@ -274,6 +279,7 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
   const off = draft.rules_off ?? settings.rules_off;
   const on = !off.includes(r.id);
   const value = (key: string) => String(draft[key] ?? settings[key]);
+  const leagues = draft.league_names ?? settings.league_names;
 
   // The sentence, with what can be edited in its place.
   const part = (key: string) => {
@@ -288,8 +294,9 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
       );
     const n = r.switch!.numbers.find((x) => x.key === key);
     if (!n) {
-      const box = r.switch!.texts.find((x) => x.key === key)!;
-      const count = value(key).split("\n").filter((t) => t.trim()).length;
+      const table = r.switch!.tables.find((x) => x.key === key);
+      const box = table ?? r.switch!.texts.find((x) => x.key === key)!;
+      const count = table ? leagues.length : value(key).split("\n").filter((t) => t.trim()).length;
       return (
         <button key={key} className="link-btn" title="Edit the list" onClick={() => { setOpen(true); setToText((x) => ({ key, n: x.n + 1 })); }}>
           {plural(count, box.noun)} ✎
@@ -363,6 +370,18 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
             )}
            </>
           )}
+          {(r.switch?.tables ?? []).map((t) => (
+            <LeagueTable
+              key={t.key}
+              label={t.label}
+              hint={t.hint}
+              rows={leagues}
+              added={value("added_leagues")}
+              build={build}
+              onChange={(rows) => onChange({ [t.key]: rows })}
+              go={toText.key === t.key ? toText.n : 0}
+            />
+          ))}
           {(r.switch?.texts ?? []).map((box) => (
             <div key={box.key} className="field rule-text">
               <label className="field-label" htmlFor={`${box.key}-text`}>{box.label}</label>
@@ -372,7 +391,8 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
                 <button type="button" className="link-btn small" onClick={() => onChange({ [box.key]: box.default })}>{box.default ? "Reset to default" : "Clear the list"}</button>
               )}
               {box.key in SUGGEST && (
-                <Suggestions key={build} list={box.key} text={value(box.key)} onAdd={(line) => {
+                <Suggestions key={build} from={SUGGEST[box.key].from} label={SUGGEST[box.key].label} used={value(box.key).split("\n").map((t) => t.split("=")[0])} onAdd={(name) => {
+                  const line = SUGGEST[box.key].line(name);
                   const now = value(box.key).trimEnd();
                   onChange({ [box.key]: now ? `${now}\n${line}` : line });
                   boxes.current[box.key]?.focus();
@@ -403,35 +423,8 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
 
 // What the guide has that a list could use, to click into it.
 const SUGGEST: Record<string, { from: keyof GuideLeagues; label: string; line: (name: string) => string }> = {
-  league_names: { from: "names", label: "Leagues in your guide. Click one to add it, then type your name for it:", line: (n) => `${n} = ` },
   added_leagues: { from: "without", label: "Games in your guide with no league. Click a title to add it, then shorten it:", line: (n) => `${n} = ${n}` },
 };
-
-function Suggestions({ list, text, onAdd }: { list: string; text: string; onAdd: (line: string) => void }) {
-  const { data, error } = useApi<GuideLeagues>("/api/rules/leagues");
-  const [all, setAll] = useState(false);
-  const { from, label, line } = SUGGEST[list];
-  const used = new Set(text.split("\n").map((t) => t.split("=")[0].trim().toLowerCase()));
-  const found = (data?.[from] ?? []).filter((x) => !used.has(x.name.toLowerCase()));
-  if (error) return <ErrorNote error={error} />;
-  if (!found.length) return null;
-  const some = all ? found : found.slice(0, SUGGESTED);
-  return (
-    <div className="rule-suggest">
-      <span className="muted">{label}</span>
-      <div className="row wrap">
-        {some.map((x) => (
-          <button key={x.name} type="button" className="btn small" onClick={() => onAdd(line(x.name))}>
-            {x.name} <span className="muted">{x.count.toLocaleString()}</span>
-          </button>
-        ))}
-        {found.length > some.length && (
-          <button type="button" className="link-btn small" onClick={() => setAll(true)}>Show {found.length - some.length} more</button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 const Gear = () => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

@@ -438,7 +438,8 @@ class History:
         league = x.get("league")
         how = {"teams": ", the league both teams play in", "show": ", as this show's other listings say",
                "added": ", a league you added"}.get(x.get("how"), "")
-        yours = f", your name for “{x['name']}”" if x.get("own") and x.get("name") else ""
+        yours = f", your name for “{x['name']}”" if x.get("own") and x.get("name") else \
+            ", without its sport, as you chose" if x.get("plain") else ""
         parts = [f"League: {league}{yours}{how}."] if league else []
         if x.get("home") and x.get("away"):
             parts.append(f"Home: {x['home']}. Away: {x['away']}.")

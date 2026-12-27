@@ -470,11 +470,18 @@ export type RuleSwitch = {
   sentence: string | null; // the rule in a sentence, with {key} where something can be edited
   numbers: { key: string; label: string; min: number; max: number; default: number }[];
   choices: { key: string; label: string; options: { value: string; label: string }[] }[];
+  tables: { key: string; label: string; noun: string; hint: string }[]; // the league names
   texts: { key: string; label: string; noun: string; hint: string; example: string; default: string }[]; // lists, one entry per line
 };
 
-/** What the Rules page edits, by key: the rules switched off, the limits and choices, and the lists as text. */
-export type RuleSettings = { rules_off: string[] } & Record<string, string | number | string[]>;
+/** What the Rules page edits, by key: the rules switched off, the limits and choices, the leagues, and the lists as text. */
+export type RuleSettings = { rules_off: string[]; league_names: LeagueRow[] } & Record<string, string | number | string[] | LeagueRow[]>;
+
+/** A league changed on the Rules page: `name` is the user's ("" for its own), `sport` whether it goes after it. */
+export type LeagueRow = { league: string; name: string; sport: boolean };
+
+/** What a row makes the formats show. `sport`: the one that can be added; null when this league never has one. */
+export type LeagueShows = { known: boolean; name: string | null; title: string | null; sport: string | null };
 
 export type RulesData = {
   settings: RuleSettings;

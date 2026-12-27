@@ -97,7 +97,7 @@ def formatter_inputs(values: dict, formats: dict | None = None) -> dict:
         "live_replaces_new": rules.on("live_replaces_new"),
         "premiere_replaces_new": rules.on("premiere_replaces_new"),
         "own_team_names": values.get("own_team_names") or "",
-        "league_names": values.get("league_names") or "",
+        "league_names": lists.league_rows(values.get("league_names")),
         "added_leagues": values.get("added_leagues") or "",
     }
 

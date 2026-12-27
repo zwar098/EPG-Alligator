@@ -264,8 +264,10 @@ rule once, with the setting behind it (none: always on).
   build asks `rulebook.Choices` (`rules_off`, the limits, the taped shows). These settings are saved
   only through `PUT /api/rules`, which rebuilds the guide. Five on/off settings became switches
   there (`settings_store.NOW_RULES`); saved ones carry over at startup and from older backup files.
-- Four of its lists are "this = that" lines (`formatting/lists.py`). League names (`LeagueNames`) change
-  only `{league_name}` and `{league_sport}`; the league's code, which art, ESPN and sorting go by, stays.
+- League names are a table (`lists.league_rows`: the league, the user's name, whether its sport is added);
+  `POST /api/rules/leagues/shows` says what each row shows as it's typed. 0.4.0 kept them as
+  "league = name" text with no sport added, which `league_rows` still reads. They change only `{league_name}` and `{league_title}`; the league's code, which art, ESPN and sorting go by, stays.
+- Three more lists are "this = that" lines (`formatting/lists.py`).
   Added leagues (`sports.set_added_leagues`) are looked for after the built-in ones' words and have no code;
   a listing that says one keeps it, whatever league its teams play in. Team names feed `|fullteams` and
   `espn.norm_name`, so ESPN's teams match by them (a built-in short name comes first). For the well-known
@@ -715,20 +717,20 @@ Variables, listed under these headers on the Formats page (`VARIABLE_GROUPS`):
 - **Time**: `start`, `stop`, `duration`.
 - **Sports** (sports types, and types with a sports category): `sport` (Football, Soccer,
   Tennis: from the league, else the first sport the categories or the title name), `league`,
-  `league_name`, `league_sport`, `away_team`, `home_team`, `matchup`, `event_note`,
+  `league_name`, `league_title`, `away_team`, `home_team`, `matchup`, `event_note`,
   `broadcast_note`, `played`.
-  `league_sport` is the league and sport as US guides title games: "College Football",
+  `league_title` (`league_sport` in 0.4.0; saved formats are renamed) is the league as US guides title games: "College Football",
   "Women's College Basketball" (college leagues: "College" and the sport; men's events don't
   say so), "NFL Football", "English Premier League Soccer"; just the league's name when it already says
   the sport ("Boxing") or is a fight promotion ("UFC"); a tournament's name and year (see
   International football below); empty with no league, so
-  `{league_sport||title}` falls back to the listing's title. Sports Shows leave the teams and
+  `{league_title||title}` falls back to the listing's title. Sports Shows leave the teams and
   `matchup` empty.
 - **Artwork**: `icon`, `poster`, `backdrop`, `still` (TMDB) and `thumb_path`. They're URLs, so
   only the Artwork URL takes them: players show the title, subtitle and description as text,
   and a programme's only picture is its `<icon>`.
 
-`sport` and `league_sport` follow Settings › Sports, artwork and time › Sport naming: **Where
+`sport` and `league_title` follow Settings › Sports, artwork and time › Sport naming: **Where
 you watch (US)** (default) says "Soccer" everywhere; **Where the league plays** says
 "Football" for a soccer league outside the US and Canada and for competitions with no single
 home country (Champions League, World Cup, internationals), so "English Premier League Football" but
@@ -906,7 +908,7 @@ Until sports data providers exist, league and teams are read from the listing it
   Asian Cups, Olympic football, invitationals like the SheBelieves and Arnold Clark Cups) and the
   Club World Cup. Leagues proper (Champions, Europa and Conference League) and friendlies aren't
   tournaments.
-  - `{league_sport}` is our name for the tournament and the year the listing gives, with no
+  - `{league_title}` is our name for the tournament and the year the listing gives, with no
     sport: "2026 CONCACAF W Championship" from "2026 CONCACAF W Championship" or "CONCACAF W
     Championship 2026". The year goes after for the Euros, as UEFA names them ("UEFA Euro
     2028"); a season stays one ("2024-25 CONCACAF Nations League"); no year in the listing, none

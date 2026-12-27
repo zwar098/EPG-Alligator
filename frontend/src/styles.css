@@ -402,7 +402,25 @@ textarea { resize: vertical; }
 .rule-how li + li { margin-top: 3px; }
 .rule-how > * + * { margin-top: 8px; }
 .rule-text { max-width: 560px; }
-.rule-text + .rule-text { margin-top: 18px; }
+.rule-text + .rule-text, .league-names + .rule-text { margin-top: 18px; }
+.league-names { max-width: 900px; }
+.league-table td { vertical-align: middle; }
+.league-table .league-name { width: 100%; min-width: 130px; }
+.league-sport { display: flex; align-items: center; gap: 6px; }
+.league-remove { width: 1%; }
+.league-add { margin-top: 6px; }
+.league-add input { flex: 0 1 280px; min-width: 0; }
+@media (max-width: 760px) { /* a card for each league */
+  .league-table thead { display: none; }
+  .league-table, .league-table tbody { display: block; }
+  .league-table tr { display: block; position: relative; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .league-table tr:last-child { border-bottom: none; }
+  .league-table.compact td { display: flex; align-items: center; gap: 10px; padding: 4px 0; border: none; }
+  .league-table td[data-label]::before { content: attr(data-label); flex: 0 0 140px; color: var(--muted); }
+  .league-table .league-of { font-weight: 600; padding-right: 44px; min-height: 30px; }
+  .league-table .league-name { min-width: 0; }
+  .league-table .league-remove { position: absolute; top: 6px; right: 10px; width: auto; }
+}
 .rule-suggest { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 .rule-suggest .row { gap: 6px; }
 .rule-titles summary { cursor: pointer; padding: 2px 0; }

@@ -1,4 +1,4 @@
-"""International football tournaments: their name and year in {league_sport}, their qualifiers,
+"""International football tournaments: their name and year in {league_title}, their qualifiers,
 and their art (the tournament's league, else flags)."""
 
 import time
@@ -13,7 +13,7 @@ def sport(title, sub_title=None, categories=("Sports", "Soccer")):
     return parse_sports(title, sub_title, list(categories))
 
 
-@pytest.mark.parametrize("title, sub_title, league, league_sport", [
+@pytest.mark.parametrize("title, sub_title, league, league_title", [
     ("2026 CONCACAF W Championship", "Final: Jamaica vs. Canada", "concacaf.womens.championship", "2026 CONCACAF W Championship"),
     ("CONCACAF W Championship 2026", "Jamaica vs. Canada", "concacaf.womens.championship", "2026 CONCACAF W Championship"),
     ("FIFA U-17 World Cup Qatar 2025", "Spain vs. Brazil", "fifa.world.u17", "2025 FIFA U-17 World Cup"),
@@ -26,38 +26,38 @@ def sport(title, sub_title=None, categories=("Sports", "Soccer")):
     ("CONCACAF Gold Cup", "Mexico vs. Canada", "concacaf.gold", "CONCACAF Gold Cup"),
     ("SheBelieves Cup", "USA vs. Japan", "fifa.shebelieves", "SheBelieves Cup"),
 ])
-def test_a_tournament_is_named_with_its_year(title, sub_title, league, league_sport):
+def test_a_tournament_is_named_with_its_year(title, sub_title, league, league_title):
     info = sport(title, sub_title)
-    assert (info.league, info.league_sport_name("league"), info.league_sport_name("viewer")) == (league, league_sport, league_sport)
+    assert (info.league, info.league_title_name("league"), info.league_title_name("viewer")) == (league, league_title, league_title)
     assert info.sport == "Soccer"
 
 
-@pytest.mark.parametrize("title, sub_title, league, league_name, league_sport", [
+@pytest.mark.parametrize("title, sub_title, league, league_name, league_title", [
     ("2026 FIFA World Cup Qualifying", "Mexico vs. Panama", "country", "FIFA World Cup Qualifying", "2026 FIFA World Cup Qualifying"),
     ("CONCACAF World Cup Qualifier", "Mexico vs. Panama", "fifa.worldq.concacaf", "FIFA World Cup Qualifying", "FIFA World Cup Qualifying"),
     ("UEFA Euro 2028 Qualifying", "England vs. Wales", "uefa.euroq", "UEFA Euro Qualifying", "UEFA Euro 2028 Qualifying"),
 ])
-def test_qualifiers(title, sub_title, league, league_name, league_sport):
+def test_qualifiers(title, sub_title, league, league_name, league_title):
     info = sport(title, sub_title)
-    assert (info.league, info.league_name, info.league_sport) == (league, league_name, league_sport)
+    assert (info.league, info.league_name, info.league_title) == (league, league_name, league_title)
 
 
 def test_not_tournaments():
     # Leagues proper keep the sport; friendlies say what they are.
-    assert sport("UEFA Champions League", "Arsenal vs. Chelsea").league_sport_name("league") == "UEFA Champions League Football"
+    assert sport("UEFA Champions League", "Arsenal vs. Chelsea").league_title_name("league") == "UEFA Champions League Football"
     f = sport("Women's International Soccer Friendlies", "France vs. Morocco")
-    assert (f.league, f.league_sport, f.home_team) == ("country", "Women's International Friendly", "France")
+    assert (f.league, f.league_title, f.home_team) == ("country", "Women's International Friendly", "France")
     # Names other sports share.
     assert sport("Cheltenham Gold Cup", None, ["Sports", "Horse Racing"]).league is None
-    assert sport("Volleyball Nations League", "USA vs. Brazil", ["Sports", "Volleyball"]).league_sport != "UEFA Nations League"
+    assert sport("Volleyball Nations League", "USA vs. Brazil", ["Sports", "Volleyball"]).league_title != "UEFA Nations League"
     for title in ("IBU World Cup Biathlon", "Live: IBU World Cup Biathlon", "FIS Alpine Ski World Cup"):
         info = sport(title, "Hochfilzen: Women's Pursuit", ["Sports", "Biathlon"])
-        assert (info.league_name, info.league_sport) == ("World Cup", None), title
+        assert (info.league_name, info.league_title) == ("World Cup", None), title
 
 
 def test_a_tournament_without_art_gets_flags():
     info = sport("2026 Arnold Clark Cup", "England vs. Germany")
-    assert (info.league, info.league_sport, info.away_team, info.home_team) == ("country", "2026 Arnold Clark Cup", "Germany", "England")
+    assert (info.league, info.league_title, info.away_team, info.home_team) == ("country", "2026 Arnold Clark Cup", "Germany", "England")
 
 
 def test_national_teams_the_tournament_lacks_get_flags():

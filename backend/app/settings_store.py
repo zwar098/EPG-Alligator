@@ -55,8 +55,9 @@ DEFAULTS: dict[str, Any] = {
     # Changes to the built-in sponsors to drop: {"removed": [...], "added": [...]} lines (None: none
     # yet; the old comma-separated "own_sponsors" are then the additions). Edited as text, sponsors_to_drop.
     "sponsor_changes": None,
+    # Leagues' names in the guide (lists.league_rows): [{"league", "name", "sport"}]; text in 0.4.0
+    "league_names": [],
     # Lists of "this = that" lines (formatting/lists.py)
-    "league_names": "",  # the guide's name for a league: "English Premier League = Premier League"
     "added_leagues": "",  # leagues the app doesn't know, and their words: "United Cup = United Cup, World Team Cup"
     "own_team_names": "",  # "Short = Full", for |fullteams (before ESPN's names) and matching games at ESPN
     "known_changes": None,  # to the well-known shows' categories: {"removed": [...], "added": [...]} (None: none)

@@ -1,7 +1,8 @@
-"""The Rules page's own lists of names, edited as text with one "this = that" per line.
+"""The Rules page's own lists of names. All but the first are text with one "this = that" per line.
 
-- League names: "English Premier League = Premier League" (`LeagueNames`). Only the text the guide
-  shows; ESPN, artwork and sorting keep the league's code.
+- League names: a table of leagues, the user's name for each and whether the sport goes after it
+  (`league_rows`, `LeagueNames`). Only the text the guide shows; ESPN, artwork and sorting keep
+  the league's code.
 - Added leagues: "World Juniors = World Junior Championship, World Juniors" (`added_leagues`), a
   league and the words that mean it, for sports.set_added_leagues.
 - Team names: "Plymouth P. = Plymouth Parkway" (teamnames.parse_own, espn.set_own_names).
@@ -14,7 +15,7 @@ from __future__ import annotations
 import re
 
 from . import guessing
-from .sports import SportsInfo
+from .sports import SportsInfo, known_league, with_sport
 
 MIN_WORD = 2  # letters in an added league's words: "a" would match every listing
 _YEAR = re.compile(r"\b(?:19|20)\d\d(?:[-/](?:19|20)?\d\d)?\b")
@@ -58,39 +59,89 @@ def added_leagues(text: str | None) -> tuple[tuple[str, tuple[str, ...]], ...]:
     return tuple((a, words) for a, b in pairs(text) if (words := tuple(w for w in _words(b) if len(w) >= MIN_WORD)))
 
 
-class LeagueNames:
-    """The user's names for leagues, exactly as typed: no sport is added after them."""
+def league_rows(value: list | str | None) -> list[dict]:
+    """The leagues the user changed, as saved: [{"league", "name", "sport"}], one for each league.
+    `name`: theirs, "" for the league's own; `sport`: whether {league_title} says it after the
+    name. One that changes nothing is dropped. 0.4.0 kept text, "league = name", and never added
+    the sport to those."""
+    if isinstance(value, str):
+        value = [{"league": a, "name": b, "sport": False} for a, b in pairs(value)]
+    out: dict[str, dict] = {}
+    for row in value or []:
+        league, name = (" ".join(str(row.get(k) or "").split()) for k in ("league", "name"))
+        sport = row.get("sport") is not False
+        name = "" if name == league else name
+        if league and (name or not sport):
+            out[league.casefold()] = {"league": league, "name": name, "sport": sport}
+    return list(out.values())
 
-    def __init__(self, text: str | None = ""):
-        self.own = {a.casefold(): b for a, b in pairs(text)}
+
+class LeagueNames:
+    """The user's names for leagues, and whether the sport goes after them."""
+
+    def __init__(self, rows: list | str | None = None):
+        self.rows = {r["league"].casefold(): r for r in league_rows(rows)}
 
     @staticmethod
     def called(info: SportsInfo) -> str | None:
-        """What to write on the left for this listing's league: its name, or for college and
-        international games what the guide says ("College Football", not "NCAA Football")."""
+        """What a row calls this listing's league: its name, or for college and international
+        games what the guide says ("College Football", not "NCAA Football")."""
         if (info.league or "").startswith("ncaa") or info.league_name == "International":
-            return info.league_sport_name() or info.league_name
+            return info.league_title_name() or info.league_name
         return info.league_name
 
     def of(self, info: SportsInfo, naming: str = "viewer") -> tuple[str | None, str | None]:
-        """({league_name}, {league_sport}) for a listing. The left side may be the league's name or
+        """({league_name}, {league_title}) for a listing. A row's league may be the league's name or
         what the guide says for it, by either way of naming sports; a tournament keeps its year."""
-        name, full = info.league_name, info.league_sport_name(naming)
-        if not self.own or not name:
+        name, full = info.league_name, info.league_title_name(naming)
+        if not self.rows or not name:
             return name, full
-        get = lambda key: self.own.get((key or "").casefold())  # noqa: E731
+        get = lambda key: self.rows.get((key or "").casefold())  # noqa: E731  # the keys: written_as
+        own_name = lambda key: (get(key) or {}).get("name")  # noqa: E731
         if info.tournament:
-            if own := get(info.tournament):  # typed with its year: that year's only
+            if own := own_name(info.tournament):  # typed with its year: that year's only
                 return own, own
-            own, base = get(name), name.removesuffix(" Qualifying")
-            if not own and base != name and (short := get(base)):
+            own, base = own_name(name), name.removesuffix(" Qualifying")
+            if not own and base != name and (short := own_name(base)):
                 own = f"{short} Qualifying"
             if not own:
                 return name, full
             year = _YEAR.search(info.tournament)
             return own, f"{year[0]} {own}" if year else own
-        own = get(name) or get(full) or get(info.league_sport_name("viewer")) or get(info.league_sport_name("league"))
-        return (own, own) if own else (name, full)
+        row = get(name) or get(full) or get(info.league_title_name("viewer")) or get(info.league_title_name("league"))
+        if not row:
+            return name, full
+        own, sport = row["name"], info.sport_to_add(naming)
+        if not sport:
+            return own or name, own or full
+        if not row["sport"]:
+            return own or name, own or name
+        return own or name, with_sport(own, sport) if own else full
+
+
+def written_as(info: SportsInfo) -> set[str]:
+    """What a row can call this listing's league (LeagueNames.of), in lower case."""
+    names = [info.league_name, info.tournament, info.league_title_name("viewer"), info.league_title_name("league")]
+    if info.tournament and info.league_name:
+        names.append(info.league_name.removesuffix(" Qualifying"))
+    return {n.casefold() for n in names if n}
+
+
+def league_shows(rows: list, naming: str = "viewer", added: str | None = "") -> list[dict]:
+    """What each row makes the formats show, for the Rules page: {"known", "name", "title"} and
+    "sport", the one that can be added (None: this league never has one after its name)."""
+    names = LeagueNames(rows)
+    mine = {a.casefold(): a for a, _ in added_leagues(added)}
+    out = []
+    for row in rows:
+        league = " ".join(str(row.get("league") or "").split())
+        own = mine.get(league.casefold())
+        info = SportsInfo(league_name=own, league_added=True) if own else known_league(league) if league else None
+        if info and league.casefold() not in written_as(info):
+            info = None  # "NFL Europe" says NFL, but isn't its name
+        name, title = names.of(info, naming) if info else (None, None)
+        out.append({"known": bool(info), "name": name, "title": title, "sport": info.sport_to_add(naming) if info else None})
+    return out
 
 
 # ------------------------------------------------------------------ well-known shows
