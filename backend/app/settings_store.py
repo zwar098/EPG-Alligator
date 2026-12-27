@@ -42,6 +42,7 @@ DEFAULTS: dict[str, Any] = {
     # The Rules page (rulebook.py): rules switched off, and what some of them go by. All of these are
     # saved through /api/rules.
     "rules_off": [],
+    "live_early_minutes": 45,  # a game ESPN has on is live when it starts up to this long before the listing
     "aired_earlier_hours": 12,  # a game shown again within this long of a showing is a repeat
     "simulcast_minutes": 15,  # how far apart two channels' listings of one broadcast may start
     "taped_changes": None,  # to the taped news shows: {"removed": [...], "added": [...]} (None: none)

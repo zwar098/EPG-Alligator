@@ -80,6 +80,7 @@ OFF = {
 ESPN = ("college_league", "espn_teams", "espn_encore", "espn_live", "espn_replay", "espn_joined", "ranks")
 # Limits edited on the Rules page: setting -> (rule, label, lowest, highest).
 NUMBERS = {
+    "live_early_minutes": ("espn_live", "Minutes before the listing", 0, 180),
     "aired_earlier_hours": ("aired_earlier", "Hours to look back", 1, 48),
     "simulcast_minutes": ("simulcast", "Minutes apart", 1, 60),
     "new_film_years": ("old_film", "Years a film keeps Premiere", 0, 100),
@@ -101,6 +102,7 @@ TEXTS = {
 }
 # Their rules' sentences on the page, with the box to edit where {the setting} is.
 SENTENCES = {
+    "espn_live": "ESPN has the game starting during the listing, or up to {live_early_minutes} minutes before it.",
     "aired_earlier": "The same teams were on in the last {aired_earlier_hours} hours.",
     "simulcast": "The same broadcast starts within {simulcast_minutes} minutes on another channel, which marks it.",
     "live_news": "News marked New is live, except {taped_shows}.",
@@ -116,6 +118,8 @@ class Choices:
 
     def __init__(self, values: dict):
         self.off = set(values.get("rules_off") or [])
+        early = values.get("live_early_minutes")
+        self.live_early_start = replays.EARLY_START if early is None else int(early) * 60  # 0 is a choice too
         self.aired_earlier_within = int(values.get("aired_earlier_hours") or 12) * 3600
         self.simulcast_within = int(values.get("simulcast_minutes") or 15) * 60
         self.taped = flags.taped_pattern(flags.taped_shows(values.get("taped_changes")))
@@ -274,7 +278,8 @@ def explain(values: dict) -> dict[str, dict]:
             "The listing must be marked Repeat, or be at a time when ESPN has no game in that league and not marked New.",
         ],),
         "espn_live": ([
-            f"The game may start up to {_time(replays.EARLY_START)} before the listing, or any time during it.",
+            "A game that started earlier than that but could still be on is left alone, unless the source calls the listing New: "
+            "see “Marked Live: the game is on now”.",
             "The listing becomes Live and New, and a source's Repeat comes off.",
             "A “Teams TBA” game ESPN fills in is live too, unless the source dates it before that day.",
         ],),

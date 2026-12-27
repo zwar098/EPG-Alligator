@@ -467,6 +467,18 @@ def why(title, sub, start, minutes=120, **flags):
     return finder.last_reason
 
 
+def test_how_early_a_live_game_may_start(espn_data):
+    d = {"title": "College Basketball", "sub_title": "West Virginia vs. Pittsburgh", "categories": ["Sports"]}
+    start = ts("2026-12-10T00:30")
+    began = next(e.start for day in ("20261209", "20261210") for e in espn.fetch_day("basketball/mens-college-basketball", None, day)
+                 if e.has("West Virginia", "Pittsburgh"))
+    late = start - began
+    assert late > replays.EARLY_START
+    for early, reason in ((late, "live"), (late - 60, "in_progress"), (0, "in_progress")):
+        finder = replays.ReplayFinder("America/New_York", early)
+        assert bool(finder.check(d, start, start + 7200)) == (reason == "live") and finder.last_reason == reason
+
+
 def test_why_a_game_was_left_alone(espn_data, monkeypatch):
     assert why("UCL: Liverpool v Porto", None, "2026-12-09T19:45") == "live"
     assert why("UCL: Liverpool v Porto", None, "2026-12-10T01:00") == "marked"

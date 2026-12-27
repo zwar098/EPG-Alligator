@@ -41,7 +41,7 @@ from . import espn
 log = logging.getLogger(__name__)
 norm = espn.norm_name
 
-EARLY_START = 45 * 60  # the live game may start this long before the listing does
+EARLY_START = 45 * 60  # the live game may start this long before the listing does (the default)
 RECENT_DAYS = 7  # how far back the scoreboards are searched for a recent meeting
 UPCOMING_DAYS = 7  # a meeting this soon after the listing makes it a preview, not a replay
 UNCONFIRMED_SPAN = 24 * 3600  # a game at a placeholder time this close to the listing may be it
@@ -243,11 +243,12 @@ def live_in_title(d: dict, local_day: str, is_sport=None) -> tuple[dict, list[st
 class ReplayFinder:
     """Marks replays during one build. ESPN data is cached across builds by the espn module."""
 
-    def __init__(self, tz_name: str | None = None) -> None:
+    def __init__(self, tz_name: str | None = None, early_start: int = EARLY_START) -> None:
         try:
             self.tz = ZoneInfo(tz_name or "UTC")
         except Exception:  # noqa: BLE001 - a bad setting shouldn't stop the build
             self.tz = ZoneInfo("UTC")
+        self.early_start = early_start
         self.checked = 0
         self.marked = 0
         self.dated = 0
@@ -305,7 +306,7 @@ class ReplayFinder:
                     jobs.add((path, params, day))
         espn.fetch_days(jobs)
         if games:
-            scratch = ReplayFinder(str(self.tz))
+            scratch = ReplayFinder(str(self.tz), self.early_start)
             with ThreadPoolExecutor(espn.PARALLEL_REQUESTS, thread_name_prefix="espn") as pool:
                 list(pool.map(lambda g: scratch.check(*g), games))
 
@@ -340,7 +341,7 @@ class ReplayFinder:
             self.last_reason = "espn_down"
             return None  # ESPN unreachable: can't tell
         games = [e for e in around if e.has(away, home)]
-        on = [e for e in games if start - EARLY_START <= e.start < stop]
+        on = [e for e in games if start - self.early_start <= e.start < stop]
         if on:
             self.last_reason = "live"
             return self._mark_live(d, min(on, key=lambda e: abs(e.start - start)))
@@ -348,7 +349,7 @@ class ReplayFinder:
             self.last_reason = "time_unset"
             return None  # ESPN has them playing around then but hasn't set the time: likely this game
         cutoff = start - _GAME_HOURS.get(targets[0][0].split("/")[0], _DEFAULT_GAME_HOURS) * 3600
-        if any(cutoff < e.start < start - EARLY_START for e in games):
+        if any(cutoff < e.start < start - self.early_start for e in games):
             self.last_reason = "in_progress"
             return None  # the game may still be on: joined in progress, not a replay
 
