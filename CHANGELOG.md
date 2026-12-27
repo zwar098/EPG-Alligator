@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+Search your guide's listings, and choose how each league is named, with or without its sport.
+
 ### Added
 
 - **Search listings on the Guide page**: the search box finds upcoming listings by title and subtitle, as well
@@ -14,7 +18,6 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - A one-off event whose source names the teams on some channels only gets them on the others too: the CFP
   quarterfinal at the Peach Bowl had no teams on ESPN2, ESPNU and SEC Network, so it wasn't treated as a
   game there. The rule, "Teams taken from another channel", has a switch on the Rules page.
-
 - **League names** on the Rules page (Sports details read) are now a table: for each league, your name for it, a
   tick box for whether its sport is added, and what `{league_name}` and `{league_title}` then show, updated as you
   type. "English Premier League" can lose its "Football" with one click, or become "EPL Football". Names saved in
@@ -346,7 +349,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.7...v0.4.0
 [0.3.7]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.5...v0.3.6
