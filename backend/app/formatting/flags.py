@@ -39,6 +39,8 @@ from collections import defaultdict
 
 from .sports import parse_sports
 
+# The functions that compare listings take `lenders`, a dict to note in which other listings each
+# result came from (index -> theirs), for the listing's history.
 SAME_TIME = 30 * 60  # another channel's airing this close in start time is the same broadcast
 EPISODE_FIELDS = ("sub_title", "season", "episode")
 FLAGS = ("is_new", "is_live", "previously_shown")
@@ -81,7 +83,8 @@ def _strip_subtitle(desc: str | None, sub: str | None) -> str | None:
     return desc[lead.end():] if lead and len(desc) - lead.end() >= 20 else desc
 
 
-def share_episodes(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+def share_episodes(listings: list[tuple[dict, int]], eligible: list[bool],
+                   lenders: dict[int, set[int]] | None = None) -> dict[int, tuple[dict, list[str]]]:
     """For each eligible listing (data, start) that another listing of the same episode can add to:
     its index -> (the new data, the fields that changed)."""
     index: dict[tuple, list[int]] = defaultdict(list)
@@ -97,53 +100,61 @@ def share_episodes(listings: list[tuple[dict, int]], eligible: list[bool]) -> di
         if not others:
             continue
         d, start = listings[i]
-        new, changed = dict(d), []
+        new, changed, used = dict(d), [], set()
         for f in EPISODE_FIELDS:
-            if not new.get(f) and (v := next((listings[j][0].get(f) for j in others if listings[j][0].get(f)), None)):
-                new[f] = v
+            if not new.get(f) and (j := next((j for j in others if listings[j][0].get(f)), None)) is not None:
+                new[f] = listings[j][0][f]
                 changed.append(f)
+                used.add(j)
         if not new.get("original_air_date"):
-            aired = sorted(a for j in others if (a := listings[j][0].get("original_air_date")) and len(a) >= 10)
+            aired = sorted((a, j) for j in others if (a := listings[j][0].get("original_air_date")) and len(a) >= 10)
             if aired:
-                new["original_air_date"] = aired[0]
+                new["original_air_date"] = aired[0][0]
                 changed.append("original_air_date")
+                used.add(aired[0][1])
         if not any(new.get(f) for f in FLAGS):
-            same = [listings[j][0] for j in others if abs(listings[j][1] - start) <= SAME_TIME]
-            if any(o.get("is_new") for o in same):
-                new["is_new"] = True
-                changed.append("is_new")
-            elif any(o.get("previously_shown") for o in same):
-                new["previously_shown"] = True
-                changed.append("previously_shown")
+            same = [j for j in others if abs(listings[j][1] - start) <= SAME_TIME]
+            for f in ("is_new", "previously_shown"):
+                if (j := next((j for j in same if listings[j][0].get(f)), None)) is not None:
+                    new[f] = True
+                    changed.append(f)
+                    used.add(j)
+                    break
         desc = _strip_subtitle(new.get("desc"), new.get("sub_title"))
         if desc != new.get("desc"):
             new["desc"] = desc
             changed.append("desc")
         if changed:
             out[i] = (new, changed)
+            if lenders is not None:
+                lenders[i] = used or {others[0]}
     return out
 
 
-def replays_of_live(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+def replays_of_live(listings: list[tuple[dict, int]], eligible: list[bool],
+                    lenders: dict[int, set[int]] | None = None) -> dict[int, tuple[dict, list[str]]]:
     """Eligible listings (data, start) marked New for an episode that already aired Live at least
     half an hour earlier: index -> (the data without New, ["is_new"]). Sources call every airing of
     the day's SportsCenter New, but only the live editions Live; the overnight loop of the midnight
     show is the same episode, not Live. Only the sources' own Live flags count (run before
     `live_news`, which would make every re-aired newscast Live)."""
-    first_live: dict[tuple, int] = {}
+    first_live: dict[tuple, tuple[int, int]] = {}  # episode -> (start, index) of its first live airing
     keys = [episode_keys(d) if ok else [] for (d, _), ok in zip(listings, eligible)]
-    for (d, start), ks in zip(listings, keys):
+    for i, ((d, start), ks) in enumerate(zip(listings, keys)):
         if d.get("is_live"):
             for k in ks:
-                first_live[k] = min(first_live.get(k, start), start)
+                first_live[k] = min(first_live.get(k, (start, i)), (start, i))
     out = {}
     for i, ((d, start), ks) in enumerate(zip(listings, keys)):
         if not d.get("is_new") or any(d.get(f) for f in ("is_live", "is_premiere")):
             continue
-        if any(k in first_live and first_live[k] + SAME_TIME <= start for k in ks):
+        earlier = [first_live[k] for k in ks if k in first_live and first_live[k][0] + SAME_TIME <= start]
+        if earlier:
             new = dict(d)
             new.pop("is_new")
             out[i] = (new, ["is_new"])
+            if lenders is not None:
+                lenders[i] = {min(earlier)[1]}
     return out
 
 
@@ -229,7 +240,8 @@ def _repeat(d: dict) -> tuple[dict, list[str]]:
     return {**d, "previously_shown": True}, ["previously_shown"]
 
 
-def share_simulcasts(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+def share_simulcasts(listings: list[tuple[dict, int]], eligible: list[bool],
+                     lenders: dict[int, set[int]] | None = None) -> dict[int, tuple[dict, list[str]]]:
     """Eligible listings (data, start) with no flags that another eligible listing with the same
     title and subtitle, starting within 15 minutes, marks Live (or else New): index -> (the data
     with Live and New, or New, and the fields that changed). The same broadcast on another channel."""
@@ -243,11 +255,13 @@ def share_simulcasts(listings: list[tuple[dict, int]], eligible: list[bool]) -> 
             d, start = listings[i]
             if not _unflagged(d):
                 continue
-            near = [listings[j][0] for j in same if j != i and abs(listings[j][1] - start) <= SIMULCAST_WITHIN]
-            if any(o.get("is_live") for o in near):
-                out[i] = ({**d, "is_live": True, "is_new": True}, ["is_live", "is_new"])
-            elif any(o.get("is_new") for o in near):
-                out[i] = ({**d, "is_new": True}, ["is_new"])
+            near = [j for j in same if j != i and abs(listings[j][1] - start) <= SIMULCAST_WITHIN]
+            for flag, fields in (("is_live", ["is_live", "is_new"]), ("is_new", ["is_new"])):
+                if (j := next((j for j in near if listings[j][0].get(flag)), None)) is not None:
+                    out[i] = ({**d, **dict.fromkeys(fields, True)}, fields)
+                    if lenders is not None:
+                        lenders[i] = {j}
+                    break
     return out
 
 
@@ -260,12 +274,13 @@ def dated_replay(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
     return _repeat(d)
 
 
-def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, tuple[dict, list[str]]]:
+def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool],
+                  lenders: dict[int, set[int]] | None = None) -> dict[int, tuple[dict, list[str]]]:
     """Eligible games (data, start) with no flags whose two teams had a showing that started half
     an hour to 12 hours earlier: index -> (the data marked Repeat, the fields that changed). Not
     the first showing, which nothing says is live or not; and not a game the next day (a series
     plays the same teams on consecutive days)."""
-    shown: dict[tuple[str, str], list[int]] = defaultdict(list)
+    shown: dict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)  # teams -> (start, index)
     teams = {}
     for i, ((d, start), ok) in enumerate(zip(listings, eligible)):
         if not ok:
@@ -273,12 +288,15 @@ def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool]) -> dic
         info = parse_sports(d.get("title"), d.get("sub_title"), d.get("categories") or [], d.get("_league"))
         if info.home_team and info.away_team:
             teams[i] = (_norm(info.away_team), _norm(info.home_team))
-            shown[teams[i]].append(start)
+            shown[teams[i]].append((start, i))
     out = {}
     for i, key in teams.items():
         d, start = listings[i]
-        if _unflagged(d) and any(start - REAIRED_WITHIN <= t <= start - 30 * 60 for t in shown[key]):
+        earlier = [(t, j) for t, j in shown[key] if start - REAIRED_WITHIN <= t <= start - 30 * 60]
+        if earlier and _unflagged(d):
             out[i] = _repeat(d)
+            if lenders is not None:
+                lenders[i] = {max(earlier)[1]}
     return out
 
 

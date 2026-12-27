@@ -6,6 +6,23 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+Click a programme in the Guide to see how its listing was made, step by step.
+
+### Added
+
+- **How this listing was made**: a programme's details in the Guide list every step from the
+  sources to the guide, in order, with what each one changed ("Repeat: no → yes") and a link to
+  the setting behind it. Steps no page explained before are there too: New removed from a Live
+  listing, a dropped sponsor, details borrowed from another channel's airing (and which one), and
+  the team names tried with game-thumbs when a matchup has no picture. Shows after the next build.
+- **What each source says**: the same details show every source's own version of the listing,
+  with the ones that weren't used.
+
+### Fixed
+
+- Two descriptions in Settings: TMDB does change a title that holds both the show and the episode,
+  and the ESPN replay setting named a "Sports" format that no longer exists.
+
 ## [0.3.7] - 2026-12-21
 
 Daily soaps' episodes are no longer named by a date from TMDB.

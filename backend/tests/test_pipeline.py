@@ -156,6 +156,9 @@ def test_api_flow(env):
     assert len(guide["channels"][0]["programmes"]) == 3
     detail = client.get(f"/api/guide/programme/{guide['channels'][0]['programmes'][0]['id']}").json()
     assert detail["provenance"]["sub_title"] == "B"
+    assert detail["history"][0]["title"] == "Merged from 2 sources"
+    assert detail["history"][0]["text"] == "A set the time and title, as this channel's best source. B added the subtitle."
+    assert [(v["source"], v["used"]) for v in detail["versions"]["rows"]] == [("A", True), ("B", True)]
     assert client.get("/epg.xml").status_code == 200
 
     # Turning on login locks the API for other clients.

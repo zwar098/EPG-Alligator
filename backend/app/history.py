@@ -1,0 +1,457 @@
+"""How each listing was made: the steps from the merged sources to the guide, for the Guide page.
+
+The build records a step whenever a rule changes a listing (`record`): the rule, each field's value
+before and after, and what the rule went by. The steps are kept with the listing (`_steps`) and put
+into words only when somebody opens it (`History`), so wording can change without a new build.
+
+`RULES` describes every rule once. `replay` runs a listing's steps over its merged data and must end
+at what the guide says: the tests check it, so a change nobody recorded doesn't go unnoticed.
+
+A stored step: {"r": rule, "c": {field: [before, after]}, "x": {details}, "h": [fields left out]}.
+"""
+
+from __future__ import annotations
+
+import difflib
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+
+@dataclass(frozen=True)
+class Rule:
+    name: str
+    about: str  # what it does, in general; the step's own sentence when there's nothing to add
+    setting: str | None = None  # a key of SETTINGS; None: always on
+
+
+# Where a rule is changed: its label, and the page.
+SETTINGS = {
+    "merging": ("Settings › Merging", "/settings#merging"),
+    "sports": ("Settings › Sports", "/settings#sports"),
+    "tmdb": ("Settings › TMDB", "/settings#tmdb"),
+    "formats": ("Formats", "/formats"),
+}
+
+RULES: dict[str, Rule] = {
+    # ---- merging
+    "merged": Rule("Merged from the sources", "The channel's sources are combined, best first.", "merging"),
+    "desc_tags": Rule("Description tidied", "Genres and dates at the end of a description move to their own fields."),
+    "desc_matchup": Rule("Matchup found in the description",
+                         "Teams run into the start of a description become the subtitle."),
+    "left_out": Rule("Source left out", "A source whose schedule doesn't match the others isn't used for the channel."),
+    "stale": Rule("Stale source not used", "A source that hasn't updated lately waits while a fresher one has the channel."),
+    "tba_sources": Rule("Teams taken from another source", "The best source says TBA; another names the teams."),
+    # ---- ESPN
+    "college_league": Rule("College league recognised", "The listing doesn't name its league; ESPN has the two teams' game."),
+    "espn_teams": Rule("Teams filled in by ESPN", "Exactly one game fits the listing's league, time and network.", "sports"),
+    "espn_encore": Rule("Teams filled in from an earlier airing",
+                        "The channel aired the same game earlier, with its teams known.", "sports"),
+    "espn_live": Rule("Marked Live by ESPN", "ESPN has the game on at the listing's time.", "sports"),
+    "espn_replay": Rule("Marked Repeat by ESPN", "ESPN doesn't have the game on at the listing's time.", "sports"),
+    "espn_joined": Rule("Marked Live: the game is on now",
+                        "ESPN has the game in progress and the source calls the listing New.", "sports"),
+    "live_title": Rule("Marked Live by its title", "A sports title that starts with “Live” is live."),
+    # ---- guessed categories
+    "guess_slot": Rule("Category from another source", "Another source has categories for the same time slot."),
+    "guess_title": Rule("Category from the same title", "The same title has these categories elsewhere in the guide."),
+    "guess_known": Rule("Category of a well-known show", "The show is on the app's built-in list."),
+    "guess_sports_channel": Rule("Counted as sport: a sports channel", "Nearly everything else on this channel is sport."),
+    "guess_sports_title": Rule("Counted as sport by its title", "The title has a sports word, such as “pregame”."),
+    "guess_news_title": Rule("Counted as news by its title", "The title has a news word, such as “eyewitness”."),
+    "guess_ad": Rule("Paid programming", "Another airing of this title is paid programming."),
+    # ---- TMDB
+    "tmdb_split": Rule("Title split into show and episode", "The title held both the show and the episode.", "tmdb"),
+    "tmdb_fill": Rule("Details from TMDB", "TMDB fills in what the sources left empty.", "tmdb"),
+    # ---- flags and dates
+    "previous_showing": Rule("Air date not used", "The date given is only an earlier showing's, not when the game was played."),
+    "same_episode": Rule("Details from another airing", "Another airing of the same episode has more details."),
+    "aired_live": Rule("New removed: it aired live earlier", "A later airing of a live show isn't new."),
+    "desc_dated": Rule("Marked Repeat by its description", "The description starts by saying when the episode is from."),
+    "first_aired": Rule("Marked Repeat by its date", "The episode first aired before this day."),
+    "live_news": Rule("Marked Live: a new newscast", "News marked New is live, except taped shows such as Dateline."),
+    "simulcast": Rule("Flags from another channel", "The same broadcast is on another channel, which marks it."),
+    "dated_game": Rule("Marked Repeat by its date", "The source dates the event before this day."),
+    "aired_earlier": Rule("Marked Repeat: the game aired earlier", "The same teams were on up to 12 hours before."),
+    "classic": Rule("Marked Repeat: a classic", "A game from past seasons is a repeat."),
+    "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams."),
+    # ---- formatting
+    "sorted": Rule("Content type chosen", "The type decides which format is used.", "formats"),
+    "read_game": Rule("Sports details read", "The league and teams are read from the listing's text."),
+    "event_note": Rule("Event note chosen", "What the game is, such as a round or a bowl.", "sports"),
+    "template": Rule("Written with the format", "The type's templates write the title, subtitle and description.", "formats"),
+    "sponsors": Rule("Sponsor names dropped", "Title sponsors come out of sports listings.", "sports"),
+    "art": Rule("Artwork chosen", "The type's format picks the picture.", "formats"),
+    "format_category": Rule("Categories set by the format", "The type's format can add a category.", "formats"),
+    "hidden": Rule("Left out by the format", "The type's format has these switched off.", "formats"),
+    "live_replaces_new": Rule("New removed: Live replaces New", "A listing marked Live isn't also marked New.", "merging"),
+    "old_film": Rule("Premiere removed: an older film", "Only recent films keep a source's Premiere.", "merging"),
+    "premiere_replaces_new": Rule("New removed: Premiere replaces New",
+                                  "A listing marked Premiere isn't also marked New.", "merging"),
+}
+
+NOTES = {"left_out", "stale"}  # shown under "Also checked": they say what wasn't used
+_FORMATTING = {"read_game", "event_note", "template", "sponsors", "art", "format_category", "hidden",
+               "live_replaces_new", "old_film", "premiere_replaces_new"}
+
+
+# ------------------------------------------------------------------ recording
+
+
+def _value(v: Any) -> Any:
+    """`v`, or None for anything that counts as empty in a listing."""
+    return None if v is None or v is False or v in ("", [], {}) else v
+
+
+def changes(before: dict, after: dict) -> dict[str, list]:
+    """The guide's fields that differ: {field: [before, after]}. Not the build's own (`_…`)."""
+    out = {}
+    for f in {**before, **after}:
+        if not f.startswith("_") and (b := _value(before.get(f))) != (a := _value(after.get(f))):
+            out[f] = [b, a]
+    return out
+
+
+def record(steps: list, rule: str, before: dict | None = None, after: dict | None = None, *,
+           force: bool = False, **details) -> None:
+    """Add a step for what `rule` changed. Nothing changed: no step, unless `force`."""
+    assert rule in RULES, rule
+    changed = {} if before is after else changes(before or {}, after or {})
+    if not changed and not force:
+        return
+    step: dict[str, Any] = {"r": rule}
+    if changed:
+        step["c"] = changed
+    if details := {k: v for k, v in details.items() if v not in (None, "", [], {})}:
+        step["x"] = details
+    steps.append(step)
+
+
+def hide(steps: list, listing: dict, fields: list[str]) -> None:
+    """A step for the fields a format leaves out: their names only, as the values are in the listing."""
+    if had := [f for f in fields if _value(listing.get(f)) is not None]:
+        steps.append({"r": "hidden", "h": had})
+
+
+def replay(merged: dict, steps: list[dict]) -> dict:
+    """The listing after `steps`, from its merged data. Raises ValueError where a step's "before"
+    isn't what the steps ahead of it left: something changed without being recorded."""
+    d = {k: v for k, v in merged.items() if not k.startswith("_") and _value(v) is not None}
+    for step in steps:
+        for f, (before, after) in (step.get("c") or {}).items():
+            if _value(d.get(f)) != before:
+                raise ValueError(f"{step['r']}: {f} was {d.get(f)!r}, not {before!r}")
+            d.pop(f, None)
+            if after is not None:
+                d[f] = after
+        for f in step.get("h") or []:
+            d.pop(f, None)
+    return d
+
+
+# ------------------------------------------------------------------ in words
+
+
+_FIELDS = {
+    "title": "title", "sub_title": "subtitle", "desc": "description", "season": "season", "episode": "episode",
+    "original_air_date": "air date", "year": "year", "icon": "picture", "rating": "rating",
+    "star_rating": "star rating", "is_new": "New", "is_live": "Live", "is_premiere": "Premiere",
+    "previously_shown": "Repeat", "credits": "cast", "part": "part", "keywords": "keywords",
+    "country": "country", "language": "language",
+}
+# Said by another field already ("season", "rating"), or meaning nothing to a reader.
+_QUIET = {"rating_system", "xmltv_ns", "onscreen", "dd_progid", "previously_shown_date"}
+_CONTEXT = 4  # words kept around a change in a long text
+_LONG = 90
+
+
+def _join(items: list[str]) -> str:
+    items = list(dict.fromkeys(items))
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}" if items else ""
+
+
+def shorten(before: str, after: str) -> tuple[str, str]:
+    """Two long texts cut to where they differ: "… off in the Wasabi Fenway Bowl at …"."""
+    if max(len(before), len(after)) <= _LONG:
+        return before, after
+    b, a = before.split(), after.split()
+    same = 0
+    while same < min(len(a), len(b)) and a[same] == b[same]:
+        same += 1
+    end = 0
+    while end < min(len(a), len(b)) - same and a[-1 - end] == b[-1 - end]:
+        end += 1
+
+    def cut(words: list[str]) -> str:
+        lo, hi = max(0, same - _CONTEXT), min(len(words), len(words) - end + _CONTEXT)
+        return ("… " if lo else "") + " ".join(words[lo:hi]) + (" …" if hi < len(words) else "")
+
+    return cut(b), cut(a)
+
+
+def dropped_words(pairs: list[tuple[str, str]]) -> list[str]:
+    """What was cut or replaced between texts: ["Wasabi"], ["Sky Bet Championship → EFL Championship"]."""
+    out = []
+    for before, after in pairs:
+        b, a = before.split(), after.split()
+        for op, i, j, k, m in difflib.SequenceMatcher(None, b, a, autojunk=False).get_opcodes():
+            if op == "delete":
+                out.append(" ".join(b[i:j]).strip(" ,.;:"))
+            elif op == "replace":
+                out.append(f"{' '.join(b[i:j])} → {' '.join(a[k:m])}")
+    return [x for x in dict.fromkeys(out) if x]
+
+
+class History:
+    """Puts one listing's stored steps into words."""
+
+    def __init__(self, data: dict, *, sources: dict[int, str], channels: dict[int, str], types: dict[str, str],
+                 tz: str | None = None, espn_reasons: dict[str, dict[str, str]] | None = None):
+        self.d = data
+        self.sources, self.channels, self.types = sources, channels, types
+        self.reasons = espn_reasons or {}
+        self.out = data.get("_out") or {}
+        self.type = types.get(self.out.get("_type"), self.out.get("_type") or "")
+        try:
+            self.tz = ZoneInfo(tz or "UTC")
+        except Exception:  # noqa: BLE001 - a bad setting shouldn't hide the history
+            self.tz = ZoneInfo("UTC")
+
+    # -------------------------------------------------------------- pieces
+
+    def source(self, sid) -> str:
+        return self.sources.get(sid, f"source {sid} (removed)")
+
+    def when(self, ts: int | None) -> str:
+        if not ts:
+            return "an unknown time"
+        t = datetime.fromtimestamp(ts, self.tz)
+        return f"{t:%b} {t.day} at {t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
+
+    @staticmethod
+    def day(text: str | None) -> str:
+        try:
+            d = date.fromisoformat((text or "")[:10])
+        except ValueError:
+            return text or "an unknown date"
+        return f"{d:%b} {d.day}, {d.year}"
+
+    def airings(self, found: list | None) -> str:
+        """The listings something was taken from: [[channel id, start], …]."""
+        return _join([f"{self.channels.get(c, 'another channel')} ({self.when(t)})" for c, t in found or []]) \
+            or "another channel"
+
+    def game(self, key: str) -> str | None:
+        g = self.d.get(key) or {}
+        return f"{g['away']} and {g['home']}" if g.get("away") and g.get("home") else None
+
+    # -------------------------------------------------------------- steps
+
+    def steps(self) -> list[dict]:
+        """The steps in order, each {"rule", "title", "text", "changes", "setting", "tried"}."""
+        stored = [s for s in self.d.get("_steps") or [] if s.get("r") in RULES and s["r"] not in NOTES
+                  and not (s["r"] == "hidden" and set(s["h"]) <= _QUIET)]
+        first = next((i for i, s in enumerate(stored) if s["r"] in _FORMATTING), len(stored))
+        chosen = {"r": "sorted"}
+        return [self._step(s) for s in [{"r": "merged"}, *stored[:first], chosen, *stored[first:]]]
+
+    def checked(self) -> list[str]:
+        """What was looked at and changed nothing, a sentence each."""
+        out = []
+        for s in self.d.get("_steps") or []:
+            x = s.get("x") or {}
+            if s.get("r") == "left_out":
+                out.append(f"{self.source(x.get('source'))} was left out of this channel: its schedule matches the "
+                           f"other sources only {x.get('agree', 0)}% of the time")
+            elif s.get("r") == "stale":
+                out.append(f"{self.source(x.get('source'))} wasn't used: it hasn't updated lately")
+        for check, reason in (self.d.get("_espn_check") or {}).items():
+            what = "ESPN, for the teams" if check == "tba" else "ESPN, for a replay"
+            text = self.reasons.get(check, {}).get(reason, reason)
+            out.append(f"{what}: {text[:1].lower() + text[1:] if not text.startswith('ESPN') else text}")
+        tmdb = self.d.get("_tmdb")
+        if tmdb and not any(s.get("r") in ("tmdb_fill", "tmdb_split") for s in self.d.get("_steps") or []):
+            out.append(f"TMDB: matched “{tmdb.get('name')}”, with nothing to add")
+        return out
+
+    def _step(self, s: dict) -> dict:
+        rule, x, c = RULES[s["r"]], s.get("x") or {}, s.get("c") or {}
+        title, text = rule.name, rule.about
+        if words := getattr(self, f"_{s['r']}", None):
+            title, text = words(x, c)
+        elif s["r"] == "hidden":
+            title = f"Left out by the {self.type} format"
+            text = f"Not in the guide: {_join([_FIELDS.get(f, f) for f in s['h'] if f not in _QUIET])}."
+        setting = SETTINGS.get(rule.setting or "")
+        return {
+            "rule": s["r"], "title": title, "text": text, "changes": self._changes(c),
+            "setting": {"label": setting[0], "to": setting[1]} if setting else None,
+            "tried": x.get("tried") or [],
+        }
+
+    @staticmethod
+    def _changes(c: dict[str, list]) -> list[dict]:
+        out = []
+        for f, (before, after) in c.items():
+            if f in _QUIET:
+                continue
+            if isinstance(before, str) and isinstance(after, str) and f != "icon":
+                before, after = shorten(before, after)
+            elif isinstance(before, list) and isinstance(after, list) and (new := [v for v in after if v not in before]) \
+                    and len(new) + len(before) == len(after):
+                before, after = None, [f"+ {v}" for v in new]  # only added to
+            out.append({"field": f, "before": before, "after": after})
+        return out
+
+    # Each rule's own words: (title, sentence), from its details and changes.
+
+    def _merged(self, x, c):
+        ids = self.d.get("_sources") or []
+        if not ids:
+            return RULES["merged"].name, RULES["merged"].about
+        base, others = ids[0], ids[1:]
+        text = {
+            "gap": f"{self.source(base)} filled a gap the better sources left.",
+            "majority": "Most sources agreed on this programme and its times.",
+            "fallback": f"No majority agreed, so {self.source(base)} was used, by priority.",
+        }.get(self.d.get("_method"), f"{self.source(base)} set the time and title, as this channel's best source.")
+        if not others:
+            return f"From {self.source(base)}", text + " No other source matched it."
+        given: dict[int, list[str]] = {}
+        for f, v in (self.d.get("_prov") or {}).items():
+            if isinstance(v, int) and v in others and f not in _QUIET:
+                given.setdefault(v, []).append(_FIELDS.get(f, f))
+        text += "".join(f" {self.source(i)} added the {_join(fs)}." for i, fs in given.items())
+        rest = [self.source(i) for i in others if i not in given]
+        if rest:
+            text += f" {_join(rest)} matched too."
+        return f"Merged from {len(ids)} sources", text
+
+    def _desc_tags(self, x, c):
+        return RULES["desc_tags"].name, f"{self.source(x.get('source'))}'s description ended with “{x.get('cut')}”: " \
+            "genres and a date go to their own fields where those were empty."
+
+    def _desc_matchup(self, x, c):
+        return RULES["desc_matchup"].name, \
+            f"{self.source(x.get('source'))}'s description started with “{x.get('cut')}”, which became the subtitle."
+
+    def _tba_sources(self, x, c):
+        return f"Teams taken from {self.source(x.get('source'))}", "The best source says TBA; this one names the teams."
+
+    def _college_league(self, x, c):
+        return RULES["college_league"].name, "The listing doesn't name its league. ESPN's schedule has these two teams playing."
+
+    def _espn_teams(self, x, c):
+        g = self.d.get("_espn") or {}
+        return RULES["espn_teams"].name, f"{self.game('_espn')}, {self.when(g.get('start'))}, is the one game that " \
+            "fits the listing's league, time and network."
+
+    def _espn_encore(self, x, c):
+        g = self.d.get("_espn") or {}
+        return RULES["espn_encore"].name, f"This channel aired the same game on {self.when(g.get('encore_of'))}: " \
+            f"{self.game('_espn')}."
+
+    def _espn_live(self, x, c):
+        game = self.game("_espn_live") or self.game("_espn")
+        g = self.d.get("_espn_live") or self.d.get("_espn") or {}
+        return RULES["espn_live"].name, f"ESPN has {game} starting {self.when(g.get('start'))}, when this is on." if game \
+            else RULES["espn_live"].about
+
+    def _espn_replay(self, x, c):
+        game, g = self.game("_espn_replay"), self.d.get("_espn_replay") or {}
+        # A listing the source already calls a repeat can still get its date from ESPN.
+        title = RULES["espn_replay"].name if "previously_shown" in c else "Replay dated by ESPN"
+        if game:
+            return title, f"This replays the {game} game of {self.when(g.get('start'))}."
+        return title, "ESPN has no game between these teams at this time, so this is a replay."
+
+    def _tmdb_fill(self, x, c):
+        t = self.d.get("_tmdb") or {}
+        kind = "film" if t.get("media") == "movie" else "show"
+        return RULES["tmdb_fill"].name, f"Matched to the {kind} “{t.get('name')}” on TMDB."
+
+    def _previous_showing(self, x, c):
+        text = "The date the source gives is an earlier showing's, not when the event took place."
+        return RULES["previous_showing"].name, f"{text} {self.day(x['played'])} is used instead." if x.get("played") \
+            else f"{text} No better date is known."
+
+    def _guess_slot(self, x, c):
+        return RULES["guess_slot"].name, f"{self.source(x.get('source'))} has these for the same time slot, under another title."
+
+    def _same_episode(self, x, c):
+        return RULES["same_episode"].name, f"The same episode, on {self.airings(x.get('from'))}, is listed with more details."
+
+    def _aired_live(self, x, c):
+        return RULES["aired_live"].name, f"It was live on {self.airings(x.get('from'))}; this is a later airing."
+
+    def _simulcast(self, x, c):
+        return RULES["simulcast"].name, f"The same broadcast is on {self.airings(x.get('from'))}, which marks it."
+
+    def _aired_earlier(self, x, c):
+        return RULES["aired_earlier"].name, f"The same teams were on {self.airings(x.get('from'))}, less than 12 hours before."
+
+    def _first_aired(self, x, c):
+        return RULES["first_aired"].name, f"The episode first aired {self.day(x.get('aired'))}, and no source calls it New."
+
+    def _dated_game(self, x, c):
+        return RULES["dated_game"].name, f"The source dates it {self.day(x.get('aired'))}, before this day."
+
+    def _ranks(self, x, c):
+        ranks = _join([f"{n} is #{x[k]}" for k, n in (("away", x.get("away_name")), ("home", x.get("home_name")))
+                       if x.get(k) and n])
+        where = "when the game was played" if x.get("from") == "game" else "in the current poll"
+        return RULES["ranks"].name, f"{ranks or 'A ranked team'} {where}, from ESPN."
+
+    def _sorted(self, x, c):
+        why = self.out.get("_why")
+        return f"Sorted as {self.type}" if self.type else RULES["sorted"].name, \
+            f"Why: {why}." if why else RULES["sorted"].about
+
+    def _read_game(self, x, c):
+        league = x.get("league")
+        how = {"teams": ", the league both teams play in", "show": ", as this show's other listings say"}.get(x.get("how"), "")
+        parts = [f"League: {league}{how}."] if league else []
+        if x.get("home") and x.get("away"):
+            parts.append(f"Home: {x['home']}. Away: {x['away']}.")
+        if x.get("renamed"):
+            parts.append(f"ESPN's shorter school name replaces {_join([f'“{n}”' for n in x['renamed']])}.")
+        return RULES["read_game"].name, " ".join(parts)
+
+    def _event_note(self, x, c):
+        where = {"espn": "from ESPN", "listing": "from the listing"}.get(x.get("by")) or f"from {self.airings(x.get('from'))}"
+        text = f"“{x.get('note')}”, {where}."
+        if x.get("was"):
+            text += f" It was “{x['was']}” there."
+        return RULES["event_note"].name, text
+
+    def _template(self, x, c):
+        return f"Written with the {self.type} format", RULES["template"].about
+
+    def _sponsors(self, x, c):
+        words = dropped_words([(b, a or "") for b, a in c.values() if isinstance(b, str)])
+        return RULES["sponsors"].name, f"{_join([f'“{w}”' for w in words])}." if words else RULES["sponsors"].about
+
+    def _art(self, x, c):
+        text = {
+            "matchup": "A game-thumbs picture of the two teams.",
+            "league": "game-thumbs couldn't show both teams, so it's the league's picture.",
+            "own": f"From the {self.type} format's artwork address.",
+            "source": f"The {self.type} format's artwork had nothing for this listing, so the picture it had stays.",
+            "none": "No picture.",
+        }.get(x.get("as"), RULES["art"].about)
+        if x.get("as") == "league" and not x.get("teams"):
+            text = "No two teams to show, so it's the league's picture from game-thumbs."
+        if x.get("as") == "matchup" and any(t[3] == "missing" for t in x.get("tried") or []):
+            text += " It doesn't know every name it was asked for."
+        return RULES["art"].name, text
+
+    def _format_category(self, x, c):
+        before, after = c.get("categories") or [None, None]
+        if new := [v for v in after or [] if v not in (before or [])]:
+            if len(new) + len(before or []) == len(after):
+                return "Category added by the format", f"The {self.type} format always adds {_join([f'“{v}”' for v in new])}."
+        return RULES["format_category"].name, f"The {self.type} format leaves the sources' categories out."
+
+    def _old_film(self, x, c):
+        return RULES["old_film"].name, f"The film is from {x.get('year')}; only recent ones keep a source's Premiere."

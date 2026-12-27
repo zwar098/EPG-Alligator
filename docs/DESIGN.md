@@ -247,6 +247,20 @@ at least two of the others agree with each other (60% or more). The build lists 
 since the cause is usually a wrong mapping or a wrong time offset. With only two sources
 nothing is dropped, because there is no telling which one is wrong.
 
+### A listing's history (`backend/app/history.py`)
+
+Every rule that changes a listing during a build adds a step to `Merged.steps`: the rule's id,
+each changed field's value before and after, and details such as the airing a flag was borrowed
+from. They're saved with the listing as `_steps` (about 3 MB for 10,000 listings) and put into
+words when its details are opened, so wording can change without a build. `RULES` describes each
+rule once, with the setting behind it (none: always on).
+
+- To add a rule that changes listings, add it to `RULES` and call `history.record` with the
+  listing before and after. `replay` runs a listing's steps over its merged data and must end at
+  what the guide says; `test_history.py` checks that for formatting and for a whole build.
+- Clean-ups made while a source is read (`xmltv_parser.py`) aren't in it: the original isn't kept.
+- "What each source says" is read from the sources when opened, so it can be newer than the build.
+
 ### Auto-mapping (`backend/app/automap.py`)
 
 Each selected channel is matched to one source channel per source, in three passes:

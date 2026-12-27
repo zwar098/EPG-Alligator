@@ -8,10 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import auth, logos, settings_store
+from .. import auth, history, logos, settings_store
 from ..db import get_session
 from ..formatting.formats import normalize_formats
-from ..models import OutputChannel, OutputProgramme, Source
+from ..models import BuildRun, ChannelMapping, OutputChannel, OutputProgramme, Source, SourceProgramme
+from ..sources.ingest import is_stale
+from .espn import REASONS as ESPN_REASONS
 
 router = APIRouter(prefix="/api/guide", dependencies=[Depends(auth.require_user)])
 
@@ -72,6 +74,32 @@ def _prov_name(v, names: dict) -> str:
     return names.get(v, f"source {v}")
 
 
+def _source_versions(s: Session, p: OutputProgramme, used: list[int]) -> dict:
+    """What each of the channel's sources lists at this time now, best source first: the airing
+    that overlaps the programme most. Sources may have updated since the build (`newer`)."""
+    built = s.scalar(select(BuildRun.started_at).where(BuildRun.status == "ok").order_by(BuildRun.id.desc()).limit(1))
+    rows, newer = [], False
+    for m, src in s.execute(
+        select(ChannelMapping, Source).join(Source, Source.id == ChannelMapping.source_id)
+        .where(ChannelMapping.channel_id == p.channel_id).order_by(ChannelMapping.rank)
+    ):
+        found = s.execute(
+            select(SourceProgramme.start, SourceProgramme.stop, SourceProgramme.data).where(
+                SourceProgramme.source_id == m.source_id, SourceProgramme.xmltv_id == m.xmltv_id,
+                SourceProgramme.start < p.stop, SourceProgramme.stop > p.start)
+        ).all()
+        best = max(found, key=lambda r: min(r.stop, p.stop) - max(r.start, p.start), default=None)
+        newer = newer or bool(built and src.last_success_at and src.last_success_at > built)
+        rows.append({
+            "source": src.name, "used": m.source_id in used,
+            "state": "off" if not src.enabled else "stale" if is_stale(src) else None,
+            "start": best.start if best else None, "stop": best.stop if best else None,
+            **{k: (best.data.get(k) if best else None) or None
+               for k in ("title", "sub_title", "desc", "is_new", "is_live", "is_premiere", "previously_shown")},
+        })
+    return {"rows": rows, "newer": newer}
+
+
 @router.get("/programme/{programme_id}")
 def programme(programme_id: int, s: Session = Depends(get_session)):
     p = s.get(OutputProgramme, programme_id)
@@ -84,9 +112,18 @@ def programme(programme_id: int, s: Session = Depends(get_session)):
     method = data.pop("_method", None)
     out = data.pop("_out", None) or {}
     data = {k: v for k, v in data.items() if not k.startswith("_")}  # the build's own notes (_espn, _tmdb...)
+    values = settings_store.get_all(s)
     ch = s.get(OutputChannel, p.channel_id)
-    type_names = {t["id"]: t["name"] for t in normalize_formats(settings_store.get(s, "formats"))["types"]}
+    type_names = {t["id"]: t["name"] for t in normalize_formats(values.get("formats"))["types"]}
+    told = None  # built before histories were kept: nothing to tell until the next build
+    if "_steps" in p.data:
+        told = history.History(p.data, sources=names, types=type_names, tz=values.get("timezone"),
+                               channels=dict(s.execute(select(OutputChannel.id, OutputChannel.name)).all()),
+                               espn_reasons=ESPN_REASONS)
     return {
+        "history": told.steps() if told else None,
+        "checked": told.checked() if told else [],
+        "versions": _source_versions(s, p, sources),
         "id": p.id, "start": p.start, "stop": p.stop, "channel": ch.name if ch else None, "data": data,
         "output": {k: out.get(k) for k in ("title", "sub_title", "desc", "icon", "categories")},
         "type": type_names.get(out.get("_type"), out.get("_type")),

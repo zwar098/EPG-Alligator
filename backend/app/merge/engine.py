@@ -73,6 +73,9 @@ class Merged:
     provenance: dict[str, int]  # field -> source_id it came from
     sources: list[int]  # source ids that matched this slot, best first
     method: str  # primary | gap | majority | fallback
+    # Clean-ups of its sources' text (Prog.data's `_cleaned`): (rule, source id, the text moved).
+    cleaned: list[tuple[str, int, str]] = field(default_factory=list)
+    steps: list[dict] = field(default_factory=list)  # what the build changes after this (history.py)
 
 
 @dataclass
@@ -435,5 +438,7 @@ def merge_channel(sources: list[list[Prog]], opts: MergeOptions) -> list[Merged]
         data, prov = _resolve(entry, contributors, opts)
         if not data.get("categories") and (aligned := _aligned_categories(entry, contributors, indexed)):
             data["_aligned"] = {"categories": aligned[0], "source": aligned[1]}
-        out.append(Merged(entry.start, entry.stop, data, prov, [c.source_id for c in contributors], entry.method))
+        cleaned = [(rule, c.source_id, cut) for c in contributors for rule, cut in c.data.get("_cleaned") or []]
+        out.append(Merged(entry.start, entry.stop, data, prov, [c.source_id for c in contributors], entry.method,
+                          cleaned))
     return out

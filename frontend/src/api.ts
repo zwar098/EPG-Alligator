@@ -427,7 +427,39 @@ export type GuideData = {
   channels: { id: number; name: string; number: number | null; group: string | null; logo: string | null; logo_via: LogoVia; programmes: GuideProgramme[] }[];
 };
 
+/** One step in how a listing was made (backend/app/history.py). */
+export type HistoryStep = {
+  rule: string;
+  title: string;
+  text: string;
+  changes: { field: string; before: unknown; after: unknown }[];
+  setting: { label: string; to: string } | null;
+  /** game-thumbs: league, team, the name asked for and its answer ("ok", "missing", "wrong"). */
+  tried: [string, string, string, string | null][];
+};
+
+export type SourceVersions = {
+  newer: boolean; // a source updated after the last build
+  rows: {
+    source: string;
+    used: boolean;
+    state: "off" | "stale" | null;
+    start: number | null;
+    stop: number | null;
+    title: string | null;
+    sub_title: string | null;
+    desc: string | null;
+    is_new: boolean | null;
+    is_live: boolean | null;
+    is_premiere: boolean | null;
+    previously_shown: boolean | null;
+  }[];
+};
+
 export type ProgrammeDetail = {
+  history: HistoryStep[] | null; // null: built before histories were kept
+  checked: string[];
+  versions: SourceVersions;
   id: number;
   start: number;
   stop: number;

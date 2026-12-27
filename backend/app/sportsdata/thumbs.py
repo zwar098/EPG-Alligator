@@ -254,6 +254,24 @@ def art_path(league: str | None, away: str | None, home: str | None) -> str | No
     return league if league_answer(league) == "ok" else None
 
 
+def tried(league: str | None, away: str | None, home: str | None) -> list[list[str | None]]:
+    """What `art_path` went by, for the listing's history: [league, team, name asked for, answer]
+    for each name tried, up to the league that worked. Empty when the listing's own names worked."""
+    if not (league and away and home):
+        return []
+    out = []
+    for lg in _leagues(league, away, home):
+        for team in (away, home):
+            for name in _names(team, lg):
+                answer = team_answer(lg, name)
+                out.append([lg, team, name, answer])
+                if answer == "ok":
+                    break
+        if all(any(o[:2] == [lg, team] and o[3] == "ok" for o in out) for team in (away, home)):
+            break
+    return [] if all(o[0] == league and o[1] == o[2] and o[3] == "ok" for o in out) else out
+
+
 # ------------------------------------------------------------------ asking
 
 

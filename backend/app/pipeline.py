@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import defaultdict
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import selectinload
 
-from . import logos, preview, progress, settings_store
+from . import history, logos, preview, progress, settings_store
 from .db import session_scope
 from .formatting import flags, guessing, notetext, sports, sportsort
 from .formatting.formats import ART_TYPES as ART_TYPE_IDS
@@ -19,6 +20,7 @@ from .formatting.formats import Formatter, normalize_formats
 from .ignore import apply_ignore_rules
 from .merge.engine import MergeOptions, Prog, find_outliers, merge_channel
 from .metadata import enrich as tmdb_enrich
+from .metadata import matching as tmdb_matching
 from .metadata import store as tmdb_store
 from .metadata import tmdb
 from .metadata.tmdb import Tmdb
@@ -42,6 +44,13 @@ _build_lock = threading.Lock()
 # "saves", how many source saves it saw (ingest.saves()). The scheduler compares these with
 # changes made during the build to decide whether another build should follow.
 _inputs: dict[str, float] = {}
+
+# formatting/guessing.py's clues -> their rules in the listing's history.
+GUESS_RULES = {
+    guessing.SAME_SLOT: "guess_slot", guessing.SAME_TITLE: "guess_title", guessing.KNOWN_SHOW: "guess_known",
+    guessing.SPORTS_CHANNEL: "guess_sports_channel", guessing.SPORTS_TITLE_WHY: "guess_sports_title",
+    guessing.NEWS_TITLE: "guess_news_title", guessing.AD_TITLE: "guess_ad",
+}
 
 
 def is_running() -> bool:
@@ -95,6 +104,39 @@ def _fmt_number(n: float | None) -> str | None:
         return None
     return str(int(n)) if float(n).is_integer() else str(n)
 
+# The flag rules' reasons, as the Guide page shows them beside each field.
+FLAG_REASONS = {
+    "same_episode": "same episode on another channel", "aired_live": "aired live earlier",
+    "desc_dated": "the description says when it's from", "first_aired": "first aired before this day",
+    "live_news": "a new newscast", "live_title": "the title says Live",
+    "simulcast": "the same broadcast on another channel", "dated_game": "the source dates it before this day",
+    "aired_earlier": "the game aired earlier", "classic": "a classic",
+}
+
+
+def _source_text(d: dict) -> dict:
+    """A source's listing with its description tidied: genres and a date at its end ("… (Crime
+    drama, Action) - 2026-11-28") and a matchup run into its start ("Tottenham Hotspur v
+    ArsenalBitter north London …") moved to their own fields. What moved is kept in `_cleaned`."""
+    tidy = guessing.from_description(d)
+    out = sports.matchup_in_description(tidy)
+    cleaned = []
+    if tidy is not d:
+        cleaned.append(("desc_tags", (d.get("desc") or "")[len(tidy.get("desc") or ""):].strip()))
+    if out is not tidy:
+        cleaned.append(("desc_matchup", out["sub_title"]))
+    return {**out, "_cleaned": cleaned} if cleaned else out
+
+
+def _record_tmdb(steps: list, before: dict, after: dict) -> None:
+    """TMDB's steps: a "Show - Episode" title split in two, then the details filled in."""
+    split = tmdb_matching.split_episode(before.get("title"), before.get("sub_title"))
+    if split and after.get("title") == split[0] != before.get("title"):
+        parts = {**before, "title": split[0], "sub_title": before.get("sub_title") or split[1]}
+        history.record(steps, "tmdb_split", before, parts)
+        before = parts
+    history.record(steps, "tmdb_fill", before, after)
+
 
 def _tmdb_stage(ready: list, formatter: Formatter, opts: tmdb_enrich.Options, warnings: list[str]) -> str:
     """Fill listings in from TMDB, in place. Returns how many listings it filled."""
@@ -114,7 +156,8 @@ def _tmdb_stage(ready: list, formatter: Formatter, opts: tmdb_enrich.Options, wa
             )
             calls = api.calls
         for i, (data, filled) in changed.items():
-            ch, number, mp, _, prov = ready[i]
+            ch, number, mp, before, prov = ready[i]
+            _record_tmdb(mp.steps, before, data)
             ready[i] = (ch, number, mp, data, {**prov, **filled})
         titles = list(enricher.titles.values())
         with session_scope() as s:
@@ -231,17 +274,18 @@ def _build() -> int:
                             SourceProgramme.start < window[1],
                         )
                     ).all()
-                    # Genres and a date at the end of a description: "… (Crime drama, Action) - 2026-11-28";
-                    # a matchup run into its start: "Tottenham Hotspur v ArsenalBitter north London …".
-                    per_source.append([Prog(m.source_id, rank, r.start, r.stop,
-                                            sports.matchup_in_description(guessing.from_description(r.data)))
-                                       for r in rows])
+                    per_source.append([Prog(m.source_id, rank, r.start, r.stop, _source_text(r.data)) for r in rows])
 
                 # Drop a source whose schedule clearly belongs to a different channel.
+                unused: list[dict] = []  # for each listing's history
+                for m in mappings:
+                    if m not in use:
+                        history.record(unused, "stale", force=True, source=m.source_id)
                 outliers = find_outliers(per_source, opts.title_similarity)
                 if outliers:
                     for i, best in sorted(outliers.items()):
                         name = sources[use[i].source_id].name
+                        history.record(unused, "left_out", force=True, source=use[i].source_id, agree=round(best * 100))
                         warnings.append(
                             f"{ch.name}: left out {name} ({use[i].xmltv_id}); its schedule matches the other "
                             f"sources only {best:.0%} of the time. Check the mapping or the source's time offset."
@@ -249,6 +293,12 @@ def _build() -> int:
                     per_source = [p for i, p in enumerate(per_source) if i not in outliers]
 
                 merged = merge_channel(per_source, opts)
+                for mp in merged:
+                    mp.steps.extend(unused)
+                    for rule, source_id, cut in mp.cleaned:
+                        moved = ("sub_title", "desc") if rule == "desc_matchup" else ("desc", "original_air_date")
+                        if any(mp.provenance.get(f) == source_id for f in moved):
+                            history.record(mp.steps, rule, force=True, source=source_id, cut=cut[:200])
                 if not mappings:
                     warnings.append(f"{ch.name}: no source channel mapped")
                 elif not merged:
@@ -272,6 +322,7 @@ def _build() -> int:
                 found = teams_from_sources(data, mp.data["_alts"])
                 if found:
                     data, fld, src = found
+                    history.record(mp.steps, "tba_sources", mp.data, data, source=src)
                     mp.provenance = {**mp.provenance, fld: src}
                     from_sources += 1
                 mp.data = data
@@ -289,6 +340,7 @@ def _build() -> int:
                     if code := college.league(mp.data, mp.start, mp.stop):
                         # "Drake at Michigan State": no league said. _espn_league: for the ESPN page.
                         mp.data = {**mp.data, "_league": code, "_espn_league": code}
+                        history.record(mp.steps, "college_league", force=True)
             listings = [(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged]
             if replays:
                 replays.prefetch(listings)
@@ -320,18 +372,24 @@ def _build() -> int:
                 check = {}  # why ESPN changed nothing, for the ESPN page
                 filled = tba.fill(data, mp.start, mp.stop, ch.name) if tba else None
                 if filled:
+                    before = data
                     data, field = filled
+                    history.record(mp.steps, "espn_teams", before, data)
                     prov = {**prov, field: "espn"}
                     if replays and not data.get("is_live") and not dated_before(data, local_day(mp.start)):
                         # ESPN has the game at the listing's time: the live airing.
+                        before = data
                         data, fields = as_live(data)
+                        history.record(mp.steps, "espn_live", before, data)
                         prov = {**prov, **{f: "espn" for f in fields}}
                         tba_live += 1
                 elif tba and tba.last_reason:
                     # A TBA game ESPN couldn't place: maybe an encore of one this channel aired.
                     encore = encores.fill(data, mp.start, mp.stop, ch.id, tba.last_reason)
                     if encore:
+                        before = data
                         data, fields = encore
+                        history.record(mp.steps, "espn_encore", before, data)
                         prov = {**prov, **{f: "espn" for f in fields}}
                     else:
                         check["tba"] = tba.last_reason
@@ -339,7 +397,9 @@ def _build() -> int:
                     encores.record(ch.id, mp.start, mp.stop, mp.data, data.get("_espn"))
                 replay = replays.check(data, mp.start, mp.stop) if replays else None
                 if replay:
+                    before = data
                     data, fields = replay
+                    history.record(mp.steps, "espn_live" if replays.last_reason == "live" else "espn_replay", before, data)
                     prov = {**prov, **{f: "espn" for f in fields}}
                 elif replays and replays.last_reason:
                     check["replay"] = replays.last_reason
@@ -347,7 +407,9 @@ def _build() -> int:
                         and not data.get("previously_shown")):
                     # ESPN has the game on now, and the source calls this New: coverage joined in
                     # progress (TSN's 30 minutes of Texans at Steelers), not a replay.
+                    before = data
                     data, fields = as_live(data)
+                    history.record(mp.steps, "espn_joined", before, data)
                     prov = {**prov, **{f: "guess:the game is on now" for f in fields}}
                     joined_live += 1
                 elif not (replays and replays.last_reason in ("marked", "live")):
@@ -356,6 +418,7 @@ def _build() -> int:
                     titled = live_in_title(data, local_day(mp.start), lambda d=data, mp=mp: formatter.classify(
                         with_aligned(d), mp.start, mp.stop)["id"] in sportsort.SPORTS_TYPES)
                     if titled:
+                        history.record(mp.steps, "live_title", data, titled[0])
                         data, fields = titled
                         prov = {**prov, **{f: "guess:the title says Live" for f in fields}}
                         live_titles += 1
@@ -376,6 +439,8 @@ def _build() -> int:
         for i, (cats, why) in guessing.guess([(ch.id, data) for ch, _, _, data, _ in ready], kind,
                                              classic_cats).items():
             ch, number, mp, data, prov = ready[i]
+            history.record(mp.steps, GUESS_RULES[why], data, {**data, "categories": cats},
+                           source=(data.get("_aligned") or {}).get("source") if why == guessing.SAME_SLOT else None)
             ready[i] = (ch, number, mp, {**data, "categories": cats}, {**prov, "categories": f"guess:{why}"})
 
         # Details from TMDB, after the guesses: news and sports channels' shows are typed by then,
@@ -392,58 +457,67 @@ def _build() -> int:
         echoes = flags.previous_showings([(data, mp.start, local_day(mp.start)) for _, _, mp, data, _ in ready])
         for i, played in echoes.items():
             ch, number, mp, data, prov = ready[i]
+            history.record(mp.steps, "previous_showing", force=True, played=played)
             ready[i] = (ch, number, mp, {**data, "_played": played}, prov)
         types = [formatter.classify(data, mp.start, mp.stop)["id"] for _, _, mp, data, _ in ready]
         competitions =[t in (sportsort.GAMES, sportsort.EVENTS) for t in types]
-        simulcasts = flags.share_simulcasts([(data, mp.start) for _, _, mp, data, _ in ready], competitions)
+        lent: dict[str, dict[int, set[int]]] = defaultdict(dict)  # rule -> listing -> the ones it went by
+
+        def lenders(found: set[int] | None) -> list[list[int]]:
+            """Which airings those were: [[channel id, start], …], the first few."""
+            return [[ready[j][0].id, ready[j][2].start] for j in sorted(found or ())[:3]]
+
+        simulcasts = flags.share_simulcasts([(data, mp.start) for _, _, mp, data, _ in ready], competitions,
+                                            lent["simulcast"])
         reaired = flags.reaired_games([(data, mp.start) for _, _, mp, data, _ in ready],
-                                      [t == sportsort.GAMES for t in types])
+                                      [t == sportsort.GAMES for t in types], lent["aired_earlier"])
         shared = flags.share_episodes([(data, mp.start) for _, _, mp, data, _ in ready],
-                                      [t not in sportsort.SPORTS_TYPES and t != "news" for t in types])
+                                      [t not in sportsort.SPORTS_TYPES and t != "news" for t in types],
+                                      lent["same_episode"])
         replayed = flags.replays_of_live([(data, mp.start) for _, _, mp, data, _ in ready],
-                                         [t in (sportsort.SHOWS, "news") for t in types])
+                                         [t in (sportsort.SHOWS, "news") for t in types], lent["aired_live"])
         flagged = {"shared": len(shared), "replays": len(replayed), "repeats": 0, "live news": 0,
                    "simulcasts": len(simulcasts), "dated games": 0, "re-aired games": 0, "classics": 0,
                    "live titles": 0}
+
+        def flag(i: int, rule: str, got: tuple[dict, list[str]], why: dict[str, str], **details) -> dict:
+            """Listing i after a flag rule: noted in its history, and in `why` for each field."""
+            new, fields = got
+            history.record(ready[i][2].steps, rule, data, new, **{"from": lenders(lent[rule].get(i))}, **details)
+            why.update({f: f"guess:{FLAG_REASONS[rule]}" for f in fields})
+            return new
+
         for i, (ch, number, mp, data, prov) in enumerate(ready):
             why: dict[str, str] = {}
+            day, aired = local_day(mp.start), data.get("original_air_date")
             if i in shared:
-                data, fields = shared[i]
-                why.update({f: "guess:same episode on another channel" for f in fields})
+                data = flag(i, "same_episode", shared[i], why)
+                aired = data.get("original_air_date")
             if i in replayed:  # not New, and not flagged Repeat either
-                data, fields = replayed[i]
-                why.update({f: "guess:aired live earlier" for f in fields})
-            elif got := flags.dated_in_desc(data, local_day(mp.start)):
-                data, fields = got
-                why.update({f: "guess:the description says when it's from" for f in fields})
+                data = flag(i, "aired_live", replayed[i], why)
+            elif got := flags.dated_in_desc(data, day):
+                data = flag(i, "desc_dated", got, why)
                 flagged["repeats"] += 1
-            elif got := flags.repeat_by_date(data, local_day(mp.start)):
-                data, fields = got
-                why.update({f: "guess:first aired before this day" for f in fields})
+            elif got := flags.repeat_by_date(data, day):
+                data = flag(i, "first_aired", got, why, aired=aired)
                 flagged["repeats"] += 1
             if got := flags.live_news(data, types[i]):
-                data, fields = got
-                why.update({f: "guess:a new newscast" for f in fields})
+                data = flag(i, "live_news", got, why)
                 flagged["live news"] += 1
-            if types[i] in sportsort.SPORTS_TYPES and (got := live_in_title(data, local_day(mp.start), lambda: True)):
+            if types[i] in sportsort.SPORTS_TYPES and (got := live_in_title(data, day, lambda: True)):
                 # Sport only by the categories guessed since the ESPN check ("Live Bobsleigh").
-                data, fields = got
-                why.update({f: "guess:the title says Live" for f in fields})
+                data = flag(i, "live_title", got, why)
                 flagged["live titles"] += 1
             elif i in simulcasts:
-                data, fields = simulcasts[i]
-                why.update({f: "guess:the same broadcast on another channel" for f in fields})
-            elif competitions[i] and (got := flags.dated_replay(data, local_day(mp.start))):
-                data, fields = got
-                why.update({f: "guess:the source dates it before this day" for f in fields})
+                data = flag(i, "simulcast", simulcasts[i], why)
+            elif competitions[i] and (got := flags.dated_replay(data, day)):
+                data = flag(i, "dated_game", got, why, aired=aired)
                 flagged["dated games"] += 1
             elif i in reaired:
-                data, fields = reaired[i]
-                why.update({f: "guess:the game aired earlier" for f in fields})
+                data = flag(i, "aired_earlier", reaired[i], why)
                 flagged["re-aired games"] += 1
             elif types[i] == sportsort.CLASSICS and (got := flags.classic_repeat(data)):
-                data, fields = got
-                why.update({f: "guess:a classic" for f in fields})
+                data = flag(i, "classic", got, why)
                 flagged["classics"] += 1
             if why:
                 ready[i] = (ch, number, mp, data, {**prov, **why})
@@ -466,6 +540,9 @@ def _build() -> int:
                     log.exception("Looking up ranks for %r failed", data.get("sub_title") or data.get("title"))
                     got = None
                 if got:
+                    info = sports.parse_sports(data.get("title"), data.get("sub_title"), data.get("categories") or [],
+                                               data.get("_league"))
+                    history.record(mp.steps, "ranks", force=True, **got, away_name=info.away_team, home_name=info.home_team)
                     ready[i] = (ch, number, mp, {**data, "_ranks": got}, prov)
             log.info("Ranks: %d games ranked from ESPN's game, %d from the current poll",
                      ranker.from_games, ranker.from_polls)
@@ -474,10 +551,12 @@ def _build() -> int:
         # ESPNews's "Command Center: Indiana at BYU" gets ESPN's "CFP First Round".
         if formatter.uses("event_note"):
             notes = formatter.share_notes([(data, mp.start) for _, _, mp, data, _ in ready],
-                                          [t in (sportsort.GAMES, sportsort.GAME_REPLAYS) for t in types])
+                                          [t in (sportsort.GAMES, sportsort.GAME_REPLAYS) for t in types],
+                                          lent["event_note"])
             for i, note in notes.items():
                 ch, number, mp, data, prov = ready[i]
-                ready[i] = (ch, number, mp, {**data, "_shared_note": note}, prov)
+                ready[i] = (ch, number, mp, {**data, "_shared_note": note,
+                                             "_shared_from": lenders(lent["event_note"].get(i))}, prov)
             log.info("Event notes: %d games given the note of the same game on another channel", len(notes))
 
         # Artwork: ask game-thumbs about the teams as they'll be formatted (after ESPN's fills).
@@ -496,13 +575,14 @@ def _build() -> int:
                 log.exception("Checking artwork with game-thumbs failed")
 
         for ch, number, mp, data, prov in ready:
-            out = formatter.format(data, mp.start, mp.stop)
+            out = formatter.format(data, mp.start, mp.stop, mp.steps)
             xml_progs.append((ch.output_id, mp.start, mp.stop, out))
             out_rows.append({
                 "channel_id": ch.id,
                 "start": mp.start,
                 "stop": mp.stop,
-                "data": {**data, "_prov": prov, "_sources": mp.sources, "_method": mp.method, "_out": out},
+                "data": {**data, "_prov": prov, "_sources": mp.sources, "_method": mp.method, "_out": out,
+                         "_steps": mp.steps},
             })
 
         notes = []

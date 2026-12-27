@@ -34,7 +34,7 @@ SCAN_LIMIT = 4000  # upcoming programmes looked at, soonest first
 HORIZON_SECONDS = 2 * 86400
 
 # What the build stores alongside a programme once it's formatted: not part of what it formats.
-_STORED = {"_out", "_prov", "_sources", "_method"}
+_STORED = {"_out", "_prov", "_sources", "_method", "_steps"}
 
 
 def raw(data: dict) -> dict:

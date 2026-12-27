@@ -1,5 +1,6 @@
 import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GuideData, GuideProgramme, LogoVia, ProgrammeDetail, api } from "../api";
+import { HistorySteps, SourcesSay } from "../components/ListingHistory";
 import { LogoMark, logoVia } from "../components/LogoPicker";
 import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtTime, useApi } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
@@ -269,9 +270,10 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
                 <Badge tone="muted">{d.type}</Badge>
               </span>
             )}
-            {d.why && <span className="muted small">{d.why}</span>}
-            {d.method && <Badge tone="info">{METHOD_LABELS[d.method] ?? d.method}</Badge>}
-            <span className="muted small">Matched in: {d.sources.join(", ")}</span>
+            {/* The history says all this, once a build has kept one. */}
+            {!d.history && d.why && <span className="muted small">{d.why}</span>}
+            {!d.history && d.method && <Badge tone="info">{METHOD_LABELS[d.method] ?? d.method}</Badge>}
+            {!d.history && <span className="muted small">Matched in: {d.sources.join(", ")}</span>}
           </div>
           {d.output?.title && (
             <div className="output-box">
@@ -285,27 +287,35 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
               </div>
             </div>
           )}
-          <span className="sample-label">Merged from the sources</span>
-          <table className="table compact">
-            <thead>
-              <tr>
-                <th>Field</th>
-                <th>Value</th>
-                <th>From</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(d.data)
-                .filter(([, v]) => v !== null && v !== "" && v !== false)
-                .map(([k, v]) => (
-                  <tr key={k}>
-                    <td className="muted nowrap">{FIELD_LABELS[k] ?? k}</td>
-                    <td>{render(k, v)}</td>
-                    <td className="muted small nowrap">{d.provenance[k] ?? (k === "categories" || k === "keywords" ? "combined" : "")}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+          {d.history ? (
+            <HistorySteps steps={d.history} checked={d.checked} labels={FIELD_LABELS} />
+          ) : (
+            <p className="muted small">How this listing was made shows here after the next guide build.</p>
+          )}
+          <SourcesSay versions={d.versions} start={d.start} stop={d.stop} />
+          <details className="history-more">
+            <summary>Every detail before formatting, and where it came from</summary>
+            <table className="table compact">
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>Value</th>
+                  <th>From</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(d.data)
+                  .filter(([, v]) => v !== null && v !== "" && v !== false)
+                  .map(([k, v]) => (
+                    <tr key={k}>
+                      <td className="muted nowrap">{FIELD_LABELS[k] ?? k}</td>
+                      <td>{render(k, v)}</td>
+                      <td className="muted small nowrap">{d.provenance[k] ?? (k === "categories" || k === "keywords" ? "combined" : "")}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </details>
         </div>
       )}
     </Modal>

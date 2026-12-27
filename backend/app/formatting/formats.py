@@ -16,6 +16,7 @@ from typing import Any
 from dataclasses import replace
 
 from . import artwork, notetext, sportsort
+from .. import history
 from .teamnames import TeamNames
 from .sports import SPORT_NAMINGS, SPORTS_CATEGORIES, desc_note, is_game, parse_sports
 from .sportsort import CLASSICS, EVENT_REPLAYS, EVENTS, GAME_REPLAYS, GAMES, SHOWS, SPORTS_TYPES, SportsSorter
@@ -529,19 +530,32 @@ class Formatter:
                        "tmdb_rating": tmdb.get("rating")})
         if t["id"] in SPORTS_TYPES or t.get("_cats", set()) & {"sports", "sport"}:
             info = parse_sports(d.get("title"), d.get("sub_title"), cats, d.get("_league"))
+            listed = (info.away_team, info.home_team)
             info = espn.with_school_names(info)  # "Texas-San Antonio" -> "UTSA"
+            values["_read"] = {  # for the listing's history
+                "league": info.league_sport_name(self.sport_naming) or info.league_name,
+                "how": "teams" if info.league_from_teams else "show" if info.league_from_show else None,
+                "away": info.away_team, "home": info.home_team,
+                "renamed": [n for n, now in zip(listed, (info.away_team, info.home_team)) if n != now],
+            }
             values.update(info.as_vars(self.matchup_style, self.sport_naming))
             values.update(self.rank_vars(info, d.get("_ranks") or {}))
             # |fullteams, through the render context (_ctx): not a variable.
             values["_fullteams"] = self.team_names.replacer(info.home_team, info.away_team, info.league, info.sport)
             espn_note = notetext.clean(d.get("_espn_note"))  # ESPN's, kept by the build
             # The listing's, or the one the same game's listings on other channels give (share_notes).
-            listing_note = self.listing_note(d, info) or notetext.clean(d.get("_shared_note"))
+            own_note = self.listing_note(d, info)
+            listing_note = own_note or notetext.clean(d.get("_shared_note"))
             note = (espn_note or listing_note) if self.event_note_source == "espn" else (listing_note or espn_note)
+            whole = note
             note = self.this_years(note, start)
             values["event_note"] = self.sponsors.note(note) if self.sponsors else note
+            by = "espn" if whole and whole == espn_note else "listing" if own_note else "shared"
+            was = d.get("_espn_note") if by == "espn" else whole
+            values["_note"] = {"note": note, "was": was if was != note else None, "by": by}
             if t["id"] == SHOWS:  # "Bills vs. Patriots Postgame" is a show about a game, not the game
                 values.update({k: None for k in ("home_team", "away_team", "matchup", *RANK_VARS)})
+                values["_read"].update(away=None, home=None, renamed=None)
             else:
                 # The teams in the order {matchup} names them: game-thumbs puts the first on the left.
                 first, second = values.get("away_team"), values.get("home_team")
@@ -564,7 +578,8 @@ class Formatter:
             note = info.title_note
         return notetext.clean(note)
 
-    def share_notes(self, listings: list[tuple[dict, int]], eligible: list[bool]) -> dict[int, str]:
+    def share_notes(self, listings: list[tuple[dict, int]], eligible: list[bool],
+                    lenders: dict[int, set[int]] | None = None) -> dict[int, str]:
         """Eligible games (data, start) whose listing doesn't say what the game is, when another
         listing of the same game (its league and teams, starting within 15 minutes) does: index ->
         that note. An alternate broadcast's listing often doesn't ("Command Center: Indiana at
@@ -585,9 +600,11 @@ class Formatter:
         out = {}
         for same in games.values():
             for i, start, note, _ in same:
-                near = [(alt, n) for j, s, n, alt in same if j != i and n and abs(s - start) <= SAME_GAME_WITHIN]
+                near = [(alt, n, j) for j, s, n, alt in same if j != i and n and abs(s - start) <= SAME_GAME_WITHIN]
                 if not note and near:
-                    out[i] = min(near, key=lambda x: x[0])[1]  # the main broadcast's, else the first
+                    _, out[i], lender = min(near, key=lambda x: x[0])  # the main broadcast's, else the first
+                    if lenders is not None:
+                        lenders[i] = {lender}
         return out
 
     def rank_vars(self, info, ranks: dict) -> dict:
@@ -652,8 +669,45 @@ class Formatter:
             return None
         return f"{self.art_base}/{stripped}"
 
-    def format(self, d: dict, start: int, stop: int) -> dict:
-        """The XMLTV-ready programme: rendered fields plus whatever the type's options keep."""
+    def _record_text(self, steps: list, t: dict, values: dict, ctx: RenderContext, d: dict, out: dict) -> None:
+        """The steps that wrote `out`'s title, subtitle and description: what was read from the
+        listing, the templates, then the sponsors taken out (rendered again with them in)."""
+        if read := values.get("_read"):
+            history.record(steps, "read_game", force=bool(read["league"] or read["home"]), **read)
+        note = values.get("_note") or {}
+        if note.get("note") and any(re.search(r"[{|]event_note[}|]", t["templates"].get(f) or "") for f in TEMPLATE_FIELDS):
+            history.record(steps, "event_note", force=True, **note,
+                           **({"from": d.get("_shared_from")} if note["by"] == "shared" else {}))
+        written = out
+        if self.sponsors and t["id"] in SPORTS_TYPES:
+            whole = {**values, "event_note": note.get("note")}
+            written = {
+                "title": _tidy(render(t["_tpl"]["title"], whole, ctx)) or d.get("title") or "To Be Announced",
+                "sub_title": _tidy(render(t["_tpl"]["sub_title"], whole, ctx)) or None,
+                "desc": render(t["_tpl"]["desc"], whole, ctx) or None,
+            }
+        text = ("title", "sub_title", "desc")
+        history.record(steps, "template", {f: d.get(f) for f in text}, {f: written.get(f) for f in text})
+        history.record(steps, "sponsors", {f: written.get(f) for f in text}, {f: out.get(f) for f in text})
+
+    def _record_art(self, steps: list, t: dict, values: dict, d: dict, icon: str | None) -> None:
+        """The step that chose the picture, with the names game-thumbs was asked for."""
+        art = t.get("art")
+        path = values.get("thumb_path")
+        thumb = bool(self.art_base and t["id"] in ART_TYPES and values.get("league") and t["options"].get("include_icon")
+                     and (art.get("auto") if art else "thumb_path" in (t["templates"].get("icon") or "")))
+        shown = "none" if not icon else "source" if icon == d.get("icon") else "own"
+        if thumb and path and icon and f"/{path}/" in icon:
+            shown = "matchup" if "/" in path else "league"
+        teams = [values.get("away_team"), values.get("home_team")]
+        history.record(
+            steps, "art", {"icon": d.get("icon")}, {"icon": icon}, force=thumb, teams=[x for x in teams if x],
+            tried=thumbs.tried(values.get("league"), *teams) if thumb else None, **{"as": shown})
+
+    def format(self, d: dict, start: int, stop: int, steps: list | None = None) -> dict:
+        """The XMLTV-ready programme: rendered fields plus whatever the type's options keep.
+        `steps`: a list to note each change in, for the listing's history."""
+        noted = steps if steps is not None else []  # nobody reads it: only the cheap steps are made
         t, why = self.classify_why(d, start, stop)
         values = self.variables(d, t, start, stop)
         opts = t["options"]
@@ -665,6 +719,8 @@ class Formatter:
         out["title"] = _tidy(plain(render(t["_tpl"]["title"], values, ctx))) or d.get("title") or "To Be Announced"
         out["sub_title"] = _tidy(plain(render(t["_tpl"]["sub_title"], values, ctx))) or None
         out["desc"] = plain(render(t["_tpl"]["desc"], values, ctx)) or None
+        if steps is not None:
+            self._record_text(steps, t, values, ctx, d, out)
 
         icon = None
         if opts.get("include_icon"):
@@ -675,38 +731,43 @@ class Formatter:
             if not icon and opts.get("icon_fallback"):
                 icon = d.get("icon")
         out["icon"] = icon
+        if steps is not None:
+            self._record_art(steps, t, values, d, icon)
 
+        hidden: list[str] = []
         if not opts.get("include_episode_num"):
-            for k in ("season", "episode", "part", "onscreen", "xmltv_ns", "dd_progid"):
-                out.pop(k, None)
+            hidden += ["season", "episode", "part", "onscreen", "xmltv_ns", "dd_progid"]
         if not opts.get("include_original_air_date"):
-            out.pop("original_air_date", None)
-            out.pop("year", None)
+            hidden += ["original_air_date", "year"]
         cats = list(d.get("categories") or []) if opts.get("include_categories") else []
         extra = (t.get("extra_category") or "").strip()
         if extra and extra.lower() not in {c.lower() for c in cats}:
             cats.insert(0, extra)
         out["categories"] = cats
+        history.record(noted, "format_category", {"categories": d.get("categories")}, {"categories": cats})
         if not opts.get("include_categories"):
-            out.pop("keywords", None)
-        for flag, key in FLAG_OPTIONS.items():
-            if not opts.get(key):
-                out.pop(flag, None)
+            hidden.append("keywords")
+        hidden += [flag for flag, key in FLAG_OPTIONS.items() if not opts.get(key)]
+        if not opts.get("include_previously_shown"):
+            hidden += ["previously_shown", "previously_shown_date"]
+        if not opts.get("include_credits"):
+            hidden.append("credits")
+        if not opts.get("include_rating"):
+            hidden += ["rating", "rating_system", "star_rating"]
+        history.hide(noted, out, hidden)
+        for k in hidden:
+            out.pop(k, None)
+
+        def drop(flag: str, rule: str, **details) -> None:
+            history.record(noted, rule, {flag: out.pop(flag, None)}, {}, **details)
+
         if self.live_replaces_new and out.get("is_live"):
-            out.pop("is_new", None)  # live already means new
+            drop("is_new", "live_replaces_new")  # live already means new
         if t["id"] == "movie" and out.get("is_premiere") and self.old_film(d, start):
-            out.pop("is_premiere")
+            drop("is_premiere", "old_film", year=d.get("year") or (d.get("original_air_date") or "")[:4])
         # After the old-film check: a premiere that isn't kept doesn't take New with it.
         if self.premiere_replaces_new and out.get("is_premiere"):
-            out.pop("is_new", None)  # a premiere is new already
-        if not opts.get("include_previously_shown"):
-            out.pop("previously_shown", None)
-            out.pop("previously_shown_date", None)
-        if not opts.get("include_credits"):
-            out.pop("credits", None)
-        if not opts.get("include_rating"):
-            for k in ("rating", "rating_system", "star_rating"):
-                out.pop(k, None)
+            drop("is_new", "premiere_replaces_new")  # a premiere is new already
         out["_type"] = t["id"]
         out["_why"] = why
         return {k: v for k, v in out.items() if v not in (None, "", [], {})}

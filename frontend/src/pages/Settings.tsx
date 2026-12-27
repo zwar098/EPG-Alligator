@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api, Settings as SettingsData } from "../api";
 import { useActivity } from "../components/Activity";
 import { BackupSection } from "../components/Backup";
@@ -11,6 +11,12 @@ import { ErrorNote, Field, PageHeader, Toggle, timeAgo, useAction, useApi } from
 
 export default function Settings() {
   const settings = useApi<SettingsData>("/api/settings");
+  // "/settings#merging", from a listing's history: go to that section once it's there.
+  const { hash } = useLocation();
+  const loaded = !!settings.data;
+  useEffect(() => {
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [loaded, hash]);
   if (!settings.data) return <div className="muted">{settings.error ?? "Loading…"}</div>;
   return (
     <>
@@ -21,8 +27,9 @@ export default function Settings() {
         </Section>
         <DraftSection title="Guide" settings={settings.data} onSaved={settings.setData} render={(s, set) => <GuideSettings s={s} set={set} advanced />} />
         <DraftSection title="Ignored channels" settings={settings.data} onSaved={settings.setData} render={(s, set) => <IgnoreSettings s={s} set={set} />} />
-        <DraftSection title="Merging" settings={settings.data} onSaved={settings.setData} render={(s, set) => <MergeSettings s={s} set={set} advanced />} />
+        <DraftSection id="merging" title="Merging" settings={settings.data} onSaved={settings.setData} render={(s, set) => <MergeSettings s={s} set={set} advanced />} />
         <DraftSection
+          id="sports"
           title="Sports, artwork and time"
           settings={settings.data}
           onSaved={settings.setData}
@@ -38,7 +45,7 @@ export default function Settings() {
               checked={s.espn_mark_replays}
               onChange={(v) => set({ espn_mark_replays: v })}
               label="Mark replays and live games from ESPN"
-              hint="A game that ESPN has on at its listed time (a “Teams TBA” game it filled in included) is live: it is marked Live and New, and a Repeat flag from the source comes off. A game that ESPN doesn't have at its listed time is a replay. It is marked as a repeat, and the date the teams played (their most recent meeting, or their meeting in the season the listing names, like “24/25”) becomes its original air date. Games the source already marks live or dates are left alone. Game listings whose title starts with “Live” are marked live whether this is on or not. Shows in the guide when the Sports format includes the original air date and the Repeat flag."
+              hint="A game that ESPN has on at its listed time (a “Teams TBA” game it filled in included) is live: it is marked Live and New, and a Repeat flag from the source comes off. A game that ESPN doesn't have at its listed time is a replay. It is marked as a repeat, and the date the teams played (their most recent meeting, or their meeting in the season the listing names, like “24/25”) becomes its original air date. Games the source already marks live or dates are left alone. Game listings whose title starts with “Live” are marked live whether this is on or not. Shows in the guide when the listing's format (Game Replays, Event Replays or Classics) includes the original air date and the Repeat flag."
             />
             <Field
               label="Sport naming ({sport} and {league_sport} in Formats)"
@@ -132,7 +139,7 @@ export default function Settings() {
             </div>
           )}
         />
-        <DraftSection title="TMDB" settings={settings.data} onSaved={settings.setData} render={(s, set) => <TmdbSettings s={s} set={set} />} />
+        <DraftSection id="tmdb" title="TMDB" settings={settings.data} onSaved={settings.setData} render={(s, set) => <TmdbSettings s={s} set={set} />} />
         <DraftSection
           title="Output and auto-assign"
           settings={settings.data}
@@ -154,16 +161,17 @@ export default function Settings() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
-    <section className="panel">
+    <section className="panel" id={id}>
       <h3>{title}</h3>
       {children}
     </section>
   );
 }
 
-function DraftSection({ title, settings, onSaved, render, extra }: {
+function DraftSection({ id, title, settings, onSaved, render, extra }: {
+  id?: string;
   title: string;
   settings: SettingsData;
   onSaved: (s: SettingsData) => void;
@@ -184,7 +192,7 @@ function DraftSection({ title, settings, onSaved, render, extra }: {
       window.setTimeout(() => setSaved(false), 2000);
     });
   return (
-    <Section title={title}>
+    <Section id={id} title={title}>
       <div className="stack">
         {render(draft, (p) => setDraft((d) => ({ ...d, ...p })))}
         <ErrorNote error={error} />
