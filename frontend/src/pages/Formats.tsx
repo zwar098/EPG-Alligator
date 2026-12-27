@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FormatType, Formats as FormatsData, FormatsResponse, PreviewResponse, api } from "../api";
-import { Badge, ErrorNote, Field, Modal, PageHeader, Toggle, fmtDateTime, useAction, useApi } from "../components/ui";
+import { Badge, ErrorNote, Field, Modal, PageHeader, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { SortHandle, SortSpacer, moved, useSortable } from "../components/Sortable";
 import ArtBuilder, { ArtState } from "../components/ArtBuilder";
@@ -99,7 +99,7 @@ export default function Formats() {
     const saved = new Map((server.data?.formats.types ?? []).map((t) => [t.id, JSON.stringify(t)]));
     return new Set((draft?.types ?? []).filter((t) => saved.get(t.id) !== JSON.stringify(t)).map((t) => t.id));
   }, [draft, server.data]);
-  useLeaveWarning(dirty);
+  useLeaveWarning(dirty, "format");
 
   // The artwork builder's preview: the whole draft (its artwork, rules and templates) on up to 30
   // listings of the type. The guide preview pane above shows the artwork as saved.
@@ -354,34 +354,6 @@ export default function Formats() {
       )}
     </>
   );
-}
-
-// Unsaved changes: closing or reloading the tab asks (the browser's own prompt), and so does
-// following a link elsewhere in the app.
-function useLeaveWarning(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return;
-    const onUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || a.hasAttribute("download") || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      const url = new URL(a.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
-      if (!window.confirm("You have unsaved format changes. Leave without saving them?")) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", onUnload);
-    document.addEventListener("click", onClick, true); // before the router's own handler
-    return () => {
-      window.removeEventListener("beforeunload", onUnload);
-      document.removeEventListener("click", onClick, true);
-    };
-  }, [dirty]);
 }
 
 type FormatProblem = { type_id: string | null; type: string; field: string | null; message: string; text: string };

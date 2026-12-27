@@ -6,12 +6,16 @@ from __future__ import annotations
 import json
 from collections import Counter
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import auth, history, rulebook, settings_store
+from .. import auth, history, rulebook, scheduler, settings_store
 from ..db import get_session
+from ..formatting import flags
 from ..models import BuildRun, OutputChannel, OutputProgramme
 
 router = APIRouter(prefix="/api/rules", dependencies=[Depends(auth.require_user)])
@@ -33,17 +37,51 @@ def rules(s: Session = Depends(get_session)):
     how = rulebook.explain(values)
     built = s.scalar(select(BuildRun.finished_at).where(BuildRun.status == "ok").order_by(BuildRun.id.desc()).limit(1))
     return {
-        "listings": listings, "built": built,
+        "listings": listings, "built": built, "settings": _settings(values),
         "counted": told,  # False: the guide was built before listings kept their steps
         "groups": [{
             "id": g.id, "name": g.name, "about": g.about,
             "rules": [{
                 "id": r, "name": history.RULES[r].name, "about": history.RULES[r].about,
-                "setting": history.setting(r), "on": rulebook.is_on(r, values),
+                "setting": history.setting(r), "on": rulebook.is_on(r, values), "switch": rulebook.switch(r, values),
                 "count": None if r in EVERY else counts[r], **how[r],
             } for r in g.rules],
         } for g in rulebook.GROUPS],
     }
+
+
+def _settings(values: dict) -> dict[str, Any]:
+    """What the page edits: the rules switched off, the limits, and the taped shows as text."""
+    return {"rules_off": values.get("rules_off") or [], **{k: values[k] for k in rulebook.NUMBERS},
+            "taped_shows": rulebook.taped_text(values.get("taped_changes"))}
+
+
+class RulesBody(BaseModel):
+    rules_off: list[str] | None = None
+    aired_earlier_hours: float | None = None
+    simulcast_minutes: float | None = None
+    taped_shows: str | None = None
+
+
+@router.put("")
+def save(body: RulesBody, s: Session = Depends(get_session)):
+    """Save changes from the page and rebuild the guide with them."""
+    given = body.model_dump(exclude_none=True)
+    if (text := given.pop("taped_shows", None)) is not None:
+        if len(text) > 20000:
+            raise HTTPException(400, "The list of taped shows is too long")
+        given["taped_changes"] = flags.taped_changes(text)
+    try:
+        values = rulebook.check(given)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    before = settings_store.get_all(s)
+    changed = {k: v for k, v in values.items() if before.get(k) != v}
+    if changed:
+        settings_store.set_many(s, changed)
+        s.commit()
+        scheduler.request_build(delay=2)
+    return _settings({**before, **changed})
 
 
 @router.get("/{rule}/listings")

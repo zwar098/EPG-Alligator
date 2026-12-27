@@ -63,6 +63,34 @@ export function useAction() {
   return { busy, error, setError, run };
 }
 
+// Unsaved changes: closing or reloading the tab asks (the browser's own prompt), and so does
+// following a link elsewhere in the app.
+export function useLeaveWarning(dirty: boolean, what: string) {
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.hasAttribute("download") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      if (!window.confirm(`You have unsaved ${what} changes. Leave without saving them?`)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true); // before the router's own handler
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty, what]);
+}
+
 // ------------------------------------------------------------------ formatting
 
 export function fmtDateTime(epoch: number | null | undefined): string {

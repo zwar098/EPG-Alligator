@@ -45,11 +45,37 @@ SAME_TIME = 30 * 60  # another channel's airing this close in start time is the 
 EPISODE_FIELDS = ("sub_title", "season", "episode")
 FLAGS = ("is_new", "is_live", "previously_shown")
 
-# News shows that aren't live even when new: magazines and entertainment news.
+# News shows that aren't live even when new: magazines and entertainment news. The built-in list; the
+# Rules page's box edits it, saving only the changes ({"removed", "added"}), so shows added here
+# later reach everyone who didn't remove them.
 TAPED_SHOWS = ("nightline", "dateline", "20/20", "60 minutes", "48 hours", "frontline", "inside edition",
                "entertainment tonight", "access hollywood", "extra", "tmz", "full circle", "in depth", "primetime", "w5",
                "the fifth estate", "panorama", "unreported world", "our world", "newsround", "documentary")
-TAPED_NEWS = re.compile(rf"\b(?:{'|'.join(map(re.escape, TAPED_SHOWS))})\b", re.I)
+
+
+def taped_shows(changes: dict | None = None) -> list[str]:
+    """The taped shows in use: the built-in ones, with the user's changes."""
+    removed = {x.casefold() for x in (changes or {}).get("removed") or []}
+    return [*(t for t in TAPED_SHOWS if t not in removed), *((changes or {}).get("added") or [])]
+
+
+def taped_changes(text: str) -> dict | None:
+    """The saved form of the box's text, one show per line; None when it's the built-in list."""
+    lines: dict[str, str] = {}
+    for t in str(text or "").splitlines():
+        if x := " ".join(t.split()):
+            lines.setdefault(x.casefold(), x)
+    out = {"removed": [t for t in TAPED_SHOWS if t not in lines],
+           "added": [x for k, x in lines.items() if k not in TAPED_SHOWS]}
+    return out if out["removed"] or out["added"] else None
+
+
+def taped_pattern(shows: list[str]) -> re.Pattern | None:
+    """Matches a title with any of these shows in it as whole words; None for no shows."""
+    return re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, shows))})(?!\w)", re.I) if shows else None
+
+
+TAPED_NEWS = taped_pattern(list(TAPED_SHOWS))
 
 
 def _norm(text) -> str:
@@ -216,11 +242,11 @@ def dated_in_desc(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
     return out, changed
 
 
-def live_news(d: dict, type_id: str | None) -> tuple[dict, list[str]] | None:
+def live_news(d: dict, type_id: str | None, taped: re.Pattern | None = TAPED_NEWS) -> tuple[dict, list[str]] | None:
     """A news listing marked New, not a taped magazine, marked Live."""
     if type_id != "news" or not d.get("is_new") or d.get("is_live"):
         return None
-    if TAPED_NEWS.search(d.get("title") or ""):
+    if taped and taped.search(d.get("title") or ""):
         return None
     return {**d, "is_live": True}, ["is_live"]
 
@@ -241,7 +267,7 @@ def _repeat(d: dict) -> tuple[dict, list[str]]:
 
 
 def share_simulcasts(listings: list[tuple[dict, int]], eligible: list[bool],
-                     lenders: dict[int, set[int]] | None = None) -> dict[int, tuple[dict, list[str]]]:
+                     lenders: dict[int, set[int]] | None = None, within: int = SIMULCAST_WITHIN) -> dict[int, tuple[dict, list[str]]]:
     """Eligible listings (data, start) with no flags that another eligible listing with the same
     title and subtitle, starting within 15 minutes, marks Live (or else New): index -> (the data
     with Live and New, or New, and the fields that changed). The same broadcast on another channel."""
@@ -255,7 +281,7 @@ def share_simulcasts(listings: list[tuple[dict, int]], eligible: list[bool],
             d, start = listings[i]
             if not _unflagged(d):
                 continue
-            near = [j for j in same if j != i and abs(listings[j][1] - start) <= SIMULCAST_WITHIN]
+            near = [j for j in same if j != i and abs(listings[j][1] - start) <= within]
             for flag, fields in (("is_live", ["is_live", "is_new"]), ("is_new", ["is_new"])):
                 if (j := next((j for j in near if listings[j][0].get(flag)), None)) is not None:
                     out[i] = ({**d, **dict.fromkeys(fields, True)}, fields)
@@ -275,7 +301,7 @@ def dated_replay(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
 
 
 def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool],
-                  lenders: dict[int, set[int]] | None = None) -> dict[int, tuple[dict, list[str]]]:
+                  lenders: dict[int, set[int]] | None = None, within: int = REAIRED_WITHIN) -> dict[int, tuple[dict, list[str]]]:
     """Eligible games (data, start) with no flags whose two teams had a showing that started half
     an hour to 12 hours earlier: index -> (the data marked Repeat, the fields that changed). Not
     the first showing, which nothing says is live or not; and not a game the next day (a series
@@ -292,7 +318,7 @@ def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool],
     out = {}
     for i, key in teams.items():
         d, start = listings[i]
-        earlier = [(t, j) for t, j in shown[key] if start - REAIRED_WITHIN <= t <= start - 30 * 60]
+        earlier = [(t, j) for t, j in shown[key] if start - within <= t <= start - 30 * 60]
         if earlier and _unflagged(d):
             out[i] = _repeat(d)
             if lenders is not None:

@@ -32,6 +32,7 @@ SETTINGS = {
     "sports": ("Settings › Sports", "/settings#sports"),
     "tmdb": ("Settings › TMDB", "/settings#tmdb"),
     "formats": ("Formats", "/formats"),
+    "rules": ("Change this rule", "/rules"),  # on the Rules page itself, at the rule
 }
 
 RULES: dict[str, Rule] = {
@@ -53,7 +54,7 @@ RULES: dict[str, Rule] = {
     "espn_replay": Rule("Marked Repeat by ESPN", "ESPN doesn't have the game on at the listing's time.", "sports"),
     "espn_joined": Rule("Marked Live: the game is on now",
                         "ESPN has the game in progress and the source calls the listing New.", "sports"),
-    "live_title": Rule("Marked Live by its title", "A sports title that starts with “Live” is live."),
+    "live_title": Rule("Marked Live by its title", "A sports title that starts with “Live” is live.", "rules"),
     # ---- guessed categories
     "guess_slot": Rule("Category from another source", "Another source has categories for the same time slot."),
     "guess_title": Rule("Category from the same title", "The same title has these categories elsewhere in the guide."),
@@ -66,16 +67,16 @@ RULES: dict[str, Rule] = {
     "tmdb_split": Rule("Title split into show and episode", "The title held both the show and the episode.", "tmdb"),
     "tmdb_fill": Rule("Details from TMDB", "TMDB fills in what the sources left empty.", "tmdb"),
     # ---- flags and dates
-    "previous_showing": Rule("Air date not used", "The date given is only an earlier showing's, not when the game was played."),
-    "same_episode": Rule("Details from another airing", "Another airing of the same episode has more details."),
-    "aired_live": Rule("New removed: it aired live earlier", "A later airing of a live show isn't new."),
-    "desc_dated": Rule("Marked Repeat by its description", "The description starts by saying when the episode is from."),
-    "first_aired": Rule("Marked Repeat by its date", "The episode first aired before this day."),
-    "live_news": Rule("Marked Live: a new newscast", "News marked New is live, except taped shows such as Dateline."),
-    "simulcast": Rule("Flags from another channel", "The same broadcast is on another channel, which marks it."),
-    "dated_game": Rule("Marked Repeat by the event's date", "The source dates the event before this day."),
-    "aired_earlier": Rule("Marked Repeat: the game aired earlier", "The same teams were on up to 12 hours before."),
-    "classic": Rule("Marked Repeat: a classic", "A game from past seasons is a repeat."),
+    "previous_showing": Rule("Air date not used", "The date given is only an earlier showing's, not when the game was played.", "rules"),
+    "same_episode": Rule("Details from another airing", "Another airing of the same episode has more details.", "rules"),
+    "aired_live": Rule("New removed: it aired live earlier", "A later airing of a live show isn't new.", "rules"),
+    "desc_dated": Rule("Marked Repeat by its description", "The description starts by saying when the episode is from.", "rules"),
+    "first_aired": Rule("Marked Repeat by its date", "The episode first aired before this day.", "rules"),
+    "live_news": Rule("Marked Live: a new newscast", "News marked New is live, except taped shows such as Dateline.", "rules"),
+    "simulcast": Rule("Flags from another channel", "The same broadcast is on another channel, which marks it.", "rules"),
+    "dated_game": Rule("Marked Repeat by the event's date", "The source dates the event before this day.", "rules"),
+    "aired_earlier": Rule("Marked Repeat: the game aired earlier", "The same teams were on not long before.", "rules"),
+    "classic": Rule("Marked Repeat: a classic", "A game from past seasons is a repeat.", "rules"),
     "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams.", "sports"),
     # ---- formatting
     "sorted": Rule("Content type chosen", "The type decides which format is used.", "formats"),
@@ -143,7 +144,9 @@ def shown(step: dict) -> bool:
 def setting(rule: str) -> dict | None:
     """Where the rule is changed: {"label", "to"}, or None when it's always on."""
     found = SETTINGS.get(RULES[rule].setting or "")
-    return {"label": found[0], "to": found[1]} if found else None
+    if not found:
+        return None
+    return {"label": found[0], "to": f"{found[1]}#{rule}" if found[1] == "/rules" else found[1]}
 
 
 def replay(merged: dict, steps: list[dict]) -> dict:
@@ -399,7 +402,7 @@ class History:
         return RULES["simulcast"].name, f"The same broadcast is on {self.airings(x.get('from'))}, which marks it."
 
     def _aired_earlier(self, x, c):
-        return RULES["aired_earlier"].name, f"The same teams were on {self.airings(x.get('from'))}, less than 12 hours before."
+        return RULES["aired_earlier"].name, f"The same teams were on {self.airings(x.get('from'))}."
 
     def _first_aired(self, x, c):
         return RULES["first_aired"].name, f"The episode first aired {self.day(x.get('aired'))}, and no source calls it New."

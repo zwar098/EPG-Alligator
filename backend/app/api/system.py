@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import alerts, auth, config, cron, ignore, pipeline, scheduler, settings_store
+from .. import alerts, auth, config, cron, ignore, pipeline, rulebook, scheduler, settings_store
 from ..db import get_session, session_scope
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
 from ..dispatcharr.sync import sync_channels
@@ -27,6 +27,7 @@ EDITABLE = set(settings_store.DEFAULTS) - {
     "setup_complete", "auth_enabled", "auth_username", "auth_password_hash", "dispatcharr_epg_source_id",
     "formats",  # saved through /api/formats, which validates templates
     "sponsor_changes",  # saved as the text of sponsors_to_drop
+    *rulebook.SETTING_KEYS,  # saved through /api/rules, which rebuilds the guide
 } | {"sponsors_to_drop"}
 WRITE_ONLY = {"dispatcharr_api_key", "dispatcharr_password", "notify_urls", "tmdb_api_key"}
 # Alert settings: (lowest, highest, label).
@@ -171,6 +172,10 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, "rank_style must be hash or no")
     if "event_note_source" in values and values["event_note_source"] not in ("listing", "espn"):
         raise HTTPException(400, "event_note_source must be listing or espn")
+    try:
+        values.update(rulebook.check(values))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     if "sponsors_to_drop" in values:
         text = values.pop("sponsors_to_drop")
         if not isinstance(text, str) or len(text) > 20000:

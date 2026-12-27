@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import selectinload
 
-from . import history, logos, preview, progress, settings_store
+from . import history, logos, preview, progress, rulebook, settings_store
 from .db import session_scope
 from .formatting import flags, guessing, notetext, sports, sportsort
 from .formatting.formats import ART_TYPES as ART_TYPE_IDS
@@ -218,6 +218,7 @@ def _build() -> int:
 
     opts = merge_options(values)
     formatter = make_formatter(values)
+    choices = rulebook.Choices(values)  # the Rules page's switches and limits
     tba = TbaFiller() if values.get("espn_fill_tba", True) else None
     replays = ReplayFinder(values.get("timezone")) if values.get("espn_mark_replays", True) else None
     college = CollegeFinder() if tba or replays else None
@@ -412,7 +413,7 @@ def _build() -> int:
                     history.record(mp.steps, "espn_joined", before, data)
                     prov = {**prov, **{f: "guess:the game is on now" for f in fields}}
                     joined_live += 1
-                elif not (replays and replays.last_reason in ("marked", "live")):
+                elif choices.on("live_title") and not (replays and replays.last_reason in ("marked", "live")):
                     # "Live EFL: Bolton v Blackburn", "Live Abu Dhabi F1 GP: Qualifying": live by
                     # its title, ESPN covering it or not.
                     titled = live_in_title(data, local_day(mp.start), lambda d=data, mp=mp: formatter.classify(
@@ -454,7 +455,8 @@ def _build() -> int:
         # broadcast on another channel, a date before today, an earlier showing, and classics.
         # First, air dates that are only a previous showing's (when the game was played: {played},
         # and whether it's a classic).
-        echoes = flags.previous_showings([(data, mp.start, local_day(mp.start)) for _, _, mp, data, _ in ready])
+        echoes = flags.previous_showings([(data, mp.start, local_day(mp.start)) for _, _, mp, data, _ in ready]) \
+            if choices.on("previous_showing") else {}
         for i, played in echoes.items():
             ch, number, mp, data, prov = ready[i]
             history.record(mp.steps, "previous_showing", force=True, played=played)
@@ -468,14 +470,16 @@ def _build() -> int:
             return [[ready[j][0].id, ready[j][2].start] for j in sorted(found or ())[:3]]
 
         simulcasts = flags.share_simulcasts([(data, mp.start) for _, _, mp, data, _ in ready], competitions,
-                                            lent["simulcast"])
+                                            lent["simulcast"], choices.simulcast_within) if choices.on("simulcast") else {}
         reaired = flags.reaired_games([(data, mp.start) for _, _, mp, data, _ in ready],
-                                      [t == sportsort.GAMES for t in types], lent["aired_earlier"])
+                                      [t == sportsort.GAMES for t in types], lent["aired_earlier"],
+                                      choices.aired_earlier_within) if choices.on("aired_earlier") else {}
         shared = flags.share_episodes([(data, mp.start) for _, _, mp, data, _ in ready],
                                       [t not in sportsort.SPORTS_TYPES and t != "news" for t in types],
-                                      lent["same_episode"])
+                                      lent["same_episode"]) if choices.on("same_episode") else {}
         replayed = flags.replays_of_live([(data, mp.start) for _, _, mp, data, _ in ready],
-                                         [t in (sportsort.SHOWS, "news") for t in types], lent["aired_live"])
+                                         [t in (sportsort.SHOWS, "news") for t in types], lent["aired_live"]) \
+            if choices.on("aired_live") else {}
         flagged = {"shared": len(shared), "replays": len(replayed), "repeats": 0, "live news": 0,
                    "simulcasts": len(simulcasts), "dated games": 0, "re-aired games": 0, "classics": 0,
                    "live titles": 0}
@@ -495,28 +499,29 @@ def _build() -> int:
                 aired = data.get("original_air_date")
             if i in replayed:  # not New, and not flagged Repeat either
                 data = flag(i, "aired_live", replayed[i], why)
-            elif got := flags.dated_in_desc(data, day):
+            elif choices.on("desc_dated") and (got := flags.dated_in_desc(data, day)):
                 data = flag(i, "desc_dated", got, why)
                 flagged["repeats"] += 1
-            elif got := flags.repeat_by_date(data, day):
+            elif choices.on("first_aired") and (got := flags.repeat_by_date(data, day)):
                 data = flag(i, "first_aired", got, why, aired=aired)
                 flagged["repeats"] += 1
-            if got := flags.live_news(data, types[i]):
+            if choices.on("live_news") and (got := flags.live_news(data, types[i], choices.taped)):
                 data = flag(i, "live_news", got, why)
                 flagged["live news"] += 1
-            if types[i] in sportsort.SPORTS_TYPES and (got := live_in_title(data, day, lambda: True)):
+            if choices.on("live_title") and types[i] in sportsort.SPORTS_TYPES and \
+                    (got := live_in_title(data, day, lambda: True)):
                 # Sport only by the categories guessed since the ESPN check ("Live Bobsleigh").
                 data = flag(i, "live_title", got, why)
                 flagged["live titles"] += 1
             elif i in simulcasts:
                 data = flag(i, "simulcast", simulcasts[i], why)
-            elif competitions[i] and (got := flags.dated_replay(data, day)):
+            elif choices.on("dated_game") and competitions[i] and (got := flags.dated_replay(data, day)):
                 data = flag(i, "dated_game", got, why, aired=aired)
                 flagged["dated games"] += 1
             elif i in reaired:
                 data = flag(i, "aired_earlier", reaired[i], why)
                 flagged["re-aired games"] += 1
-            elif types[i] == sportsort.CLASSICS and (got := flags.classic_repeat(data)):
+            elif choices.on("classic") and types[i] == sportsort.CLASSICS and (got := flags.classic_repeat(data)):
                 data = flag(i, "classic", got, why)
                 flagged["classics"] += 1
             if why:

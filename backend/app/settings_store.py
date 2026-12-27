@@ -42,6 +42,11 @@ DEFAULTS: dict[str, Any] = {
     "live_replaces_new": True,  # a listing marked Live isn't also marked New in the guide
     "premiere_replaces_new": True,  # nor one marked Premiere
     "new_film_years": 1,  # a film keeps "Premiere" only if released this many years before its showing, or since
+    # The Rules page (rulebook.py): rules switched off, and what some of them go by
+    "rules_off": [],
+    "aired_earlier_hours": 12,  # a game shown again within this long of a showing is a repeat
+    "simulcast_minutes": 15,  # how far apart two channels' listings of one broadcast may start
+    "taped_changes": None,  # to the taped news shows: {"removed": [...], "added": [...]} (None: none)
     # Auto-mapping
     "auto_map_threshold": 88,
     # Channels left out entirely (hidden, no guide, never auto-assigned)

@@ -8,11 +8,13 @@ examples are checked against the pattern by the tests (`EXAMPLES`).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from .formatting import flags, guessing, sports, sportsort
 from .formatting.formats import SAME_GAME_WITHIN, normalize_formats
 from .merge import engine
 from .metadata import tmdb
+from .settings_store import DEFAULTS
 from .sportsdata import college, encores, espn, ranks, replays, tba, thumbs
 
 
@@ -53,6 +55,85 @@ SWITCHES = {
     "live_replaces_new": ("live_replaces_new",), "premiere_replaces_new": ("premiere_replaces_new",),
 }
 
+# Rules switched on the Rules page itself -> what happens with it off. Kept as `rules_off`.
+OFF = {
+    "live_title": "These listings keep the flags their source gives.",
+    "previous_showing": "The source's date is trusted, even when it's only an earlier showing's.",
+    "same_episode": "Missing details stay empty.",
+    "aired_live": "These listings stay New. Newscasts among them then count as new, so they're marked Live.",
+    "desc_dated": "These listings keep the flags and date their source gives.",
+    "first_aired": "No Repeat is added.",
+    "live_news": "These listings show New instead of Live.",
+    "simulcast": "Listings without a flag stay without one.",
+    "dated_game": "No Repeat is added.",
+    "aired_earlier": "No Repeat is added.",
+    "classic": "No Repeat is added.",
+}
+# Limits edited on the Rules page: setting -> (rule, label, unit, lowest, highest).
+NUMBERS = {
+    "aired_earlier_hours": ("aired_earlier", "Look back", "hours", 1, 48),
+    "simulcast_minutes": ("simulcast", "Start at most", "minutes apart", 1, 60),
+}
+SETTING_KEYS = ("rules_off", *NUMBERS, "taped_changes")
+
+
+class Choices:
+    """What the Rules page's settings mean to a build."""
+
+    def __init__(self, values: dict):
+        self.off = set(values.get("rules_off") or [])
+        self.aired_earlier_within = int(values.get("aired_earlier_hours") or 12) * 3600
+        self.simulcast_within = int(values.get("simulcast_minutes") or 15) * 60
+        self.taped = flags.taped_pattern(flags.taped_shows(values.get("taped_changes")))
+
+    def on(self, rule: str) -> bool:
+        assert rule in OFF, rule
+        return rule not in self.off
+
+
+def check(values: dict[str, Any]) -> dict[str, Any]:
+    """The Rules page's settings among `values`, as they'll be saved. ValueError for a bad one."""
+    out: dict[str, Any] = {}
+    if "rules_off" in values:
+        off = values["rules_off"]
+        if not isinstance(off, list) or not all(isinstance(r, str) for r in off):
+            raise ValueError("The rules switched off must be a list")
+        out["rules_off"] = [r for r in OFF if r in off]  # not one a newer version had
+    for key, (_, label, unit, low, high) in NUMBERS.items():
+        if key in values:
+            n = values[key]
+            if isinstance(n, bool) or not isinstance(n, (int, float)) or n != int(n) or not low <= n <= high:
+                raise ValueError(f"“{label} … {unit}” must be a whole number from {low} to {high}")
+            out[key] = int(n)
+    if "taped_changes" in values:
+        c = values["taped_changes"]
+        if c is not None and not (isinstance(c, dict) and all(
+                isinstance(c.get(k, []), list) and all(isinstance(x, str) for x in c.get(k, [])) for k in ("removed", "added"))):
+            raise ValueError("The list of taped shows is damaged")
+        out["taped_changes"] = c
+    return out
+
+
+def taped_text(changes: dict | None = None) -> str:
+    """The taped shows for the page's box, one per line."""
+    built_in = [t for t in flags.taped_shows(changes) if t in flags.TAPED_SHOWS]
+    return "\n".join([*_shows(built_in), *((changes or {}).get("added") or [])])
+
+
+def switch(rule: str, values: dict) -> dict | None:
+    """A rule's controls on the page: {"off": what happens without it, "numbers", "text"}."""
+    if rule not in OFF:
+        return None
+    return {
+        "off": OFF[rule],
+        "numbers": [{"key": k, "label": label, "unit": unit, "min": low, "max": high, "default": DEFAULTS[k]}
+                    for k, (r, label, unit, low, high) in NUMBERS.items() if r == rule],
+        "text": {"key": "taped_shows", "label": "Taped shows", "hint": "One per line. A news title with any of these in it "
+                 "isn't marked Live. Shows added to the built-in list in later updates appear on their own, unless you "
+                 "deleted them.", "default": taped_text()} if rule == "live_news" else None,
+    }
+
+
 # Titles the pattern rules match, checked by the tests.
 EXAMPLES = {
     "guess_news_title": ["Eyewitness News", "NewsChannel 8 at 6PM", "Good Morning America", "Meet the Press",
@@ -91,6 +172,7 @@ def explain(values: dict) -> dict[str, dict]:
     ads = (types.get("other") or {}).get("rules", {}).get("categories") or []
     pl = "s" if years != 1 else ""
     majority = values.get("merge_mode") == "majority"
+    use = Choices(values)
     unflagged = "Only for a game or event with no New, Live, Premiere or Repeat flag."
     out: dict[str, tuple] = {
         # ---- merging
@@ -225,16 +307,15 @@ def explain(values: dict) -> dict[str, dict]:
             "the show began, so a listing needs a subtitle, an episode number or an episode id.",
         ],),
         "live_news": (["For listings in the News type that are marked New.",
-                       "Shows on the taped list stay New. The words count anywhere in the title."],
-                      [_list("Taped shows", _shows(flags.TAPED_SHOWS))]),
+                       "Shows on the taped list stay New. The words count anywhere in the title."],),
         "simulcast": ([
             unflagged,
-            f"Another channel has the same title and subtitle within {_time(flags.SIMULCAST_WITHIN)}, marked Live or New.",
+            f"Another channel has the same title and subtitle within {_time(use.simulcast_within)}, marked Live or New.",
         ],),
         "dated_game": ([unflagged, "The source's original air date is before the day it airs."],),
         "aired_earlier": ([
             unflagged,
-            f"The same two teams were on any channel between 30 minutes and {_time(flags.REAIRED_WITHIN)} earlier. The first "
+            f"The same two teams were on any channel between 30 minutes and {_time(use.aired_earlier_within)} earlier. The first "
             "showing stays as it is, and a game the next day is a new one.",
         ],),
         "classic": ([
@@ -296,6 +377,8 @@ def sports_name(code: str) -> str:
 
 
 def is_on(rule: str, values: dict) -> bool | None:
-    """Whether the rule's own setting is on; None for a rule without one."""
+    """Whether the rule's own switch is on; None for a rule without one."""
+    if rule in OFF:
+        return Choices(values).on(rule)
     keys = SWITCHES.get(rule)
     return any(values.get(k) for k in keys) if keys else None

@@ -443,13 +443,23 @@ export type Rule = {
   name: string;
   about: string;
   setting: { label: string; to: string } | null; // null: always on
-  on: boolean | null; // its own switch; null when it has none
+  on: boolean | null; // as last saved; null when nothing turns it off
+  switch: RuleSwitch | null; // changed on the Rules page itself
   count: number | null; // listings in the last build; null: every listing
   points: string[];
   lists: { label: string; items: string[] }[];
 };
 
+export type RuleSwitch = {
+  off: string; // what happens with it off
+  numbers: { key: "aired_earlier_hours" | "simulcast_minutes"; label: string; unit: string; min: number; max: number; default: number }[];
+  text: { key: "taped_shows"; label: string; hint: string; default: string } | null;
+};
+
+export type RuleSettings = { rules_off: string[]; aired_earlier_hours: number; simulcast_minutes: number; taped_shows: string };
+
 export type RulesData = {
+  settings: RuleSettings;
   listings: number;
   built: number | null;
   counted: boolean; // false: built before listings kept their steps
