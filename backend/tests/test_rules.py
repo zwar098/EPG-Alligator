@@ -23,7 +23,8 @@ def test_every_rule_is_in_one_group_and_explained():
         how = rulebook.explain(values)
         assert set(how) == set(history.RULES)
         for x in how.values():
-            assert all(isinstance(p, str) and p.endswith((".", "”.")) for p in x["points"])
+            assert all(isinstance(p, str) and p.endswith(".") for p in [*x["points"], *x["steps"]] if not p.endswith(":"))
+            assert x["steps"] or not any(p.endswith(":") for p in x["points"])  # ":" leads to the numbered steps
             assert all(isinstance(i, str) and i for ls in x["lists"] for i in ls["items"])
 
 

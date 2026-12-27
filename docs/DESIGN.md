@@ -693,8 +693,7 @@ are sorted, the build (`flags.previous_showings`) looks at each programme shown 
 that is the day of an earlier showing that isn't live and doesn't give that date itself is that
 showing's. The listing then takes the earliest date another showing gives (`_played`), or none.
 
-Saved formats from before the split keep their Sports settings as Games (renamed from "Sports"
-unless you had renamed it), and the three new types are added right after it.
+Saved formats from before the split keep their Sports settings as Games, and the three new types are added right after it.
 
 ### Template syntax
 

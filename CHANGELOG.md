@@ -15,6 +15,12 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   quarterfinal at the Peach Bowl had no teams on ESPN2, ESPNU and SEC Network, so it wasn't treated as a
   game there. The rule, "Teams taken from another channel", has a switch on the Rules page.
 
+### Changed
+
+- Formats page: each sports type has a short description of its own, and the order sport is sorted in is on the
+  Rules page, under "Content type chosen". The sports types' names are fixed; one you had renamed goes
+  back to its standard name.
+
 ### Fixed
 
 - The sponsors in "VRBO Fiesta Bowl", "SERVPRO First Responder Bowl" and "Ethos Citrus Bowl" are dropped.

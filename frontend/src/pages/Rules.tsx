@@ -115,7 +115,7 @@ export default function Rules() {
   const all = useMemo(() => groups.flatMap((g) => g.rules), [groups]);
   const words = q.trim().toLowerCase();
   const found = (r: Rule) =>
-    !words || [r.name, r.about, ...r.points, ...r.lists.flatMap((l) => [l.label, ...l.items]), ...(r.switch?.texts ?? []).map((t) => saved?.[t.key])].join(" ").toLowerCase().includes(words);
+    !words || [r.name, r.about, ...r.points, ...r.steps, ...r.lists.flatMap((l) => [l.label, ...l.items]), ...(r.switch?.texts ?? []).map((t) => saved?.[t.key])].join(" ").toLowerCase().includes(words);
   const shown = groups.map((g) => ({ ...g, visible: g.rules.filter((r) => passes(r, filter) && found(r)) })).filter((g) => g.visible.length > 0);
 
   return (
@@ -343,6 +343,7 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
       {open && (
         <div className="rule-how small">
           {(r.points.length > 0 || r.lists.length > 0) && (
+           <>
             <ul>
               {r.points.map((p) => (
                 <li key={p}>{p}</li>
@@ -353,6 +354,14 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
                 </li>
               ))}
             </ul>
+            {r.steps.length > 0 && (
+              <ol>
+                {r.steps.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ol>
+            )}
+           </>
           )}
           {(r.switch?.texts ?? []).map((box) => (
             <div key={box.key} className="field rule-text">

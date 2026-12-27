@@ -461,6 +461,7 @@ export type Rule = {
   switch: RuleSwitch | null; // changed on the Rules page itself
   count: number | null; // listings in the last build; null: every listing
   points: string[];
+  steps: string[]; // numbered, after the points
   lists: { label: string; items: string[] }[];
 };
 

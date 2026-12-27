@@ -258,9 +258,6 @@ def test_old_sports_type_upgrades_to_four():
     assert [t["name"] for t in types[at + 1:at + n]] == ["Events", "Game Replays", "Event Replays", "Classics",
                                                         "Sports Shows"]
     assert all(isinstance(t["rules"]["words"], list) for t in types if t["id"] in (EVENTS, CLASSICS, SHOWS))
-    # A renamed Games type keeps its name.
-    stored["types"][1]["name"] = "Live sport"
-    assert normalize_formats(stored)["types"][at]["name"] == "Live sport"
 
 
 def test_format_records_type_and_reason(fm):
@@ -428,3 +425,27 @@ def test_a_previous_showings_date_is_set_aside():
     d = {"original_air_date": "2026-12-07"}
     assert played_text({**d, "_played": "2026-04-04"}, DEC + 5 * 86400) == "Apr 4, 2026"
     assert played_text({**d, "_played": ""}, DEC + 5 * 86400) is None
+
+
+def test_sports_names_are_fixed():
+    """A sports type renamed before names were fixed, or in an old backup, gets its own name back."""
+    from app.formatting.sportsort import SPORTS_TYPES
+
+    stored = normalize_formats(None)
+    for t in stored["types"]:
+        t["name"] = f"My {t['name']}"
+    names = {t["id"]: t["name"] for t in normalize_formats(stored)["types"]}
+    want = {t["id"]: t["name"] for t in normalize_formats(None)["types"]}
+    assert {i: names[i] for i in SPORTS_TYPES} == {i: want[i] for i in SPORTS_TYPES}
+    assert names["movie"] == "My Movies"  # the others can be renamed
+
+
+def test_the_rules_page_tells_the_order():
+    from app import rulebook
+
+    def steps(formats=None):
+        return rulebook.explain({"formats": formats})["sorted"]["steps"]
+    assert len(steps()) == 8 and "2 or more seasons ago" in steps()[1] and "off" not in steps()[1]
+    f = normalize_formats(None)
+    next(t for t in f["types"] if t["id"] == CLASSICS)["rules"].update(enabled=False, seasons=1)
+    assert "last season or earlier" in steps(f)[1] and "Classics is off" in steps(f)[1]

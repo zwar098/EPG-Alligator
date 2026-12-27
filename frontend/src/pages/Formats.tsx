@@ -18,21 +18,36 @@ const TEMPLATE_FIELDS: { key: TemplateKey; label: string; hint: string; multilin
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
-// The sports types: a sports programme is sorted among them (see SPORTS_HELP), not matched type
-// by type.
+// The sports types: a sports programme is sorted among them, not matched type by type. The order is
+// on the Rules page ("sorted" in backend/app/rulebook.py). Their names are fixed.
 const GAMES = "sports";
 const CLASSICS = "sports_classics";
 const REPLAY_IDS = ["sports_game_replays", "sports_event_replays"];
 const SPORTS_IDS = [GAMES, "sports_events", ...REPLAY_IDS, CLASSICS, "sports_shows"];
 
-const SPORTS_HELP: Record<string, string> = {
-  sports: "Two sides named (“Texans at Steelers”, “Hull KR v St Helens”), a game whose teams aren't known yet, or a league's game broadcast (“NBA Basketball”). Too short to be the whole game, it's highlights or a condensed replay: a Sports Show.",
-  sports_events: "Not two sides: a race, tournament round, fight card or the like. Found by these words or categories, after Games. Too short to be the whole event, it's highlights: a Sports Show.",
-  sports_game_replays: "A Game marked Repeat, and not Live or New: by its source, the ESPN replay check or its first-aired date. With Classics off, old games come here too. No rules of its own: the Repeat flag decides.",
-  sports_event_replays: "An Event marked Repeat, and not Live or New: by its source, the ESPN replay check or its first-aired date. With Classics off, old events come here too. No rules of its own: the Repeat flag decides.",
-  sports_classics: "A game or event played at least the number of seasons below ago, by its date when one is known; otherwise by these words or categories.",
-  sports_shows: "Checked first: one of these words or categories makes it a show, so “Bills vs. Patriots Postgame” is a show and not the game. Also any sport with no game or event named (SportsCenter, NFL Live). Team variables are left empty.",
-};
+/** What goes to a sports type. `classics`: the Classics type, whose settings change it. */
+function sportsHelp(id: string, classics?: FormatType): string {
+  const off = classics?.rules.enabled === false;
+  const seasons = classics?.rules.seasons ?? 2;
+  const replays = (what: string) =>
+    `${what} marked Repeat that isn't Live or New. ${off ? "Classics is off, so old ones come here too, Repeat or not. " : ""}There's nothing to set: the Repeat flag decides.`;
+  switch (id) {
+    case GAMES:
+      return "Two sides playing each other, such as “Texans at Steelers”. Also a game whose teams aren't known yet, or a league's broadcast, such as “NBA Basketball”.";
+    case "sports_events":
+      return "Sport without two sides, such as a race, a tournament round or a fight card. Found by the words and categories below.";
+    case "sports_game_replays":
+      return replays("A game");
+    case "sports_event_replays":
+      return replays("An event");
+    case CLASSICS:
+      return off
+        ? "Off: old games and events go to Game Replays and Event Replays instead."
+        : `A game or event from ${seasons === 1 ? "last season or earlier" : `at least ${seasons} seasons ago`}, going by its date. Without a date, the words and categories below decide.`;
+    default:
+      return "Talk, highlights and other sport that isn't a full game or event, such as SportsCenter. The words and categories below are checked before the other sports types.";
+  }
+}
 
 // Games, Events, the replays and Classics build their artwork with the game-thumbs URL builder.
 // Their artwork is part of the one draft and saved with everything else, but the guide preview pane
@@ -269,6 +284,7 @@ export default function Formats() {
         <TypeEditor
           key={active.id}
           type={active}
+          classics={draft.types.find((t) => t.id === CLASSICS)}
           meta={meta}
           update={updateType}
           onReset={meta.defaults.types.some((t) => t.id === active.id) ? resetType : undefined}
@@ -452,8 +468,9 @@ function SampleFields({ f, showIcon }: { f: PreviewResponse["samples"][number]["
   );
 }
 
-function TypeEditor({ type, meta, update, onReset, onRemove, artwork }: {
+function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }: {
   type: FormatType;
+  classics?: FormatType;
   meta: FormatsResponse;
   update: (fn: (t: FormatType) => void) => void;
   onReset?: () => void;
@@ -480,9 +497,13 @@ function TypeEditor({ type, meta, update, onReset, onRemove, artwork }: {
   return (
     <section className="panel stack-lg type-editor">
       <div className="row gap between">
-        <Field label="Name">
-          <input value={type.name} onChange={(e) => update((t) => void (t.name = e.target.value))} />
-        </Field>
+        {isSports ? (
+          <h3>{type.name}</h3>
+        ) : (
+          <Field label="Name">
+            <input value={type.name} onChange={(e) => update((t) => void (t.name = e.target.value))} />
+          </Field>
+        )}
         <div className="row gap">
           {onReset && <button className="btn small" onClick={onReset}>Reset to default</button>}
           {onRemove && <button className="btn small danger" onClick={onRemove}>Remove type</button>}
@@ -492,19 +513,9 @@ function TypeEditor({ type, meta, update, onReset, onRemove, artwork }: {
       <div className="stack">
         <h4>{isSports ? "Sorting" : "Matches when any of these is true"}</h4>
         {isSports && (
-          <div className="note small">
-            <p>
-              A programme is sport when it has a category of any of the sports types, its title matches the Games pattern, or it names two teams of a
-              league. It's then sorted, first match wins: Sports Shows words or categories, then Classics, then fight cards to Events, then Games, then
-              Events words or categories, and anything left is a Sports Show. Words count when they're in the title or subtitle, outside team names. A
-              Game or Event as short as its type's limit or shorter becomes a Sports Show, unless it's marked Live or New (coverage joined in progress);
-              Classics keep their short packages. A Game or Event marked Repeat, and not Live or New, is a Game Replay or an Event Replay; with
-              Classics switched off, so is a classic.
-            </p>
-            <p>
-              <strong>{type.name}:</strong> {SPORTS_HELP[type.id]}
-            </p>
-          </div>
+          <p className="note small">
+            {sportsHelp(type.id, classics)} <Link to="/rules#sorted">How sport is sorted</Link>
+          </p>
         )}
         {type.id === CLASSICS && (
           <>

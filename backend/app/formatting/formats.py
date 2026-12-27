@@ -315,8 +315,8 @@ def normalize_formats(stored: dict | None) -> dict:
             "templates": {**base["templates"], **(t.get("templates") or {})},
             "options": {**base["options"], **_split_flags(t.get("options") or {})},
         }
-        if merged["id"] == GAMES and merged.get("name") == "Sports":
-            merged["name"] = base["name"]  # the one sports type before the split
+        if merged["id"] in SPORTS_TYPES:
+            merged["name"] = base["name"]  # theirs are fixed: the help and reasons go by them
         if merged["templates"].get("icon") == OLD_THUMB_ICON and base["templates"].get("icon") == THUMB_ICON:
             merged["templates"]["icon"] = THUMB_ICON
         if merged["templates"].get("sub_title") == OLD_SE_SUBTITLE:

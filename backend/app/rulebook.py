@@ -283,9 +283,23 @@ def _shows(titles) -> list[str]:
 
 
 def explain(values: dict) -> dict[str, dict]:
-    """rule -> {"points": [sentences], "lists": [{"label", "items"}]}, with the settings' values."""
+    """rule -> {"points": [sentences], "lists": [{"label", "items"}], "steps": [sentences, numbered
+    after the points]}, with the settings' values."""
     types = {t["id"]: t for t in normalize_formats(values.get("formats"))["types"]}
     seasons = (types.get(sportsort.CLASSICS) or {}).get("rules", {}).get("seasons", sportsort.CLASSIC_SEASONS)
+    classics_on, seasons_ago = sportsort.classic_rules((types.get(sportsort.CLASSICS) or {}).get("rules"))
+    ago = f"{seasons_ago} or more seasons ago" if seasons_ago != 1 else "last season or earlier"
+    sorting = [
+        "Sports Shows, by its words or categories.",
+        f"Classics: a game or event played {ago}, or without a date, by its words or categories."
+        + ("" if classics_on else " Classics is off, so these go to Game Replays or Event Replays."),
+        "Events, for a fight card.",
+        "Games: two sides, teams not known yet, or a league's broadcast.",
+        "Events, by its words or categories.",
+        "Sports Shows, for anything left.",
+        "Then a Game or Event no longer than its type's highlights limit becomes a Sports Show, unless it's marked Live or New.",
+        "Last, a Game or Event marked Repeat, and not Live or New, becomes a Game Replay or Event Replay.",
+    ]
     years = values.get("new_film_years", 1)
     ads = (types.get("other") or {}).get("rules", {}).get("categories") or []
     pl = "s" if years != 1 else ""
@@ -463,9 +477,9 @@ def explain(values: dict) -> dict[str, dict]:
         "sorted": ([
             "Paid programming comes first, then a listing with two teams of one league, then the types in the order they're "
             "listed on the Formats page.",
-            "Among sports, words and categories decide between shows, classics, events and games. Repeat then turns a game or "
-            "event into a replay.",
-        ],),
+            "It's sport with a category of any sports type, a title that matches the Games pattern, or two teams of one league. "
+            "Sport is then sorted in this order, and the first that fits is used:",
+        ], [], sorting),
         "read_game": ([
             "The league comes from the title, subtitle and categories: a built-in league's words first, then those of "
             "leagues you added. If they don't say, it's the league both teams play in, "
@@ -498,7 +512,7 @@ def explain(values: dict) -> dict[str, dict]:
         ],),
         "premiere_replaces_new": (["Runs after the older-film check, so a Premiere that's removed doesn't take New with it."],),
     }
-    return {r: {"points": x[0], "lists": x[1] if len(x) > 1 else []} for r, x in out.items()}
+    return {r: {"points": x[0], "lists": x[1] if len(x) > 1 else [], "steps": x[2] if len(x) > 2 else []} for r, x in out.items()}
 
 
 def sports_name(code: str) -> str:
