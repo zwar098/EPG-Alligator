@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .formatting import flags, guessing, notetext, sports, sportsort
+from .formatting import flags, guessing, lists, notetext, sports, sportsort
 from .formatting.formats import SAME_GAME_WITHIN, normalize_formats
 from .merge import engine
 from .metadata import tmdb
@@ -92,16 +92,37 @@ NUMBERS = {
 CHOICES = {
     "event_note_source": ("event_note", "Where event notes come from first", (("listing", "the listing"), ("espn", "ESPN"))),
 }
-# Lists edited there as text, one entry per line: rule -> (key, label, what one entry is, hint).
+# Lists edited there as text, one entry per line: rule -> ((key, label, what one entry is, hint, example), ...).
 TEXTS = {
-    "live_news": ("taped_shows", "Taped shows", "taped show",
-                  "One per line. A news title with any of these in it isn't marked Live. Shows added to the built-in list "
-                  "in later updates appear on their own, unless you deleted them."),
-    "sponsors": ("sponsors_to_drop", "Sponsors to drop", "sponsor",
-                 "One per line. A sponsor (“Allstate”) is taken out when it comes before an event's own name; type it as "
-                 "listings write it, capitals and all. A line with “=” replaces a sponsored name (“Sky Bet Championship = "
-                 "EFL Championship”). Delete a line to keep that sponsor, or add your own. Sponsors added to the built-in "
-                 "list in later updates appear on their own, unless you deleted them."),
+    "live_news": ((
+        "taped_shows", "Taped shows", "taped show",
+        "One per line. A news title with any of these in it isn't marked Live. Shows added to the built-in list "
+        "in later updates appear on their own, unless you deleted them.", ""),),
+    "sponsors": ((
+        "sponsors_to_drop", "Sponsors to drop", "sponsor",
+        "One per line. A sponsor (“Allstate”) is taken out when it comes before an event's own name; type it as "
+        "listings write it, capitals and all. A line with “=” replaces a sponsored name (“Sky Bet Championship = "
+        "EFL Championship”). Delete a line to keep that sponsor, or add your own. Sponsors added to the built-in "
+        "list in later updates appear on their own, unless you deleted them.", ""),),
+    "guess_known": ((
+        "known_shows", "Well-known shows", "well-known show",
+        "One per line: the show = its categories, separated by commas. Use categories your Formats page sorts by, or the "
+        "listing stays in Other. Shows added to the built-in list in later updates appear on their own, unless you "
+        "deleted them.", ""),),
+    "read_game": (
+        ("league_names", "League names", "league name",
+         "One per line: the league = your name for it, used exactly as you type it, with no sport added. It's what "
+         "{league_sport} and {league_name} show in your formats. A tournament keeps its year in front. ESPN results, "
+         "artwork and sorting don't change.", "English Premier League = Premier League"),
+        ("added_leagues", "Added leagues", "added league",
+         "For leagues the app doesn't know. One per line: the league = words that mean it, separated by commas. They're "
+         "looked for in the title, subtitle and categories, after the built-in leagues' own words. These leagues have no "
+         "ESPN results or league artwork.", "Super League = Super League Rugby, Betfred Super League"),
+        ("own_team_names", "Team names", "team name",
+         "One per line: a team as your listings write it = its full name. The |fullteams filter in your formats shows the "
+         "full name, and ESPN's games are matched by it too. These come before ESPN's names.",
+         "Plymouth P. = Plymouth Parkway"),
+    ),
 }
 # Their rules' sentences on the page, with the box to edit where {the setting} is.
 SENTENCES = {
@@ -112,11 +133,17 @@ SENTENCES = {
     "aired_earlier": "The same teams were on in the last {aired_earlier_hours} hours.",
     "simulcast": "The same broadcast starts within {simulcast_minutes} minutes on another channel, which marks it.",
     "live_news": "News marked New is live, except {taped_shows}.",
+    "guess_known": "The show is one of {known_shows}, which some sources send with no category.",
+    "read_game": "The league and teams are read from the listing's text, using {league_names}, {added_leagues} and "
+                 "{own_team_names}.",
     "event_note": "What the game is, such as a round or a bowl. Taken from {event_note_source} first, then the other.",
     "sponsors": "Takes {sponsors_to_drop} out of sports listings.",
     "old_film": "A film loses Premiere when it's older than this many years: {new_film_years}",
 }
-SETTING_KEYS = ("rules_off", *NUMBERS, *CHOICES, "taped_changes", "sponsor_changes")
+PAIRS = {k: label for k, label, *_ in TEXTS["read_game"]}  # lists saved as their text
+CHANGES = {"taped_changes": "taped shows", "sponsor_changes": "sponsors", "known_changes": "well-known shows"}
+SETTING_KEYS = ("rules_off", *NUMBERS, *CHOICES, *CHANGES, *PAIRS)
+TEXT_LIMIT = 20000  # characters in a list
 
 
 class Choices:
@@ -130,6 +157,7 @@ class Choices:
         self.game_hours = (int(values.get("game_hours") or 3), int(values.get("long_game_hours") or 4))
         self.aired_earlier_within = int(values.get("aired_earlier_hours") or 12) * 3600
         self.simulcast_within = int(values.get("simulcast_minutes") or 15) * 60
+        self.known = lists.known_shows(values.get("known_changes"))
         self.taped = flags.taped_pattern(flags.taped_shows(values.get("taped_changes")))
 
     def on(self, rule: str) -> bool:
@@ -156,7 +184,7 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
             if values[key] not in [v for v, _ in options]:
                 raise ValueError(f"{label} must be one of: {', '.join(v for v, _ in options)}")
             out[key] = values[key]
-    for key, name in (("taped_changes", "taped shows"), ("sponsor_changes", "sponsors")):
+    for key, name in CHANGES.items():
         if key not in values:
             continue
         c = values[key]
@@ -164,6 +192,11 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
                 isinstance(c.get(k, []), list) and all(isinstance(x, str) for x in c.get(k, [])) for k in ("removed", "added"))):
             raise ValueError(f"The list of {name} is damaged")
         out[key] = c
+    for key, label in PAIRS.items():
+        if key in values:
+            if not isinstance(values[key], str) or len(values[key]) > TEXT_LIMIT:
+                raise ValueError(f"{label} must be text of up to {TEXT_LIMIT:,} characters")
+            out[key] = lists.tidy(values[key])
     return out
 
 
@@ -176,15 +209,33 @@ def taped_text(changes: dict | None = None) -> str:
 def texts(values: dict) -> dict[str, str]:
     """The lists edited on the page, as their boxes' text; the built-in ones for {}."""
     return {"taped_shows": taped_text(values.get("taped_changes")),
-            "sponsors_to_drop": "\n".join(notetext.sponsor_lines(values))}
+            "sponsors_to_drop": "\n".join(notetext.sponsor_lines(values)),
+            "known_shows": lists.known_text(values.get("known_changes")),
+            **{k: values.get(k) or "" for k in PAIRS}}
+
+
+def from_text(key: str, text: str) -> tuple[str, Any]:
+    """A list's box -> (setting, its value). ValueError for a line that can't be used."""
+    label = next(t[1] for boxes in TEXTS.values() for t in boxes if t[0] == key)
+    if len(text) > TEXT_LIMIT:
+        raise ValueError(f"{label}: that list is too long")
+    if key == "taped_shows":
+        return "taped_changes", flags.taped_changes(text)
+    if key == "sponsors_to_drop":
+        if bad := notetext.bad_lines(text):
+            raise ValueError(f"{label}: “{bad[0]}” needs a name on both sides of “=”")
+        return "sponsor_changes", notetext.changes_from_text(text)
+    if bad := lists.problem(text, words=key == "added_leagues"):
+        raise ValueError(f"{label}: {bad}")
+    return ("known_changes", lists.known_changes(text)) if key == "known_shows" else (key, lists.tidy(text))
 
 
 def switch(rule: str) -> dict | None:
     """A rule's controls on the page: {"off": what happens without it (None: it has no switch),
-    "sentence", "numbers", "choices", "text"}. None for a rule that isn't changed there."""
+    "sentence", "numbers", "choices", "texts"}. None for a rule that isn't changed there."""
     if rule not in OFF and rule not in SENTENCES:
         return None
-    key, label, noun, hint = TEXTS.get(rule) or (None,) * 4
+    built_in = texts({})
     return {
         "off": OFF.get(rule),
         "sentence": SENTENCES.get(rule),
@@ -192,7 +243,8 @@ def switch(rule: str) -> dict | None:
                     for k, (r, label, low, high) in NUMBERS.items() if r == rule],
         "choices": [{"key": k, "label": name, "options": [{"value": v, "label": words} for v, words in options]}
                     for k, (r, name, options) in CHOICES.items() if r == rule],
-        "text": {"key": key, "label": label, "noun": noun, "hint": hint, "default": texts({})[key]} if key else None,
+        "texts": [{"key": key, "label": label, "noun": noun, "hint": hint, "example": example, "default": built_in[key]}
+                  for key, label, noun, hint, example in TEXTS.get(rule, ())],
     }
 
 
@@ -223,7 +275,7 @@ def _list(label: str, items) -> dict:
 
 
 def _shows(titles) -> list[str]:
-    return [t.title().replace("'S", "'s").replace("Tmz", "TMZ") for t in titles]
+    return [lists.pretty(t) for t in titles]
 
 
 def explain(values: dict) -> dict[str, dict]:
@@ -322,8 +374,7 @@ def explain(values: dict) -> dict[str, dict]:
             f"Uses the title's most common categories, when at least {_pct(guessing.MIN_SHARE)} of its listings that have any agree.",
             "“FBI - Perdition” also counts as “FBI”.",
         ],),
-        "guess_known": (["For well-known shows that some sources send with no category."],
-                        [_list(", ".join(cats), _shows(titles)) for cats, titles in guessing._KNOWN.items()]),
+        "guess_known": (["The whole title must match, capitals and “!” aside. “Family Feud - Smith vs. Jones” also counts as “Family Feud”."],),
         "guess_sports_channel": ([
             f"A channel counts as a sports channel when at least {_pct(guessing.SPORTS_SHARE)} of its listings with a clear type "
             f"are sport, and there are at least {guessing.SPORTS_MIN} of those.",
@@ -401,7 +452,8 @@ def explain(values: dict) -> dict[str, dict]:
             "event into a replay.",
         ],),
         "read_game": ([
-            "The league comes from the title, subtitle and categories. If they don't say, it's the league both teams play in, "
+            "The league comes from the title, subtitle and categories: a built-in league's words first, then those of "
+            "leagues you added. If they don't say, it's the league both teams play in, "
             f"or the one at least {_pct(sports.SHOW_MIN_SHARE)} of the show's other listings name.",
             "“A vs. B” is read as A at home, and “A at B” as B at home.",
             "A college team takes ESPN's name when that's no longer: “Texas-San Antonio” becomes “UTSA”.",

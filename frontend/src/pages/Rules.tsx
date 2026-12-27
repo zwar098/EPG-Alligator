@@ -1,7 +1,7 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Rule, RuleListings, RuleSettings, RulesData, api } from "../api";
+import { GuideLeagues, Rule, RuleListings, RuleSettings, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { ErrorNote, PageHeader, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
@@ -14,6 +14,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "off", label: "Off" },
 ];
 const TITLES = 20; // shown at first
+const SUGGESTED = 12; // too
 
 const applied = (r: Rule) => r.count === null || r.count > 0;
 const changeable = (r: Rule) => !!r.setting; // here or on another page
@@ -77,7 +78,7 @@ export default function Rules() {
   const all = useMemo(() => groups.flatMap((g) => g.rules), [groups]);
   const words = q.trim().toLowerCase();
   const found = (r: Rule) =>
-    !words || [r.name, r.about, ...r.points, ...r.lists.flatMap((l) => [l.label, ...l.items]), r.switch?.text ? saved?.[r.switch.text.key] : ""].join(" ").toLowerCase().includes(words);
+    !words || [r.name, r.about, ...r.points, ...r.lists.flatMap((l) => [l.label, ...l.items]), ...(r.switch?.texts ?? []).map((t) => saved?.[t.key])].join(" ").toLowerCase().includes(words);
   const shown = groups.map((g) => ({ ...g, visible: g.rules.filter((r) => passes(r, filter) && found(r)) })).filter((g) => g.visible.length > 0);
 
   return (
@@ -183,18 +184,17 @@ function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: 
 function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange }: RowProps) {
   const [open, setOpen] = useState(target);
   const [list, setList] = useState(false);
-  const text = useRef<HTMLTextAreaElement>(null);
-  const [toText, setToText] = useState(0);
+  const boxes = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const [toText, setToText] = useState({ key: "", n: 0 }); // the list to go to; n: each click counts
   useEffect(() => {
     if (target) setOpen(true);
   }, [target]);
   useEffect(() => {
-    if (toText) text.current?.focus();
+    if (toText.n) boxes.current[toText.key]?.focus();
   }, [toText]);
   const off = draft.rules_off ?? settings.rules_off;
   const on = !off.includes(r.id);
   const value = (key: string) => String(draft[key] ?? settings[key]);
-  const box = r.switch?.text;
 
   // The sentence, with what can be edited in its place.
   const part = (key: string) => {
@@ -209,10 +209,11 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
       );
     const n = r.switch!.numbers.find((x) => x.key === key);
     if (!n) {
+      const box = r.switch!.texts.find((x) => x.key === key)!;
       const count = value(key).split("\n").filter((t) => t.trim()).length;
       return (
-        <button key={key} className="link-btn" title="Edit the list" onClick={() => { setOpen(true); setToText((x) => x + 1); }}>
-          {plural(count, box!.noun)} ✎
+        <button key={key} className="link-btn" title="Edit the list" onClick={() => { setOpen(true); setToText((x) => ({ key, n: x.n + 1 })); }}>
+          {plural(count, box.noun)} ✎
         </button>
       );
     }
@@ -274,16 +275,23 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
               ))}
             </ul>
           )}
-          {box && (
-            <div className="field rule-text">
-              <label className="field-label" htmlFor={`${r.id}-text`}>{box.label}</label>
-              <textarea ref={text} id={`${r.id}-text`} rows={8} value={value(box.key)} onChange={(e) => onChange({ [box.key]: e.target.value })} />
+          {(r.switch?.texts ?? []).map((box) => (
+            <div key={box.key} className="field rule-text">
+              <label className="field-label" htmlFor={`${box.key}-text`}>{box.label}</label>
+              <textarea ref={(el) => { boxes.current[box.key] = el; }} id={`${box.key}-text`} rows={box.default ? 8 : 4} placeholder={box.example} value={value(box.key)} onChange={(e) => onChange({ [box.key]: e.target.value })} />
               <span className="field-hint">{box.hint}</span>
               {value(box.key) !== box.default && (
-                <button type="button" className="link-btn small" onClick={() => onChange({ [box.key]: box.default })}>Reset to default</button>
+                <button type="button" className="link-btn small" onClick={() => onChange({ [box.key]: box.default })}>{box.default ? "Reset to default" : "Clear the list"}</button>
+              )}
+              {box.key in SUGGEST && (
+                <Suggestions key={build} list={box.key} text={value(box.key)} onAdd={(line) => {
+                  const now = value(box.key).trimEnd();
+                  onChange({ [box.key]: now ? `${now}\n${line}` : line });
+                  boxes.current[box.key]?.focus();
+                }} />
               )}
             </div>
-          )}
+          ))}
           <p>
             {r.switch ? r.switch.off && (
               <><span className="muted">With this off:</span> {r.switch.off}</>
@@ -301,6 +309,38 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
           {list && !!r.count && <Listings key={build} rule={r.id} onOpen={onOpen} />}
         </div>
       )}
+    </div>
+  );
+}
+
+// What the guide has that a list could use, to click into it.
+const SUGGEST: Record<string, { from: keyof GuideLeagues; label: string; line: (name: string) => string }> = {
+  league_names: { from: "names", label: "Leagues in your guide. Click one to add it, then type your name for it:", line: (n) => `${n} = ` },
+  added_leagues: { from: "without", label: "Games in your guide with no league. Click a title to add it, then shorten it:", line: (n) => `${n} = ${n}` },
+};
+
+function Suggestions({ list, text, onAdd }: { list: string; text: string; onAdd: (line: string) => void }) {
+  const { data, error } = useApi<GuideLeagues>("/api/rules/leagues");
+  const [all, setAll] = useState(false);
+  const { from, label, line } = SUGGEST[list];
+  const used = new Set(text.split("\n").map((t) => t.split("=")[0].trim().toLowerCase()));
+  const found = (data?.[from] ?? []).filter((x) => !used.has(x.name.toLowerCase()));
+  if (error) return <ErrorNote error={error} />;
+  if (!found.length) return null;
+  const some = all ? found : found.slice(0, SUGGESTED);
+  return (
+    <div className="rule-suggest">
+      <span className="muted">{label}</span>
+      <div className="row wrap">
+        {some.map((x) => (
+          <button key={x.name} type="button" className="btn small" onClick={() => onAdd(line(x.name))}>
+            {x.name} <span className="muted">{x.count.toLocaleString()}</span>
+          </button>
+        ))}
+        {found.length > some.length && (
+          <button type="button" className="link-btn small" onClick={() => setAll(true)}>Show {found.length - some.length} more</button>
+        )}
+      </div>
     </div>
   );
 }

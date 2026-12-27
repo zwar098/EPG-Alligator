@@ -169,13 +169,17 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("ufc", "UFC", r"\bUFC\b"),
     ("pfl", "PFL", r"\bPFL\b"),
     ("boxing", "Boxing", r"\bBoxing\b"),
+    # Not a club's cup tie ("Sheffield United Cup ..."): nothing, or only these words, before it.
+    ("", "United Cup", r"(?:^|[^\w\s]\s*|\b(?:the|live|tennis|(?:19|20)\d\d)\s+)United Cup\b"),
+    ("", "IIHF World Junior Championship", r"\bIIHF (?:Ice Hockey )?World Juniors?(?: Championships?)?\b"
+                                           r"|\bWorld Junior (?:Ice )?Hockey Championships?\b|\bWorld Juniors\b(?=.*\bhockey\b)"),
     ("atp", "ATP Tour", r"\bATP\b"),
     ("wta", "WTA Tour", r"\bWTA\b"),
     ("nll", "NLL", r"\bNLL\b"),
 ]
 _LEAGUE_RES = [(code, name, re.compile(pat, re.I)) for code, name, pat in LEAGUES]
 
-# National-team tournaments, and the Club World Cup: {league_sport} is the tournament's name and
+# National-team tournaments (football unless _SPORT_OF_NAME says), and the Club World Cup: {league_sport} is the tournament's name and
 # the year the listing gives ("2026 CONCACAF W Championship"), with no sport after it. The value is
 # the league of its qualifiers (art and ESPN), by confederation for the World Cups; empty for
 # flags. Leagues proper (the Champions League) and friendlies aren't tournaments.
@@ -193,7 +197,8 @@ TOURNAMENTS: dict[str, str | dict[str, str]] = {
         "UEFA Women's Nations League", "UEFA Nations League", "CONCACAF W Gold Cup", "CONCACAF Gold Cup",
         "CONCACAF W Championship", "Copa América Femenina", "Copa América", "Women's Africa Cup of Nations",
         "AFC Women's Asian Cup", "Women's Olympic Football Tournament", "Men's Olympic Football Tournament",
-        "SheBelieves Cup", "HerLENS Cup", "Arnold Clark Cup", "Finalissima", "Tournoi de France", "Pinatar Cup")},
+        "SheBelieves Cup", "HerLENS Cup", "Arnold Clark Cup", "Finalissima", "Tournoi de France", "Pinatar Cup",
+        "United Cup", "IIHF World Junior Championship")},
 }
 # Named with the year after, as UEFA does: "UEFA Euro 2028".
 _YEAR_AFTER = {"UEFA Euro", "UEFA Women's Euro"}
@@ -264,6 +269,7 @@ class SportsInfo:
     away_team: str | None = None
     league_from_teams: bool = False  # the listing didn't say; both teams play in it
     league_from_show: bool = False  # the listing didn't say; its show's other listings did
+    league_added: bool = False  # one of the user's own (set_added_leagues)
     separator: str | None = None  # how the listing put the teams: "at" (away first), "v" or "vs." (home first)
     sport: str | None = None  # "Football", "Soccer", "Tennis"...
     event_note: str | None = None  # what the game is, as the listing says: "Sun Belt Championship", "2nd Test"
@@ -317,6 +323,8 @@ class SportsInfo:
         Cup"); no league, nothing."""
         if self.tournament:
             return self.tournament
+        if self.league_added:
+            return self.league_name  # exactly as the user typed it
         name, sport = self.league_name, self.sport_name(naming)
         if not name or name in _NO_LEAGUE_SPORT:
             return None
@@ -385,12 +393,33 @@ def _split_matchup(text: str) -> tuple[str, str] | None:
     return None
 
 
-@functools.lru_cache(maxsize=1 << 16)  # ~200 patterns per call, for the same titles again and again
+# The user's own leagues (Rules page), looked for after the ones above: (code, name, pattern). The
+# code is always empty: no art, no ESPN.
+_added: list[tuple[str, str, re.Pattern]] = []
+_added_from: tuple = ()
+_added_version = 0
+
+
+def set_added_leagues(leagues: tuple[tuple[str, tuple[str, ...]], ...]) -> None:
+    """Use these leagues too: (name, the words or phrases that mean it)."""
+    global _added, _added_from, _added_version
+    if leagues == _added_from:
+        return
+    _added = [("", name, re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(words, key=len, reverse=True)))
+                                    + r")(?!\w)", re.I)) for name, words in leagues]
+    _added_from = leagues
+    _added_version += 1
+
+
 def _find_league(*texts: str | None) -> tuple[str, str, re.Pattern] | None:
-    blob = " | ".join(t for t in texts if t)
-    for code, name, rx in _LEAGUE_RES:
-        if rx.search(blob):
-            return code, name, rx
+    return _search_leagues(_added_version, " | ".join(t for t in texts if t))
+
+
+@functools.lru_cache(maxsize=1 << 16)  # ~200 patterns per call, for the same titles again and again
+def _search_leagues(_version: int, blob: str) -> tuple[str, str, re.Pattern] | None:
+    for league in (*_LEAGUE_RES, *_added):
+        if league[2].search(blob):
+            return league
     return None
 
 
@@ -459,7 +488,7 @@ def _strip_league(team: str, rx: re.Pattern | None) -> str:
 # parse_sports' answers, while the leagues learned from shows and the team index stay the same:
 # a build asks about each listing several times (sorting, notes, replays, college games...).
 _parsed: dict[tuple, SportsInfo] = {}
-_parsed_for: tuple[int, int] = (-1, -1)
+_parsed_for: tuple[int, ...] = ()
 PARSED_LIMIT = 100_000
 
 
@@ -469,7 +498,7 @@ def parse_sports(title: str | None, sub_title: str | None, categories: list[str]
     games whose listing doesn't say). `hints`: use the leagues learned from the show's other listings.
     Each call gets its own copy, which the caller may change."""
     global _parsed, _parsed_for
-    state = (_show_leagues_version, teamindex.version())
+    state = (_show_leagues_version, _added_version, teamindex.version())
     if state != _parsed_for or len(_parsed) >= PARSED_LIMIT:
         _parsed, _parsed_for = {}, state
     try:
@@ -479,7 +508,7 @@ def parse_sports(title: str | None, sub_title: str | None, categories: list[str]
         return _parse_sports(title, sub_title, categories, league_code, hints)
     if info is None:
         info = _parse_sports(title, sub_title, categories, league_code, hints)
-        if state == (_show_leagues_version, teamindex.version()):  # unless the index loaded meanwhile
+        if state == (_show_leagues_version, _added_version, teamindex.version()):  # unless the index loaded meanwhile
             _parsed[key] = info
     return dataclasses.replace(info)
 
@@ -490,7 +519,8 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
     league = _find_league(title, sub_title, *(categories or []))
     if league:
         info.league, info.league_name = league[:2]
-        if info.league_name in TOURNAMENTS:
+        info.league_added = league in _added
+        if not info.league_added and info.league_name in TOURNAMENTS:
             _tournament(info, league[2], title, sub_title)
 
     # (text that may be the matchup, the lead-in before it, whether it's the subtitle's)
@@ -600,7 +630,7 @@ def _is_event(part: str) -> bool:
     if not _EVENT_WORDS.search(part):
         return False
     rest = part
-    for _, _, rx in _LEAGUE_RES:
+    for _, _, rx in (*_LEAGUE_RES, *_added):
         rest = rx.sub("", rest)
     return bool(_EVENT_WORDS.search(rest))
 
@@ -741,6 +771,7 @@ _SPORT_OF_NAME = {
     "Women's Six Nations": "Rugby", "Women's Rugby World Cup": "Rugby", "Rugby Nations Championship": "Rugby",
     "Rugby League World Cup": "Rugby League", "TGL": "Golf", "EFL": "Soccer", "FIFA Youth World Cup": "Soccer",
     "International Friendly": "Soccer", "Women's International Friendly": "Soccer",
+    "United Cup": "Tennis", "IIHF World Junior Championship": "Hockey",
 }
 # Sports named in categories, or failing those in the title: the first that fits wins.
 _SPORT_WORDS = [(re.compile(p, re.I), name) for p, name in [

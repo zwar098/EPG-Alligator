@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session
 
 from .. import auth, history, rulebook, scheduler, settings_store
 from ..db import get_session
-from ..formatting import flags, notetext
 from ..models import BuildRun, OutputChannel, OutputProgramme
 
 router = APIRouter(prefix="/api/rules", dependencies=[Depends(auth.require_user)])
@@ -68,6 +67,10 @@ class RulesBody(BaseModel):
     event_note_source: str | None = None
     taped_shows: str | None = None
     sponsors_to_drop: str | None = None
+    known_shows: str | None = None
+    league_names: str | None = None
+    added_leagues: str | None = None
+    own_team_names: str | None = None
 
 
 @router.put("")
@@ -75,19 +78,12 @@ def save(body: RulesBody, s: Session = Depends(get_session)):
     """Save changes from the page and rebuild the guide with them."""
     given = body.model_dump(exclude_none=True)
     before = settings_store.get_all(s)
-    for key, now in rulebook.texts(before).items():
-        text = given.pop(key, now)
-        if text == now:
-            continue
-        if len(text) > 20000:
-            raise HTTPException(400, "That list is too long")
-        if key == "taped_shows":
-            given["taped_changes"] = flags.taped_changes(text)
-        elif bad := notetext.bad_lines(text):
-            raise HTTPException(400, f"Sponsors to drop: “{bad[0]}” needs a name on both sides of “=”")
-        else:
-            given["sponsor_changes"] = notetext.changes_from_text(text)
     try:
+        for key, now in rulebook.texts(before).items():
+            text = given.pop(key, now)
+            if text != now:
+                setting, value = rulebook.from_text(key, text)
+                given[setting] = value
         values = rulebook.check(given)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -97,6 +93,23 @@ def save(body: RulesBody, s: Session = Depends(get_session)):
         s.commit()
         scheduler.request_build(delay=2)
     return _settings({**before, **changed})
+
+
+@router.get("/leagues")
+def leagues(s: Session = Depends(get_session)):
+    """The last build's leagues, as League names takes them, and the titles of games with none:
+    what the Rules page offers beside its lists. Most listings first."""
+    names: Counter = Counter()
+    without: Counter = Counter()
+    title = func.json_extract(OutputProgramme.data, "$._out.title")
+    for steps, shown in s.execute(select(STEPS, title).where(STEPS.contains('"read_game"', autoescape=True))):
+        x = next((x.get("x") or {} for x in json.loads(steps) if x["r"] == "read_game"), {})
+        if x.get("name"):
+            names[x["name"]] += 1
+        elif x.get("home") and not x.get("league"):
+            without[shown or "To Be Announced"] += 1
+    return {k: [{"name": n, "count": c} for n, c in sorted(found.items(), key=lambda x: (-x[1], x[0].lower()))]
+            for k, found in (("names", names), ("without", without))}
 
 
 @router.get("/{rule}/listings")

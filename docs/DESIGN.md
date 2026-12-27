@@ -264,6 +264,12 @@ rule once, with the setting behind it (none: always on).
   build asks `rulebook.Choices` (`rules_off`, the limits, the taped shows). These settings are saved
   only through `PUT /api/rules`, which rebuilds the guide. Five on/off settings became switches
   there (`settings_store.NOW_RULES`); saved ones carry over at startup and from older backup files.
+- Four of its lists are "this = that" lines (`formatting/lists.py`). League names (`LeagueNames`) change
+  only `{league_name}` and `{league_sport}`; the league's code, which art, ESPN and sorting go by, stays.
+  Added leagues (`sports.set_added_leagues`) are looked for after the built-in ones' words and have no code;
+  a listing that says one keeps it, whatever league its teams play in. Team names feed `|fullteams` and
+  `espn.norm_name`, so ESPN's teams match by them (a built-in short name comes first). For the well-known
+  shows only the changes are saved. `pipeline.make_formatter` puts the leagues and team names in use.
 - Clean-ups made while a source is read (`xmltv_parser.py`) aren't in it: the original isn't kept.
 - "What each source says" is read from the sources when opened, so it can be newer than the build.
 
@@ -822,7 +828,7 @@ shows only the ranked team's badge.
 
 `|fullteams` (`formatting/teamnames.py`) gives a game's two teams their full names wherever they
 appear in the text: `{matchup|fullteams}` turns "Nott'm Forest v Brighton" into "Nottingham Forest
-v Brighton & Hove Albion". Names come first from Settings › Full team names ("Plymouth P. =
+v Brighton & Hove Albion". Names come first from the Rules page's Team names ("Plymouth P. =
 Plymouth Parkway", one per line, for rugby, cricket and non-league clubs), then from ESPN's team
 lists (`teamindex.full_name_in`). ESPN's club tags (FC, AFC, SC, …) are dropped unless they're
 part of how the club is known (`teamnames.club_name`): "Adelaide United FC" and "AFC Bournemouth"

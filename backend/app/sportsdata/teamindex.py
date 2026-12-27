@@ -48,6 +48,7 @@ _teams: dict[str, list[str]] = {}  # league code -> its teams' full names
 SPORT_OF_PATH = {"soccer": "Soccer", "football": "Football", "basketball": "Basketball", "hockey": "Hockey",
                  "baseball": "Baseball"}
 _updated = 0
+_given: dict[str, list[list[str]]] = {}  # what set_index was last given
 _version = 0  # counts changes of the index, so results worked out from it can be thrown away
 
 
@@ -76,7 +77,7 @@ def version() -> int:
 
 def set_index(leagues: dict[str, list[list[str]]], updated: float | None = None) -> None:
     """Use these teams (league code -> each team's names, its full name first)."""
-    global _index, _full, _display, _in_league, _teams, _updated, _version
+    global _index, _full, _display, _in_league, _teams, _updated, _version, _given
     found: dict[str, set[str]] = {}
     display: dict[str, set[str]] = {}
     in_league: dict[str, dict[str, set[str]]] = {}
@@ -98,9 +99,16 @@ def set_index(leagues: dict[str, list[list[str]]], updated: float | None = None)
         _display = {k: frozenset(v) for k, v in display.items() if k}
         _in_league = {c: {k: frozenset(v) for k, v in m.items() if k} for c, m in in_league.items()}
         _teams = teams_of
+        _given = leagues
         _full = frozenset(full - {""})
         _updated = updated if updated is not None else time.time()
         _version += 1
+
+
+def rebuild() -> None:
+    """Work the index out again: the names teams are compared by changed (espn.set_own_names)."""
+    if _index is not None:
+        set_index(_given, _updated)
 
 
 def _load() -> None:

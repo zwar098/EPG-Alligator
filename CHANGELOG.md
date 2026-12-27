@@ -25,6 +25,11 @@ Click a programme in the Guide to see how its listing was made, step by step.
   listing its game must start (30 minutes), how far back a repeated game is looked for (12 hours),
   and how close two channels' listings of one broadcast must start (15 minutes). Saving rebuilds
   the guide.
+- **Your own names and leagues**, as lists on the Rules page. Give a league the name you want
+  ("English Premier League = Premier League"), which `{league_sport}` and `{league_name}` then use
+  exactly as typed; add leagues the app doesn't know, by the words that mean them; and change the
+  built-in list of well-known shows and their categories. The page offers the leagues in your guide,
+  and the games that have none.
 - **What each source says**: the same details show every source's own version of the listing,
   with the ones that weren't used.
 
@@ -37,8 +42,13 @@ Click a programme in the Guide to see how its listing was made, step by step.
 - The two ESPN settings are now a switch for each of their rules, so you can keep games marked Live
   without marking replays. Recognising college leagues and looking up rankings have their own too.
 
+- **Full team names** moved from Settings to the Rules page too, as Team names. They now also help
+  match your listings to ESPN's games, not only the `|fullteams` filter.
+
 ### Fixed
 
+- The United Cup (tennis) and the World Juniors (hockey) are known by name: a United Cup game could be
+  titled just "Group D".
 - A description in Settings: TMDB does change a title that holds both the show and the episode.
 
 ## [0.3.7] - 2026-12-21

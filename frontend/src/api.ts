@@ -135,7 +135,6 @@ export type Settings = {
   gamethumbs_base_url: string;
   matchup_style: "listing" | "sport";
   rank_style: "hash" | "no";
-  own_team_names: string;
   sport_naming: "viewer" | "league";
   tmdb_enabled: boolean;
   has_tmdb_api_key: boolean;
@@ -444,7 +443,7 @@ export type RuleSwitch = {
   sentence: string | null; // the rule in a sentence, with {key} where something can be edited
   numbers: { key: string; label: string; min: number; max: number; default: number }[];
   choices: { key: string; label: string; options: { value: string; label: string }[] }[];
-  text: { key: string; label: string; noun: string; hint: string; default: string } | null; // one entry per line
+  texts: { key: string; label: string; noun: string; hint: string; example: string; default: string }[]; // lists, one entry per line
 };
 
 /** What the Rules page edits, by key: the rules switched off, the limits and choices, and the lists as text. */
@@ -457,6 +456,9 @@ export type RulesData = {
   counted: boolean; // false: built before listings kept their steps
   groups: { id: string; name: string; about: string; rules: Rule[] }[];
 };
+
+/** Leagues in the last build's guide, and the titles of its games without one. */
+export type GuideLeagues = Record<"names" | "without", { name: string; count: number }[]>;
 
 export type RuleListings = {
   titles: { title: string; count: number; airings: { id: number; channel: string; start: number; sub_title: string | null }[] }[];

@@ -36,7 +36,7 @@ export default function Settings() {
           render={(s, set) => (
             <div className="stack">
             <p className="muted small">
-              What ESPN changes, where event notes come from and which sponsors are dropped are on the <Link to="/rules#espn_teams">Rules page</Link>.
+              What ESPN changes, where event notes come from and which sponsors are dropped are on the <Link to="/rules#espn_teams">Rules page</Link>, and so are your names for <Link to="/rules#read_game">leagues and teams</Link>.
             </p>
             <Field
               label="Sport naming ({sport} and {league_sport} in Formats)"
@@ -64,17 +64,6 @@ export default function Settings() {
                 <option value="hash">#7 Wake Forest</option>
                 <option value="no">No. 7 Wake Forest</option>
               </select>
-            </Field>
-            <Field
-              label="Full team names"
-              hint="For the |fullteams filter in Formats, which gives a game's teams their full names (“Nott'm Forest” becomes “Nottingham Forest”) from ESPN's team lists. Add the ones ESPN doesn't know, one per line: rugby, cricket and non-league clubs. These are used first."
-            >
-              <textarea
-                rows={4}
-                value={s.own_team_names}
-                onChange={(e) => set({ own_team_names: e.target.value })}
-                placeholder={"Plymouth P. = Plymouth Parkway\nKidderminster = Kidderminster Harriers"}
-              />
             </Field>
             <div className="grid-2">
               <Field

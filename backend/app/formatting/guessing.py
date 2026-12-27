@@ -124,12 +124,14 @@ Kind = str  # "sport", "typed" (another type), "other", or "ad" (Other by an ad 
 
 
 def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind],
-          per_airing: Iterable[str] = ()) -> dict[int, tuple[list[str], str]]:
+          per_airing: Iterable[str] = (), known: dict[str, list[str]] | None = None) -> dict[int, tuple[list[str], str]]:
     """Categories for listings among (channel, data) pairs that would fall in Other:
     {index: (all its categories, where from)}. `kind(data)` says how a listing is typed now.
     `per_airing`: categories not borrowed from the same title elsewhere (the Classics ones).
+    `known`: the well-known shows, by title_key (KNOWN unless the user changed them).
     A guess is kept only if it gets the listing out of Other, so a guide's own categories that
     no type knows ("Anthology", "Special") don't stop the next clue from being tried."""
+    known = KNOWN if known is None else known
     kinds = [kind(d) for _, d in listings]
     out: dict[int, tuple[list[str], str]] = {}
 
@@ -160,7 +162,7 @@ def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind],
         key, show = title_key(d.get("title")), show_key(d.get("title"))
         attempt(i, d, (d.get("_aligned") or {}).get("categories"), SAME_SLOT) or \
             attempt(i, d, learned.get(key) or learned.get(show), SAME_TITLE) or \
-            attempt(i, d, KNOWN.get(key) or KNOWN.get(show), KNOWN_SHOW)
+            attempt(i, d, known.get(key) or known.get(show), KNOWN_SHOW)
 
     # Sports channels, from the listings typed so far (by category, title pattern or matchup,
     # with the guesses above). What's still in Other doesn't count either way, and neither does

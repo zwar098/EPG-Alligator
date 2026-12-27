@@ -17,6 +17,7 @@ from dataclasses import replace
 
 from . import artwork, notetext, sportsort
 from .. import history
+from .lists import LeagueNames
 from .teamnames import TeamNames
 from .sports import SPORT_NAMINGS, SPORTS_CATEGORIES, desc_note, is_game, parse_sports
 from .sportsort import CLASSICS, EVENT_REPLAYS, EVENTS, GAME_REPLAYS, GAMES, SHOWS, SPORTS_TYPES, SportsSorter
@@ -428,7 +429,7 @@ class Formatter:
     def __init__(self, formats: dict, tz_name: str = "UTC", art_base_url: str = "", new_film_years: int = 1,
                  matchup_style: str = "listing", rank_style: str = "hash", sport_naming: str = "viewer", event_note_source: str = "listing",
                  drop_sponsors: bool = True, sponsor_lines: list[str] | None = None, live_replaces_new: bool = True,
-                 own_team_names: str = "", premiere_replaces_new: bool = True):
+                 own_team_names: str = "", premiere_replaces_new: bool = True, league_names: str = ""):
         from zoneinfo import ZoneInfo
 
         try:
@@ -442,6 +443,7 @@ class Formatter:
         self.live_replaces_new = live_replaces_new  # a live listing shows only Live, not New too
         self.premiere_replaces_new = premiere_replaces_new  # and a premiere only Premiere
         self.team_names = TeamNames(own_team_names)  # for |fullteams
+        self.league_names = LeagueNames(league_names)  # for {league_name} and {league_sport}
         try:
             self.new_film_years = max(0, int(new_film_years))
         except (TypeError, ValueError):
@@ -532,13 +534,18 @@ class Formatter:
             info = parse_sports(d.get("title"), d.get("sub_title"), cats, d.get("_league"))
             listed = (info.away_team, info.home_team)
             info = espn.with_school_names(info)  # "Texas-San Antonio" -> "UTSA"
+            league_name, league_sport = self.league_names.of(info, self.sport_naming)
             values["_read"] = {  # for the listing's history
-                "league": info.league_sport_name(self.sport_naming) or info.league_name,
-                "how": "teams" if info.league_from_teams else "show" if info.league_from_show else None,
+                "league": league_sport or league_name,
+                "name": LeagueNames.called(info),  # as the Rules page's League names takes it
+                "own": league_name != info.league_name,  # the user's name for it
+                "how": "added" if info.league_added else "teams" if info.league_from_teams else
+                       "show" if info.league_from_show else None,
                 "away": info.away_team, "home": info.home_team,
                 "renamed": [n for n, now in zip(listed, (info.away_team, info.home_team)) if n != now],
             }
             values.update(info.as_vars(self.matchup_style, self.sport_naming))
+            values.update(league_name=league_name, league_sport=league_sport)
             values.update(self.rank_vars(info, d.get("_ranks") or {}))
             # |fullteams, through the render context (_ctx): not a variable.
             values["_fullteams"] = self.team_names.replacer(info.home_team, info.away_team, info.league, info.sport)

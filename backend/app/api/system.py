@@ -167,9 +167,6 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
         values.update(rulebook.check(values))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    if "own_team_names" in values and (not isinstance(values["own_team_names"], str)
-                                       or len(values["own_team_names"]) > 20000):
-        raise HTTPException(400, "own_team_names must be text: one “Short = Full name” per line")
     if "build_cron" in values:
         try:
             values["build_cron"] = cron.check(values["build_cron"], values.get("timezone") or _saved_timezone())

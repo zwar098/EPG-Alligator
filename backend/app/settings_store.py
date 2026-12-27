@@ -54,6 +54,11 @@ DEFAULTS: dict[str, Any] = {
     # Changes to the built-in sponsors to drop: {"removed": [...], "added": [...]} lines (None: none
     # yet; the old comma-separated "own_sponsors" are then the additions). Edited as text, sponsors_to_drop.
     "sponsor_changes": None,
+    # Lists of "this = that" lines (formatting/lists.py)
+    "league_names": "",  # the guide's name for a league: "English Premier League = Premier League"
+    "added_leagues": "",  # leagues the app doesn't know, and their words: "United Cup = United Cup, World Team Cup"
+    "own_team_names": "",  # "Short = Full", for |fullteams (before ESPN's names) and matching games at ESPN
+    "known_changes": None,  # to the well-known shows' categories: {"removed": [...], "added": [...]} (None: none)
     # Auto-mapping
     "auto_map_threshold": 88,
     # Channels left out entirely (hidden, no guide, never auto-assigned)
@@ -73,7 +78,6 @@ DEFAULTS: dict[str, Any] = {
     "sport_naming": "viewer",  # {sport}: viewer (as said where you watch, US: Soccer) | league (where the league plays: Football in England)
     "rank_style": "hash",  # ranks in {matchup_ranked} and {*_team_ranked}: hash ("#7 Wake Forest") | no ("No. 7 Wake Forest")
     "matchup_style": "listing",  # {matchup}: listing (as the listing writes it) | sport (home first for soccer, rugby, cricket)
-    "own_team_names": "",  # "Short = Full" lines for |fullteams, checked before ESPN's team names
     "gamethumbs_base_url": "",  # prefix for relative artwork paths in format templates
     # TMDB (see metadata/enrich.py): off until turned on with a key
     "tmdb_enabled": False,

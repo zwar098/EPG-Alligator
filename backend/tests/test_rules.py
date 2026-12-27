@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from app import db, history, rulebook, scheduler, settings_store
 from app.api import rules as api
 from app.api.system import EDITABLE, check_settings
-from app.formatting import flags, guessing
+from app.formatting import flags, guessing, lists
 from app.models import OutputChannel, OutputProgramme
 from app.pipeline import formatter_inputs
 from app.settings_store import DEFAULTS
@@ -33,9 +33,9 @@ def test_switches_are_real_settings_and_have_a_place_to_change_them():
     assert rulebook.is_on("tmdb_fill", DEFAULTS) is False and rulebook.is_on("tmdb_fill", {"tmdb_enabled": True}) is True
     assert rulebook.is_on("merged", DEFAULTS) is None
     assert set(rulebook.ESPN) < set(rulebook.OFF) and rulebook.switch("event_note")["off"] is None
-    for rule in [*rulebook.OFF, "event_note"]:
+    for rule in {*rulebook.OFF, *rulebook.SENTENCES}:
         sw = rulebook.switch(rule)  # whatever can be edited has its place in the sentence
-        keys = [n["key"] for n in sw["numbers"] + sw["choices"]] + ([sw["text"]["key"]] if sw["text"] else [])
+        keys = [n["key"] for n in sw["numbers"] + sw["choices"]] + [t["key"] for t in sw["texts"]]
         assert re.findall(r"{(\w+)}", sw["sentence"] or "") == keys
     for rule in rulebook.OFF:
         assert rulebook.is_on(rule, DEFAULTS) is True and rulebook.is_on(rule, {"rules_off": [rule]}) is False
@@ -118,6 +118,17 @@ def test_saving_from_the_page(tmp_path, monkeypatch):
         by_id = {r["id"]: r for g in api.rules(s)["groups"] for r in g["rules"]}
         assert by_id["classic"]["on"] is False and by_id["classic"]["switch"]["off"]
         assert by_id["merged"]["switch"] is None
+        lines = {"league_names": "NFL=Pro Football\n\nNFL = Pro Football", "added_leagues": "WSL = WSL",
+                 "own_team_names": "Plymouth P. = Plymouth Parkway",
+                 "known_shows": start["known_shows"].replace("Wheel Of Fortune = Series, Game Show\n", "") + "\nMy Show = News"}
+        got = api.save(api.RulesBody(**lines), s)
+        assert got["league_names"] == "NFL = Pro Football" and got["known_shows"].endswith("\nMy Show = News")
+        assert settings_store.get(s, "known_changes") == {"removed": ["wheel of fortune"], "added": ["My Show = News"]}
+        for key in lines:
+            with pytest.raises(HTTPException, match="both sides"):
+                api.save(api.RulesBody(**{key: "NFL ="}), s)
+        with pytest.raises(HTTPException, match="at least 2 letters"):
+            api.save(api.RulesBody(added_leagues="A = a, ,"), s)
         api.save(api.RulesBody(rules_off=[]), s)  # switched back on; the rest stays
         assert settings_store.get(s, "rules_off") == [] and settings_store.get(s, "aired_earlier_hours") == 6
         for bad in ({"aired_earlier_hours": 0}, {"aired_earlier_hours": 1.5}, {"simulcast_minutes": 61}, {"live_early_minutes": 181}, {"game_hours": 0}, {"tba_minutes": 0},
@@ -127,6 +138,36 @@ def test_saving_from_the_page(tmp_path, monkeypatch):
     assert not EDITABLE & set(rulebook.SETTING_KEYS)  # only here, where saving rebuilds
     with pytest.raises(HTTPException):  # and a setup file's are checked too
         check_settings({"taped_changes": {"added": [1]}})
+    with pytest.raises(HTTPException):
+        check_settings({"league_names": 5})
+
+
+def test_well_known_shows_keep_only_the_changes():
+    text = lists.known_text()
+    assert "Jeopardy = Series, Game Show" in text and lists.known_changes(text) is None
+    assert lists.known_shows() == guessing.KNOWN
+    edited = text.replace("Jeopardy = Series, Game Show", "Jeopardy! = Quiz").replace("The View = Talk\n", "")
+    changes = lists.known_changes(edited)
+    assert changes == {"removed": ["the view"], "added": ["Jeopardy! = Quiz"]}
+    assert lists.known_text(changes) == edited
+    known = lists.known_shows(changes)
+    assert known["jeopardy"] == ["Quiz"] and "the view" not in known and rulebook.Choices({"known_changes": changes}).known == known
+
+
+def test_leagues_to_pick_from(tmp_path):
+    db.init_engine(f"sqlite:///{tmp_path / 'rules.db'}")
+    read = lambda **x: [{"r": "read_game", "x": x}]  # noqa: E731
+    with db.session_scope() as s:
+        ch = OutputChannel(dispatcharr_id=5, name="Five", number=5, selected=True)
+        s.add(ch)
+        s.flush()
+        for i, (title, steps) in enumerate([("A", read(name="NFL", league="Pro", own=True)), ("B", read(name="NFL", league="Pro")),
+                                            ("C", read(name="NBA", league="NBA")), ("WSL", read(home="X", away="Y")), ("D", [])]):
+            s.add(OutputProgramme(channel_id=ch.id, start=i, stop=i + 1, data={"_out": {"title": title}, "_steps": steps}))
+        s.flush()
+        assert api.leagues(s) == {"names": [{"name": "NFL", "count": 2}, {"name": "NBA", "count": 1}],
+                                  "without": [{"name": "WSL", "count": 1}]}
+        s.execute(OutputProgramme.__table__.delete())
 
 
 def test_old_settings_become_switches(tmp_path):

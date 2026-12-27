@@ -2,7 +2,7 @@
 Brighton & Hove Albion".
 
 Each listing's two teams (as the sports parser found them) are looked up: first in the user's own
-list (Settings, "Plymouth P. = Plymouth Parkway", for clubs ESPN doesn't list), then in ESPN's team
+list (Rules page, "Plymouth P. = Plymouth Parkway", for clubs ESPN doesn't list), then in ESPN's team
 lists in the listing's league (sportsdata/teamindex.py), so "Spurs" in a Premier League game is
 Tottenham Hotspur. ESPN's club tags (FC, AFC, ...) are dropped unless they're part of how the club
 is known ("Sydney FC", "AFC Wimbledon"). The filter swaps those names wherever they appear in the text it's given, and

@@ -359,7 +359,10 @@ textarea { resize: vertical; }
 .rule-how ul { margin: 0; padding-left: 18px; }
 .rule-how li + li { margin-top: 3px; }
 .rule-how > * + * { margin-top: 8px; }
-.rule-text { max-width: 460px; }
+.rule-text { max-width: 560px; }
+.rule-text + .rule-text { margin-top: 18px; }
+.rule-suggest { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.rule-suggest .row { gap: 6px; }
 .rule-titles summary { cursor: pointer; padding: 2px 0; }
 .rule-titles ul { margin: 4px 0; }
 

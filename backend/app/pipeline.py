@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from . import history, logos, preview, progress, rulebook, settings_store
 from .db import session_scope
-from .formatting import flags, guessing, notetext, sports, sportsort
+from .formatting import flags, guessing, lists, notetext, sports, sportsort
 from .formatting.formats import ART_TYPES as ART_TYPE_IDS
 from .formatting.formats import Formatter, normalize_formats
 from .ignore import apply_ignore_rules
@@ -92,11 +92,17 @@ def formatter_inputs(values: dict, formats: dict | None = None) -> dict:
         "live_replaces_new": rules.on("live_replaces_new"),
         "premiere_replaces_new": rules.on("premiere_replaces_new"),
         "own_team_names": values.get("own_team_names") or "",
+        "league_names": values.get("league_names") or "",
+        "added_leagues": values.get("added_leagues") or "",
     }
 
 
 def make_formatter(values: dict, formats: dict | None = None) -> Formatter:
     i = dict(formatter_inputs(values, formats))
+    # The user's leagues and team names count wherever listings are read, not just in formats.
+    sports.set_added_leagues(lists.added_leagues(i.pop("added_leagues")))
+    if espn.set_own_names(dict(lists.pairs(i["own_team_names"]))):
+        teamindex.rebuild()
     return Formatter(i.pop("formats"), i.pop("timezone"), i.pop("gamethumbs_base_url"), **i)
 
 
@@ -448,7 +454,7 @@ def _build() -> int:
 
         classic_cats = formatter.sorter.cats[sportsort.CLASSICS]  # one airing's, not the title's
         for i, (cats, why) in guessing.guess([(ch.id, data) for ch, _, _, data, _ in ready], kind,
-                                             classic_cats).items():
+                                             classic_cats, choices.known).items():
             ch, number, mp, data, prov = ready[i]
             history.record(mp.steps, GUESS_RULES[why], data, {**data, "categories": cats},
                            source=(data.get("_aligned") or {}).get("source") if why == guessing.SAME_SLOT else None)

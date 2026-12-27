@@ -57,7 +57,7 @@ RULES: dict[str, Rule] = {
     # ---- guessed categories
     "guess_slot": Rule("Category from another source", "Another source has categories for the same time slot."),
     "guess_title": Rule("Category from the same title", "The same title has these categories elsewhere in the guide."),
-    "guess_known": Rule("Category of a well-known show", "The show is on the app's built-in list."),
+    "guess_known": Rule("Category of a well-known show", "The show is on the list of well-known shows.", "rules"),
     "guess_sports_channel": Rule("Counted as sport: a sports channel", "Nearly everything else on this channel is sport."),
     "guess_sports_title": Rule("Counted as sport by its title", "The title has a sports word, such as “pregame”."),
     "guess_news_title": Rule("Counted as news by its title", "The title has a news word, such as “eyewitness”."),
@@ -79,7 +79,7 @@ RULES: dict[str, Rule] = {
     "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams.", "rules"),
     # ---- formatting
     "sorted": Rule("Content type chosen", "The type decides which format is used.", "formats"),
-    "read_game": Rule("Sports details read", "The league and teams are read from the listing's text."),
+    "read_game": Rule("Sports details read", "The league and teams are read from the listing's text.", "rules"),
     "event_note": Rule("Event note chosen", "What the game is, such as a round or a bowl.", "rules"),
     "template": Rule("Written with the format", "The type's templates write the title, subtitle and description.", "formats"),
     "sponsors": Rule("Sponsor names dropped", "Title sponsors come out of sports listings.", "rules"),
@@ -422,8 +422,10 @@ class History:
 
     def _read_game(self, x, c):
         league = x.get("league")
-        how = {"teams": ", the league both teams play in", "show": ", as this show's other listings say"}.get(x.get("how"), "")
-        parts = [f"League: {league}{how}."] if league else []
+        how = {"teams": ", the league both teams play in", "show": ", as this show's other listings say",
+               "added": ", a league you added"}.get(x.get("how"), "")
+        yours = f", your name for “{x['name']}”" if x.get("own") and x.get("name") else ""
+        parts = [f"League: {league}{yours}{how}."] if league else []
         if x.get("home") and x.get("away"):
             parts.append(f"Home: {x['home']}. Away: {x['away']}.")
         if x.get("renamed"):

@@ -161,17 +161,46 @@ _ALIASES = {
 }
 
 
+# The user's team names (Rules page), like the ones above: "Plymouth P." and "Plymouth Parkway" are
+# the same team. A built-in one comes first, so "Spurs = San Antonio Spurs" can't unmatch Tottenham.
+_own_names: dict[str, str] = {}
+
+
+def set_own_names(names: dict[str, str]) -> bool:
+    """Use these names (a listing's -> the team's) when comparing teams. Returns whether they
+    changed; teamindex.rebuild() must follow then, as its names are kept as compared."""
+    global _own_names
+    own = {}
+    for short, full in names.items():
+        a, b = _plain(short), _plain(full)
+        b = _ALIASES.get(b, b)
+        if a and b and a != b and a not in _ALIASES:
+            own[a] = b
+    if own == _own_names:
+        return False
+    _own_names = own
+    norm_name.cache_clear()
+    _schools.clear()
+    return True
+
+
 # Remembered: a build compares the same few thousand names millions of times.
 @functools.lru_cache(maxsize=1 << 16)
 def norm_name(name: str) -> str:
-    """Comparable team name: lower case, no accents or punctuation ("Bodø/Glimt" -> "bodoglimt")."""
+    """Comparable team name: lower case, no accents or punctuation ("Bodø/Glimt" -> "bodoglimt"),
+    and one name for a team known by several."""
+    text = _plain(name)
+    return _ALIASES.get(text) or _own_names.get(text, text)
+
+
+def _plain(name: str) -> str:
     text = unicodedata.normalize("NFKD", (name or "").replace("ø", "o").replace("Ø", "O"))
     text = "".join(c for c in text if not unicodedata.combining(c)).lower().replace("&", "")
     text = re.sub(r"[^a-z0-9 ]", "", text.replace("-", " "))
     text = re.sub(r"\s+", " ", text).strip()
     text = re.sub(r" st$", " state", text)  # "Ohio St." is Ohio State ("St. John's" keeps its Saint)
     text = re.sub(r" utd$", " united", text)  # "West Ham Utd", "Peterborough Utd"
-    return _ALIASES.get(text, text)
+    return text
 
 
 MATCH_SCORE = 90
@@ -214,7 +243,9 @@ class Team:
         match: "Texas" must not pass for "Texas A&M", but "Iowa State" is "Iowa State Cyclones"."""
         # Remembered per team (a build matches the same names against the same teams again and
         # again); kept outside the dataclass fields, so it isn't saved with the team.
-        scores = self.__dict__.setdefault("_scores", {})
+        if self.__dict__.get("_scored_with") is not _own_names:
+            self.__dict__.update(_scored_with=_own_names, _scores={})
+        scores = self.__dict__["_scores"]
         if (known := scores.get(name)) is None:
             known = scores[name] = self._score(name)
         return known
