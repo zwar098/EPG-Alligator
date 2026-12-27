@@ -438,6 +438,28 @@ export type HistoryStep = {
   tried: [string, string, string, string | null][];
 };
 
+export type Rule = {
+  id: string;
+  name: string;
+  about: string;
+  setting: { label: string; to: string } | null; // null: always on
+  on: boolean | null; // its own switch; null when it has none
+  count: number | null; // listings in the last build; null: every listing
+  points: string[];
+  lists: { label: string; items: string[] }[];
+};
+
+export type RulesData = {
+  listings: number;
+  built: number | null;
+  counted: boolean; // false: built before listings kept their steps
+  groups: { id: string; name: string; about: string; rules: Rule[] }[];
+};
+
+export type RuleListings = {
+  titles: { title: string; count: number; airings: { id: number; channel: string; start: number; sub_title: string | null }[] }[];
+};
+
 export type SourceVersions = {
   newer: boolean; // a source updated after the last build
   rows: {

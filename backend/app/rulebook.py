@@ -1,0 +1,301 @@
+"""How each rule decides, for the Rules page: the groups, and each rule's full explanation.
+
+history.RULES says what a rule is; this says exactly how it works. Numbers and word lists are read
+from the code that uses them, so the page can't fall behind; where a rule matches patterns, its
+examples are checked against the pattern by the tests (`EXAMPLES`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .formatting import flags, guessing, sports, sportsort
+from .formatting.formats import SAME_GAME_WITHIN, normalize_formats
+from .merge import engine
+from .metadata import tmdb
+from .sportsdata import college, encores, espn, ranks, replays, tba, thumbs
+
+
+@dataclass(frozen=True)
+class Group:
+    id: str
+    name: str
+    about: str
+    rules: tuple[str, ...]
+
+
+# In the order the build runs them.
+GROUPS = (
+    Group("merging", "Merging the sources", "Each channel's sources become one schedule.",
+          ("merged", "desc_tags", "desc_matchup", "left_out", "stale", "tba_sources")),
+    Group("espn", "ESPN and live games", "Games are checked against ESPN's public schedules and results.",
+          ("college_league", "espn_teams", "espn_encore", "espn_live", "espn_replay", "espn_joined", "live_title")),
+    Group("guessing", "Guessing the category",
+          "For listings whose own categories don't say what they are. The clues are tried in this order, and the "
+          "first that works is used.",
+          ("guess_ad", "guess_slot", "guess_title", "guess_known", "guess_sports_channel", "guess_sports_title",
+           "guess_news_title")),
+    Group("tmdb", "TMDB", "Shows and films are looked up on The Movie Database.", ("tmdb_split", "tmdb_fill")),
+    Group("flags", "New, Live, Premiere and Repeat", "Flags and dates, beyond what the sources say.",
+          ("previous_showing", "same_episode", "aired_live", "desc_dated", "first_aired", "live_news", "simulcast",
+           "dated_game", "aired_earlier", "classic")),
+    Group("formatting", "Names, artwork and formats", "Each listing gets a content type and is written with its format.",
+          ("ranks", "sorted", "read_game", "event_note", "template", "sponsors", "art", "format_category", "hidden",
+           "live_replaces_new", "old_film", "premiere_replaces_new")),
+)
+
+# The settings that switch a rule on, where there are any: one of them is enough.
+_ESPN = ("espn_fill_tba", "espn_mark_replays")
+SWITCHES = {
+    "college_league": _ESPN, "ranks": _ESPN, "espn_teams": ("espn_fill_tba",), "espn_encore": ("espn_fill_tba",),
+    "espn_live": ("espn_mark_replays",), "espn_replay": ("espn_mark_replays",), "espn_joined": ("espn_mark_replays",),
+    "tmdb_split": ("tmdb_enabled",), "tmdb_fill": ("tmdb_enabled",), "sponsors": ("drop_sponsors",),
+    "live_replaces_new": ("live_replaces_new",), "premiere_replaces_new": ("premiere_replaces_new",),
+}
+
+# Titles the pattern rules match, checked by the tests.
+EXAMPLES = {
+    "guess_news_title": ["Eyewitness News", "NewsChannel 8 at 6PM", "Good Morning America", "Meet the Press",
+                         "Face the Nation", "NBC Nightly News", "10 Tampa Bay at 11pm", "Politics Nation"],
+    "guess_sports_title": ["Front Office Sports Tonight", "Patriots All Access", "Bruins Pregame", "Postgame Live",
+                           "Week 12 Highlights", "Titans Game Plan"],
+    "placeholder": ["Paid Programming", "To Be Announced", "Sign Off", "Off Air", "Goal Rush is not live right now"],
+}
+
+
+def _time(seconds: int) -> str:
+    for size, name in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if seconds % size == 0:
+            n = seconds // size
+            return f"{n} {name}{'' if n == 1 else 's'}"
+    return f"{seconds} seconds"
+
+
+def _pct(share: float) -> str:
+    return f"{share:.0%}"
+
+
+def _list(label: str, items) -> dict:
+    return {"label": label, "items": list(items)}
+
+
+def _shows(titles) -> list[str]:
+    return [t.title().replace("'S", "'s").replace("Tmz", "TMZ") for t in titles]
+
+
+def explain(values: dict) -> dict[str, dict]:
+    """rule -> {"points": [sentences], "lists": [{"label", "items"}]}, with the settings' values."""
+    types = {t["id"]: t for t in normalize_formats(values.get("formats"))["types"]}
+    seasons = (types.get(sportsort.CLASSICS) or {}).get("rules", {}).get("seasons", sportsort.CLASSIC_SEASONS)
+    years = values.get("new_film_years", 1)
+    ads = (types.get("other") or {}).get("rules", {}).get("categories") or []
+    pl = "s" if years != 1 else ""
+    majority = values.get("merge_mode") == "majority"
+    unflagged = "Only for a game or event with no New, Live, Premiere or Repeat flag."
+    out: dict[str, tuple] = {
+        # ---- merging
+        "merged": ([
+            "Merge mode now: " + ("majority vote. At least two sources, and more than half of those covering the slot, must "
+                                  "agree on a programme; otherwise the best source decides." if majority else
+                                  "priority order. The channel's first source sets the schedule and the others fill its gaps."),
+            f"Two listings are the same programme when their titles are at least {values.get('title_similarity', 80)}% alike "
+            f"and they overlap by at least {_pct(float(values.get('min_overlap') or 0.5))} of the shorter one.",
+            "A gap is filled only if at least half of the programme fits in it, and at least "
+            f"{values.get('min_gap_fill_minutes', 5)} minutes.",
+            "Details the best source leaves empty come from the next source that has them. Categories are combined from all of them.",
+        ],),
+        "desc_tags": ([
+            "Some sources end a description with its genres and a date, like “(Crime drama, Action) - 2026-11-28”.",
+            "Brackets count only when every item reads like a genre and at least one is a known genre, so “(Part 2)” stays.",
+            "The genres become the categories and the date the original air date, but only where the source gives none.",
+        ], [_list("Known genres", sorted(guessing.GENRES))]),
+        "desc_matchup": ([
+            "Some sources run the matchup into the description: “Tottenham Hotspur v ArsenalBitter north London rivals…”.",
+            "Only when the listing has no subtitle, its title names no teams, and ESPN knows both teams.",
+        ],),
+        "left_out": ([
+            f"A source is left out of a channel when it agrees with every other source less than {_pct(engine.OUTLIER_BELOW)} "
+            f"of the time, while two others agree with each other at least {_pct(engine.PEERS_ABOVE)}.",
+            f"Two sources are compared only over at least {_time(engine.MIN_COMPARED_SECONDS)} of shared schedule, and at "
+            "least three sources are needed: with two, there's no telling which is wrong.",
+            "It usually means a wrong mapping or time correction. The Dashboard shows a warning too.",
+        ],),
+        "stale": ([
+            "Each source has its own “Treat as stale after” time on the Sources page.",
+            "If every source of a channel is stale, they're used anyway, with a warning.",
+        ],),
+        "tba_sources": (["Every source that names the teams must name the same ones, and a team the listing already names must match."],),
+        # ---- ESPN
+        "college_league": ([
+            "For a listing with two teams, no league, and no category that rules sport out.",
+            f"Exactly one college league must have those teams playing within {_time(college.WINDOW)} of the listing.",
+            "Runs while either ESPN setting is on.",
+        ], [_list("Leagues checked", [sports_name(c) for c in college.LEAGUES])]),
+        "espn_teams": ([
+            f"The game must start within {_time(tba.WINDOW)} of the listing, in its league, on its network when ESPN names one, "
+            "and in the round it names.",
+            f"If several games fit, the closest must be at least {_time(tba.CLEAR_LEAD)} closer than the next. Otherwise "
+            "nothing changes.",
+        ],),
+        "espn_encore": ([
+            f"Looks at the same channel's TBA games of the last {encores.MEMORY_DAYS} days with the same wording.",
+            "Every earlier airing that fits must be of the same game, or nothing changes.",
+            "The listing must be marked Repeat, or be at a time when ESPN has no game in that league and not marked New.",
+        ],),
+        "espn_live": ([
+            f"The game may start up to {_time(replays.EARLY_START)} before the listing, or any time during it.",
+            "The listing becomes Live and New, and a source's Repeat comes off.",
+            "A “Teams TBA” game ESPN fills in is live too, unless the source dates it before that day.",
+        ],),
+        "espn_replay": ([
+            "For a listing of two teams in a league ESPN covers, when ESPN doesn't have them playing at that time. It becomes a "
+            "Repeat, New comes off, and the day the game was played becomes its air date.",
+            f"The game shown is the teams' latest meeting: first in the last {replays.RECENT_DAYS} days, then earlier this "
+            "season, then past seasons. A season, date, “Game 7” or venue in the listing picks a particular one.",
+            f"Not when the game could still be on: {_time(replays._DEFAULT_GAME_HOURS * 3600)} after it starts, or "
+            f"{_time(replays._GAME_HOURS['football'] * 3600)} for football and baseball.",
+            f"Not when the listing is shorter than {_time(replays.GAME_SLOT)} and they play again within "
+            f"{replays.UPCOMING_DAYS} days: that's probably a preview.",
+            "Listings the source already marks Live, or gives an earlier air date, are left alone.",
+        ],),
+        "espn_joined": ([
+            "For coverage that joins a game after it started: ESPN has the game under way, and the source calls the listing New.",
+        ],),
+        "live_title": ([
+            "For games and other sports listings, such as “Live EFL: Bolton v Blackburn”.",
+            "Not when ESPN found it's a replay, or the source dates it before that day.",
+            "This runs even with the ESPN settings off.",
+        ],),
+        # ---- guessing
+        "guess_ad": ([
+            "Once any airing of a title is paid programming, every airing of it is.",
+            "The categories that mean paid programming are on the Formats page, under Other.",
+        ], [_list("Paid programming categories now", ads)]),
+        "guess_slot": ([
+            f"The two listings must cover the same time: at least {_pct(engine.ALIGNED)} of the longer one.",
+        ],),
+        "guess_title": ([
+            f"Uses the title's most common categories, when at least {_pct(guessing.MIN_SHARE)} of its listings that have any agree.",
+            "“FBI - Perdition” also counts as “FBI”.",
+        ],),
+        "guess_known": (["For well-known shows that some sources send with no category."],
+                        [_list(", ".join(cats), _shows(titles)) for cats, titles in guessing._KNOWN.items()]),
+        "guess_sports_channel": ([
+            f"A channel counts as a sports channel when at least {_pct(guessing.SPORTS_SHARE)} of its listings with a clear type "
+            f"are sport, and there are at least {guessing.SPORTS_MIN} of those.",
+            "On such a channel, listings with no useful category become sport, and so do shows filed only under a general one.",
+        ], [_list("General categories", sorted(guessing.GENERIC))]),
+        "guess_sports_title": ([], [_list("Titles it matches, for example", EXAMPLES["guess_sports_title"])]),
+        "guess_news_title": ([], [_list("Titles it matches, for example", EXAMPLES["guess_news_title"])]),
+        # ---- TMDB
+        "tmdb_split": ([
+            "“9-1-1 - Holy Mother of God” becomes the title “9-1-1” and the subtitle “Holy Mother of God”.",
+            "Only when TMDB knows the show, and the listing has no subtitle or one that says the same.",
+        ],),
+        "tmdb_fill": ([
+            "The title must be the same as TMDB's. Between shows with the same name, one from the listing's or your language "
+            "setting's country wins, then the more popular one. A show must have been on the air when its episode first aired.",
+            "TMDB's details " + ("replace the sources' for a matched episode, as set in Settings."
+                                 if values.get("tmdb_prefer_details") else "only fill what the sources left empty."),
+            f"Up to {tmdb.CAST} cast members are kept. A score needs at least 20 votes.",
+            "Episode names that are only a number or a date are ignored.",
+        ],),
+        # ---- flags
+        "previous_showing": ([
+            "Some sources date a rerun with the day of its last showing. A date is taken for that when it's the day of an "
+            "earlier, non-live showing of the same programme that doesn't give that date itself.",
+            "The earliest date another showing gives is used instead. This decides when a game was played, and whether it's a classic.",
+        ],),
+        "same_episode": ([
+            "Matches the Gracenote episode id, or the title with the season and episode, or the title and subtitle.",
+            "Fills in the subtitle, season, episode and first air date where they're empty.",
+            f"New or Repeat is taken only from an airing within {_time(flags.SAME_TIME)}. A later airing of a new episode is a repeat.",
+            "Not for sports or news, whose subtitles aren't episodes.",
+        ],),
+        "aired_live": ([
+            f"For sports shows and news: the same episode was Live at least {_time(flags.SAME_TIME)} earlier.",
+            "New is removed, and Repeat isn't added.",
+        ],),
+        "desc_dated": ([
+            "For descriptions that start like “From Dec. 7, 2019; host Jennifer Lopez”, when that's before the day it airs.",
+            "This wins over a source's New. Listings marked Live or Premiere are left alone.",
+        ],),
+        "first_aired": ([
+            "For episodes only, when no source marks them New, Live, Premiere or Repeat. On a daily show the date can be when "
+            "the show began, so a listing needs a subtitle, an episode number or an episode id.",
+        ],),
+        "live_news": (["For listings in the News type that are marked New.",
+                       "Shows on the taped list stay New. The words count anywhere in the title."],
+                      [_list("Taped shows", _shows(flags.TAPED_SHOWS))]),
+        "simulcast": ([
+            unflagged,
+            f"Another channel has the same title and subtitle within {_time(flags.SIMULCAST_WITHIN)}, marked Live or New.",
+        ],),
+        "dated_game": ([unflagged, "The source's original air date is before the day it airs."],),
+        "aired_earlier": ([
+            unflagged,
+            f"The same two teams were on any channel between 30 minutes and {_time(flags.REAIRED_WITHIN)} earlier. The first "
+            "showing stays as it is, and a game the next day is a new one.",
+        ],),
+        "classic": ([
+            unflagged,
+            f"A classic is a game from at least {seasons} seasons ago, or one with a Classics word or category. All of that is "
+            "on the Formats page.",
+        ],),
+        # ---- formatting
+        "ranks": ([
+            "Football uses the Playoff rankings once they're out and the AP poll before. Basketball uses the AP poll; hockey, "
+            "volleyball and lacrosse their only poll.",
+            "When ESPN matched the listing to its game, the ranks are the ones from that day. Otherwise it's the current poll, "
+            f"for replays up to {ranks.RECENT_DAYS} days old.",
+            f"A poll older than {espn.POLL_MAX_AGE_DAYS} days isn't used.",
+            "They show only where a format uses them.",
+        ],),
+        "sorted": ([
+            "Paid programming comes first, then a listing with two teams of one league, then the types in the order they're "
+            "listed on the Formats page.",
+            "Among sports, words and categories decide between shows, classics, events and games. Repeat then turns a game or "
+            "event into a replay.",
+        ],),
+        "read_game": ([
+            "The league comes from the title, subtitle and categories. If they don't say, it's the league both teams play in, "
+            f"or the one at least {_pct(sports.SHOW_MIN_SHARE)} of the show's other listings name.",
+            "“A vs. B” is read as A at home, and “A at B” as B at home.",
+            "A college team takes ESPN's name when that's no longer: “Texas-San Antonio” becomes “UTSA”.",
+        ], [_list("Leagues it knows", sorted({name for _, name, _ in sports.LEAGUES}))]),
+        "event_note": ([
+            "Comes from " + ("ESPN first, then the listing" if values.get("event_note_source") == "espn" else
+                             "the listing first, then ESPN") + ", as set in Settings.",
+            f"If neither has one, another channel's listing of the same game within {_time(SAME_GAME_WITHIN)} can lend its note.",
+            "Results and scheduling memos are left out, “College Football Playoff” is shortened to “CFP”, and the current year is dropped.",
+        ],),
+        "template": (["Templates are on the Formats page, one set for each type, with a preview."],),
+        "sponsors": ([
+            "For the sports types only. A name that is only its sponsor stays whole, such as “ReliaQuest Bowl”.",
+            "The list of sponsors is in Settings.",
+        ],),
+        "art": ([
+            "For games and events, game-thumbs is asked about each team first, under a few versions of its name.",
+            "If it would show a different team, the league's picture is used. If it only lacks a team, the matchup is still used.",
+            f"Good answers are kept {_time(thumbs.OK_SECONDS)}, and others {_time(thumbs.NOT_OK_SECONDS)} before asking again.",
+        ],),
+        "format_category": (["Each type can add one category, which helps players like Plex and Jellyfin. It's on the Formats page."],),
+        "hidden": (["Each type has switches for what goes in the guide, such as episode numbers, cast and ratings."],),
+        "live_replaces_new": ([],),
+        "old_film": ([
+            "Sources call a film's first showing on a channel a premiere, even a decades-old one. "
+            f"Premiere stays on films released up to {years} year{pl} before the showing.",
+        ],),
+        "premiere_replaces_new": (["Runs after the older-film check, so a Premiere that's removed doesn't take New with it."],),
+    }
+    return {r: {"points": x[0], "lists": x[1] if len(x) > 1 else []} for r, x in out.items()}
+
+
+def sports_name(code: str) -> str:
+    return next((name for c, name, _ in sports.LEAGUES if c == code), code)
+
+
+def is_on(rule: str, values: dict) -> bool | None:
+    """Whether the rule's own setting is on; None for a rule without one."""
+    keys = SWITCHES.get(rule)
+    return any(values.get(k) for k in keys) if keys else None

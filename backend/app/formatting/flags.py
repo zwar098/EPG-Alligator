@@ -46,10 +46,10 @@ EPISODE_FIELDS = ("sub_title", "season", "episode")
 FLAGS = ("is_new", "is_live", "previously_shown")
 
 # News shows that aren't live even when new: magazines and entertainment news.
-TAPED_NEWS = re.compile(
-    r"\b(?:nightline|dateline|20/20|60 minutes|48 hours|frontline|inside edition|entertainment tonight|"
-    r"access hollywood|extra|tmz|full circle|in depth|primetime|w5|the fifth estate|panorama|"
-    r"unreported world|our world|newsround|documentary)\b", re.I)
+TAPED_SHOWS = ("nightline", "dateline", "20/20", "60 minutes", "48 hours", "frontline", "inside edition",
+               "entertainment tonight", "access hollywood", "extra", "tmz", "full circle", "in depth", "primetime", "w5",
+               "the fifth estate", "panorama", "unreported world", "our world", "newsround", "documentary")
+TAPED_NEWS = re.compile(rf"\b(?:{'|'.join(map(re.escape, TAPED_SHOWS))})\b", re.I)
 
 
 def _norm(text) -> str:

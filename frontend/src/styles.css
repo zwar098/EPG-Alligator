@@ -334,6 +334,16 @@ textarea { resize: vertical; }
 .var-values { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .output-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg-2); display: flex; gap: 12px; }
 .output-box img { width: 200px; max-height: 260px; height: auto; flex-shrink: 0; align-self: flex-start; object-fit: contain; border-radius: 6px; }
+/* Rules page */
+.rules { display: flex; flex-direction: column; margin-top: 8px; }
+.rule { border-top: 1px solid var(--line); padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; }
+.rule.idle > :not(.rule-how) { opacity: 0.6; }
+.rule.target { box-shadow: inset 3px 0 0 var(--accent); background: var(--bg-2); }
+.rule-how { padding-left: 14px; overflow-wrap: anywhere; }
+.rule-how ul { margin: 4px 0; padding-left: 18px; }
+.rule-how p { margin: 4px 0; }
+.rule-how summary { cursor: pointer; padding: 2px 0; }
+
 /* How a listing was made, in the programme details */
 .history { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
 .history li::marker { color: var(--muted); }

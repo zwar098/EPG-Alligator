@@ -256,7 +256,8 @@ words when its details are opened, so wording can change without a build. `RULES
 rule once, with the setting behind it (none: always on).
 
 - To add a rule that changes listings, add it to `RULES` and call `history.record` with the
-  listing before and after. `replay` runs a listing's steps over its merged data and must end at
+  listing before and after; put it in a group and explain it in `rulebook.py`, which the Rules
+  page (`/api/rules`) shows, reading limits and lists from the code that uses them. `replay` runs a listing's steps over its merged data and must end at
   what the guide says; `test_history.py` checks that for formatting and for a whole build.
 - Clean-ups made while a source is read (`xmltv_parser.py`) aren't in it: the original isn't kept.
 - "What each source says" is read from the sources when opened, so it can be newer than the build.

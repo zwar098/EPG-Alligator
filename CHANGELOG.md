@@ -15,6 +15,9 @@ Click a programme in the Guide to see how its listing was made, step by step.
   the setting behind it. Steps no page explained before are there too: New removed from a Live
   listing, a dropped sponsor, details borrowed from another channel's airing (and which one), and
   the team names tried with game-thumbs when a matchup has no picture. Shows after the next build.
+- **Rules**, a new page: every rule that can change a listing, in plain words, in the order it
+  happens. Each shows how it decides, with its exact limits and word lists, how many listings it
+  changed in the last build, and those listings. A listing's history links to the rules it used.
 - **What each source says**: the same details show every source's own version of the listing,
   with the ones that weren't used.
 

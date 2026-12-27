@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from . import config, db, logos, pipeline, scheduler
-from .api import activity, backup, channels, espn, formats, guide, sources, system, tmdb
+from .api import activity, backup, channels, espn, formats, guide, rules, sources, system, tmdb
 
 logging.basicConfig(
     level=os.environ.get("EPGAGG_LOG_LEVEL", "INFO").upper(),
@@ -32,7 +32,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="EPG Alligator", version=config.APP_VERSION, lifespan=lifespan)
-for r in (system.router, sources.router, channels.router, guide.router, formats.router, activity.router, tmdb.router, espn.router,
+for r in (system.router, sources.router, channels.router, guide.router, formats.router, activity.router, tmdb.router, espn.router, rules.router,
           backup.router):
     app.include_router(r)
 

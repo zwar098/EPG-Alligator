@@ -33,6 +33,9 @@ export function HistorySteps({ steps, checked, labels }: { steps: HistoryStep[];
               ) : (
                 <span className="muted small">Always on</span>
               )}
+              <Link className="small" to={`/rules#${s.rule}`} title={`How “${s.title}” decides`}>
+                About this rule
+              </Link>
             </div>
             <div className="small">{s.text}</div>
             {s.changes.map((c) => {

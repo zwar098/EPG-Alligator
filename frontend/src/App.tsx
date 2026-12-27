@@ -12,6 +12,7 @@ import Settings from "./pages/Settings";
 import Espn from "./pages/Espn";
 import Tmdb from "./pages/Tmdb";
 import Setup from "./pages/Setup";
+import Rules from "./pages/Rules";
 import Sources from "./pages/Sources";
 import Logo from "./components/Logo";
 
@@ -20,6 +21,7 @@ const NAV = [
   { to: "/guide", label: "Guide" },
   { to: "/channels", label: "Channels" },
   { to: "/formats", label: "Formats" },
+  { to: "/rules", label: "Rules" },
   { to: "/sources", label: "Sources" },
   { to: "/espn", label: "ESPN" },
   { to: "/tmdb", label: "TMDB" },
@@ -94,6 +96,7 @@ export default function App() {
           <Route path="/guide" element={<Guide />} />
           <Route path="/channels" element={<Channels />} />
           <Route path="/formats" element={<Formats />} />
+          <Route path="/rules" element={<Rules />} />
           <Route path="/sources" element={<Sources />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/tmdb" element={<Tmdb />} />

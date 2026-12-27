@@ -44,7 +44,8 @@ RULES: dict[str, Rule] = {
     "stale": Rule("Stale source not used", "A source that hasn't updated lately waits while a fresher one has the channel."),
     "tba_sources": Rule("Teams taken from another source", "The best source says TBA; another names the teams."),
     # ---- ESPN
-    "college_league": Rule("College league recognised", "The listing doesn't name its league; ESPN has the two teams' game."),
+    "college_league": Rule("College league recognised", "The listing doesn't name its league; ESPN has the two teams' game.",
+                           "sports"),
     "espn_teams": Rule("Teams filled in by ESPN", "Exactly one game fits the listing's league, time and network.", "sports"),
     "espn_encore": Rule("Teams filled in from an earlier airing",
                         "The channel aired the same game earlier, with its teams known.", "sports"),
@@ -72,10 +73,10 @@ RULES: dict[str, Rule] = {
     "first_aired": Rule("Marked Repeat by its date", "The episode first aired before this day."),
     "live_news": Rule("Marked Live: a new newscast", "News marked New is live, except taped shows such as Dateline."),
     "simulcast": Rule("Flags from another channel", "The same broadcast is on another channel, which marks it."),
-    "dated_game": Rule("Marked Repeat by its date", "The source dates the event before this day."),
+    "dated_game": Rule("Marked Repeat by the event's date", "The source dates the event before this day."),
     "aired_earlier": Rule("Marked Repeat: the game aired earlier", "The same teams were on up to 12 hours before."),
     "classic": Rule("Marked Repeat: a classic", "A game from past seasons is a repeat."),
-    "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams."),
+    "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams.", "sports"),
     # ---- formatting
     "sorted": Rule("Content type chosen", "The type decides which format is used.", "formats"),
     "read_game": Rule("Sports details read", "The league and teams are read from the listing's text."),
@@ -132,6 +133,17 @@ def hide(steps: list, listing: dict, fields: list[str]) -> None:
     """A step for the fields a format leaves out: their names only, as the values are in the listing."""
     if had := [f for f in fields if _value(listing.get(f)) is not None]:
         steps.append({"r": "hidden", "h": had})
+
+
+def shown(step: dict) -> bool:
+    """Whether a stored step is worth showing: not one that only leaves internal ids out."""
+    return step.get("r") in RULES and not (step["r"] == "hidden" and set(step["h"]) <= _QUIET)
+
+
+def setting(rule: str) -> dict | None:
+    """Where the rule is changed: {"label", "to"}, or None when it's always on."""
+    found = SETTINGS.get(RULES[rule].setting or "")
+    return {"label": found[0], "to": found[1]} if found else None
 
 
 def replay(merged: dict, steps: list[dict]) -> dict:
@@ -250,8 +262,7 @@ class History:
 
     def steps(self) -> list[dict]:
         """The steps in order, each {"rule", "title", "text", "changes", "setting", "tried"}."""
-        stored = [s for s in self.d.get("_steps") or [] if s.get("r") in RULES and s["r"] not in NOTES
-                  and not (s["r"] == "hidden" and set(s["h"]) <= _QUIET)]
+        stored = [s for s in self.d.get("_steps") or [] if shown(s) and s["r"] not in NOTES]
         first = next((i for i, s in enumerate(stored) if s["r"] in _FORMATTING), len(stored))
         chosen = {"r": "sorted"}
         return [self._step(s) for s in [{"r": "merged"}, *stored[:first], chosen, *stored[first:]]]
@@ -283,10 +294,9 @@ class History:
         elif s["r"] == "hidden":
             title = f"Left out by the {self.type} format"
             text = f"Not in the guide: {_join([_FIELDS.get(f, f) for f in s['h'] if f not in _QUIET])}."
-        setting = SETTINGS.get(rule.setting or "")
         return {
             "rule": s["r"], "title": title, "text": text, "changes": self._changes(c),
-            "setting": {"label": setting[0], "to": setting[1]} if setting else None,
+            "setting": setting(s["r"]),
             "tried": x.get("tried") or [],
         }
 
