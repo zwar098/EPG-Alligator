@@ -1,25 +1,23 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Rule, RuleListings, RuleSettings, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
-import { Badge, ErrorNote, PageHeader, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { ErrorNote, PageHeader, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
 
-type Filter = "all" | "applied" | "switch" | "off" | "always";
+type Filter = "all" | "change" | "off";
 type Draft = Record<string, unknown> & Partial<Omit<RuleSettings, "aired_earlier_hours" | "simulcast_minutes">>; // only what was edited; limits as typed
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "applied", label: "Applied last time" },
-  { value: "switch", label: "Can be changed here" },
+  { value: "change", label: "Can be changed" },
   { value: "off", label: "Off" },
-  { value: "always", label: "Always on" },
 ];
 const TITLES = 20; // shown at first
 
 const applied = (r: Rule) => r.count === null || r.count > 0;
-const passes = (r: Rule, f: Filter) =>
-  f === "all" || (f === "applied" ? applied(r) : f === "switch" ? !!r.switch : f === "off" ? r.on === false : !r.setting);
+const changeable = (r: Rule) => !!r.setting; // here or on another page
+const passes = (r: Rule, f: Filter) => f === "all" || (f === "off" ? r.on === false : changeable(r));
 const plain = (v: unknown) => (Array.isArray(v) ? [...v].sort().join() : String(v));
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
@@ -55,7 +53,7 @@ export default function Rules() {
         const typed = String(body[n.key]).trim();
         const v = Number(typed);
         if (!typed || !Number.isInteger(v) || v < n.min || v > n.max)
-          throw new Error(`“${n.label} … ${n.unit}” must be a whole number from ${n.min} to ${n.max}`);
+          throw new Error(`${n.label} must be a whole number from ${n.min} to ${n.max}`);
         body[n.key] = v;
       }
       await api.put("/api/rules", body);
@@ -79,7 +77,7 @@ export default function Rules() {
   const all = useMemo(() => groups.flatMap((g) => g.rules), [groups]);
   const words = q.trim().toLowerCase();
   const found = (r: Rule) =>
-    !words || [r.name, r.about, ...r.points, ...r.lists.flatMap((l) => [l.label, ...l.items])].join(" ").toLowerCase().includes(words);
+    !words || [r.name, r.about, ...r.points, ...r.lists.flatMap((l) => [l.label, ...l.items]), r.switch?.text ? saved?.taped_shows : ""].join(" ").toLowerCase().includes(words);
   const shown = groups.map((g) => ({ ...g, visible: g.rules.filter((r) => passes(r, filter) && found(r)) })).filter((g) => g.visible.length > 0);
 
   return (
@@ -111,14 +109,18 @@ export default function Rules() {
         {shown.map((g) => (
           <section key={g.id} className="panel">
             <h3>{g.name}</h3>
-            <p className="muted small">
-              {g.about} {data.data?.counted && `${g.rules.filter(applied).length} of ${g.rules.length} applied in the last build.`}
-            </p>
-            <div className="rules">
-              {g.visible.map((r) => (
-                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} />
-              ))}
+            <div className="rule-head muted small">
+              <span>{g.about}</span>
+              {data.data?.counted && <span>Listings</span>}
             </div>
+            <RuleGroup
+              rules={g.visible}
+              foldable={filter === "all" && !words && !!data.data?.counted}
+              target={target}
+              row={(r) => (
+                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} />
+              )}
+            />
           </section>
         ))}
         {loaded && shown.length === 0 && <p className="muted">No rules match.</p>}
@@ -158,106 +160,148 @@ type RowProps = {
   onChange: (d: Draft) => void;
 };
 
-function RuleRow({ r, counted, target, build, onOpen, settings, draft, onChange }: RowProps) {
-  const [how, setHow] = useState(target);
-  const [list, setList] = useState(false);
-  useEffect(() => {
-    if (target) setHow(true);
-  }, [target]);
-  const off = draft.rules_off ?? settings.rules_off;
-  const on = !off.includes(r.id);
-  const explained = r.points.length > 0 || r.lists.length > 0;
+// A group's rules. Those that can't be changed and changed nothing last time wait behind a button.
+function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: boolean; target: string; row: (r: Rule) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const idle = foldable ? rules.filter((r) => !applied(r) && !changeable(r)) : [];
+  const folded = idle.some((r) => r.id === target) ? [] : idle; // one linked to shows
   return (
-    <div id={r.id} className={`rule ${target ? "target" : ""} ${counted && !applied(r) ? "idle" : ""}`}>
-      <div className="row gap wrap">
-        <strong>{r.name}</strong>
-        {counted && (
-          <span className="muted small">{r.count === null ? "Every listing" : r.count > 0 ? plural(r.count, "listing") : "Didn't apply in the last build"}</span>
-        )}
-        {r.switch ? null : r.setting ? (
-          <Link className="small" to={r.setting.to}>{r.setting.label}</Link>
-        ) : (
-          <span className="muted small">Always on</span>
-        )}
-        {r.on === false && !r.switch && <Badge tone="warn">Off</Badge>}
-        {r.switch && (
-          <span className="rule-switch">
-            <Toggle
-              checked={on}
-              onChange={(v) => onChange({ rules_off: (v ? off.filter((x) => x !== r.id) : [...off, r.id]).sort() })}
-              label={on ? "On" : "Off"}
-            />
-          </span>
-        )}
-      </div>
-      <div className="small">{r.about}</div>
-      <div className="row gap wrap">
-        {(explained || r.switch) && (
-          <button className="link-btn small" aria-expanded={how} onClick={() => setHow(!how)}>
-            {how ? "▾" : "▸"} How it decides
-          </button>
-        )}
-        {!!r.count && (
-          <button className="link-btn small" aria-expanded={list} onClick={() => setList(!list)}>
-            {list ? "▾" : "▸"} {list ? "Hide" : "Show"} the listings
-          </button>
-        )}
-      </div>
-      {how && (explained || r.switch) && (
-        <div className="rule-how small">
-          {r.switch && <p><span className="muted">With this off:</span> {r.switch.off}</p>}
-          {r.points.length > 0 && (
-            <ul>
-              {r.points.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          )}
-          {r.lists.map((l) => (
-            <p key={l.label}>
-              <span className="muted">{l.label}:</span> {l.items.join(", ") || "none"}
-            </p>
-          ))}
-          {r.switch && <Limits r={r} settings={settings} draft={draft} onChange={onChange} />}
-        </div>
+    <div className="rules">
+      {rules.filter((r) => open || !folded.includes(r)).map(row)}
+      {folded.length > 0 && (
+        <button className="link-btn small rule-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Hide" : "Show"} {plural(folded.length, "rule")} that didn't apply last time
+        </button>
       )}
-      {list && !!r.count && <Listings key={build} rule={r.id} onOpen={onOpen} />}
     </div>
   );
 }
 
-// What a rule goes by, where that can be edited: numbers and the taped shows.
-function Limits({ r, settings, draft, onChange }: Pick<RowProps, "r" | "settings" | "draft" | "onChange">) {
-  const { numbers, text } = r.switch!;
+// One rule: its name and a sentence, how many listings it changed, and its switch or a link to its
+// setting. Everything else opens below.
+function RuleRow({ r, counted, target, build, onOpen, settings, draft, onChange }: RowProps) {
+  const [open, setOpen] = useState(target);
+  const [list, setList] = useState(false);
+  const text = useRef<HTMLTextAreaElement>(null);
+  const [toText, setToText] = useState(0);
+  useEffect(() => {
+    if (target) setOpen(true);
+  }, [target]);
+  useEffect(() => {
+    if (toText) text.current?.focus();
+  }, [toText]);
+  const off = draft.rules_off ?? settings.rules_off;
+  const on = !off.includes(r.id);
   const taped = draft.taped_shows ?? settings.taped_shows;
+  const box = r.switch?.text;
+
+  // The sentence, with what can be edited in its place.
+  const part = (key: string) => {
+    const n = r.switch!.numbers.find((x) => x.key === key);
+    if (!n) {
+      const count = taped.split("\n").filter((t) => t.trim()).length;
+      return (
+        <button key={key} className="link-btn" title="Edit the list" onClick={() => { setOpen(true); setToText((x) => x + 1); }}>
+          {plural(count, "taped show")} ✎
+        </button>
+      );
+    }
+    const value = String(draft[n.key] ?? settings[n.key]);
+    return (
+      <span key={key}>
+        <input type="number" min={n.min} max={n.max} value={value} aria-label={n.label} onChange={(e) => onChange({ [n.key]: e.target.value })} />
+      </span>
+    );
+  };
+  const resets = (r.switch?.numbers ?? []).filter((n) => String(draft[n.key] ?? settings[n.key]) !== String(n.default));
+
   return (
-    <>
-      {numbers.map((n) => {
-        const value = String(draft[n.key] ?? settings[n.key]);
-        return (
-          <label key={n.key} className="row gap wrap rule-limit">
-            {n.label}
-            <input type="number" min={n.min} max={n.max} value={value} onChange={(e) => onChange({ [n.key]: e.target.value })} />
-            {n.unit}
-            {value !== String(n.default) && (
-              <button type="button" className="link-btn small" onClick={() => onChange({ [n.key]: String(n.default) })}>Reset to {n.default}</button>
-            )}
+    <div id={r.id} className={`rule ${target ? "target" : ""}`}>
+      <div className="rule-main">
+        <button className="rule-name" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="rule-arrow" aria-hidden="true">{open ? "▾" : "▸"}</span>
+          {r.name}
+        </button>
+        <div className="rule-about small muted">
+          {r.switch?.sentence ? r.switch.sentence.split(/\{(\w+)\}/).map((t, i) => (i % 2 ? part(t) : t)) : r.about}
+          {resets.map((n) => (
+            <button key={n.key} className="link-btn rule-reset" onClick={() => onChange({ [n.key]: String(n.default) })}>Reset to {n.default}</button>
+          ))}
+        </div>
+      </div>
+      <span className="rule-count small muted" title={counted && !applied(r) ? "Didn't apply in the last build" : undefined}>
+        {!counted ? "" : r.count === null ? "All" : r.count > 0 ? r.count.toLocaleString() : "–"}
+      </span>
+      <span className="rule-control">
+        {r.switch ? (
+          <label className="toggle" title={on ? "On" : "Off"}>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={r.name}
+              checked={on}
+              onChange={(e) => onChange({ rules_off: (e.target.checked ? off.filter((x) => x !== r.id) : [...off, r.id]).sort() })}
+            />
+            <span className="toggle-track" aria-hidden="true" />
           </label>
-        );
-      })}
-      {text && (
-        <div className="field rule-limit">
-          <label className="field-label" htmlFor="taped-shows">{text.label}</label>
-          <textarea id="taped-shows" rows={8} value={taped} onChange={(e) => onChange({ taped_shows: e.target.value })} />
-          <span className="field-hint">{text.hint}</span>
-          {taped !== text.default && (
-            <button type="button" className="link-btn small" onClick={() => onChange({ taped_shows: text.default })}>Reset to default</button>
+        ) : r.setting ? (
+          <Link className="small" to={r.setting.to} title={`Change it in ${r.setting.label}`} aria-label={`${r.name}: change it in ${r.setting.label}`}>
+            {r.on === false ? "Off" : <Gear />}
+          </Link>
+        ) : null}
+      </span>
+      {open && (
+        <div className="rule-how small">
+          {(r.points.length > 0 || r.lists.length > 0) && (
+            <ul>
+              {r.points.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+              {r.lists.map((l) => (
+                <li key={l.label}>
+                  <span className="muted">{l.label}:</span> {l.items.join(", ") || "none"}
+                </li>
+              ))}
+            </ul>
           )}
+          {box && (
+            <div className="field rule-text">
+              <label className="field-label" htmlFor="taped-shows">{box.label}</label>
+              <textarea ref={text} id="taped-shows" rows={8} value={taped} onChange={(e) => onChange({ taped_shows: e.target.value })} />
+              <span className="field-hint">{box.hint}</span>
+              {taped !== box.default && (
+                <button type="button" className="link-btn small" onClick={() => onChange({ taped_shows: box.default })}>Reset to default</button>
+              )}
+            </div>
+          )}
+          <p>
+            {r.switch ? (
+              <><span className="muted">With this off:</span> {r.switch.off}</>
+            ) : r.setting ? (
+              <>Change it in <Link to={r.setting.to}>{r.setting.label}</Link>.</>
+            ) : (
+              <span className="muted">Always on.</span>
+            )}
+          </p>
+          {!!r.count && (
+            <button className="link-btn" aria-expanded={list} onClick={() => setList(!list)}>
+              {list ? "Hide" : "Show"} the {plural(r.count, "listing")}
+            </button>
+          )}
+          {list && !!r.count && <Listings key={build} rule={r.id} onOpen={onOpen} />}
         </div>
       )}
-    </>
+    </div>
   );
 }
+
+const Gear = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="7" />
+    <circle cx="12" cy="12" r="2.5" />
+    <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2" />
+  </svg>
+);
 
 function Listings({ rule, onOpen }: { rule: string; onOpen: (id: number) => void }) {
   const { data, error } = useApi<RuleListings>(`/api/rules/${rule}/listings`);
@@ -265,7 +309,7 @@ function Listings({ rule, onOpen }: { rule: string; onOpen: (id: number) => void
   if (!data) return error ? <ErrorNote error={error} /> : <p className="muted small">Loading…</p>;
   const titles = all ? data.titles : data.titles.slice(0, TITLES);
   return (
-    <div className="rule-how small">
+    <div className="rule-titles">
       {titles.map((t) => (
         <details key={t.title}>
           <summary>

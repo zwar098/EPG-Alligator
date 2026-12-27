@@ -69,10 +69,16 @@ OFF = {
     "aired_earlier": "No Repeat is added.",
     "classic": "No Repeat is added.",
 }
-# Limits edited on the Rules page: setting -> (rule, label, unit, lowest, highest).
+# Limits edited on the Rules page: setting -> (rule, label, lowest, highest).
 NUMBERS = {
-    "aired_earlier_hours": ("aired_earlier", "Look back", "hours", 1, 48),
-    "simulcast_minutes": ("simulcast", "Start at most", "minutes apart", 1, 60),
+    "aired_earlier_hours": ("aired_earlier", "Hours to look back", 1, 48),
+    "simulcast_minutes": ("simulcast", "Minutes apart", 1, 60),
+}
+# Their rules' sentences on the page, with the box to edit where {the setting} is.
+SENTENCES = {
+    "aired_earlier": "The same teams were on in the last {aired_earlier_hours} hours.",
+    "simulcast": "The same broadcast starts within {simulcast_minutes} minutes on another channel, which marks it.",
+    "live_news": "News marked New is live, except {taped_shows}.",
 }
 SETTING_KEYS = ("rules_off", *NUMBERS, "taped_changes")
 
@@ -99,11 +105,11 @@ def check(values: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(off, list) or not all(isinstance(r, str) for r in off):
             raise ValueError("The rules switched off must be a list")
         out["rules_off"] = [r for r in OFF if r in off]  # not one a newer version had
-    for key, (_, label, unit, low, high) in NUMBERS.items():
+    for key, (_, label, low, high) in NUMBERS.items():
         if key in values:
             n = values[key]
             if isinstance(n, bool) or not isinstance(n, (int, float)) or n != int(n) or not low <= n <= high:
-                raise ValueError(f"“{label} … {unit}” must be a whole number from {low} to {high}")
+                raise ValueError(f"{label} must be a whole number from {low} to {high}")
             out[key] = int(n)
     if "taped_changes" in values:
         c = values["taped_changes"]
@@ -121,13 +127,14 @@ def taped_text(changes: dict | None = None) -> str:
 
 
 def switch(rule: str, values: dict) -> dict | None:
-    """A rule's controls on the page: {"off": what happens without it, "numbers", "text"}."""
+    """A rule's controls on the page: {"off": what happens without it, "sentence", "numbers", "text"}."""
     if rule not in OFF:
         return None
     return {
         "off": OFF[rule],
-        "numbers": [{"key": k, "label": label, "unit": unit, "min": low, "max": high, "default": DEFAULTS[k]}
-                    for k, (r, label, unit, low, high) in NUMBERS.items() if r == rule],
+        "sentence": SENTENCES.get(rule),
+        "numbers": [{"key": k, "label": label, "min": low, "max": high, "default": DEFAULTS[k]}
+                    for k, (r, label, low, high) in NUMBERS.items() if r == rule],
         "text": {"key": "taped_shows", "label": "Taped shows", "hint": "One per line. A news title with any of these in it "
                  "isn't marked Live. Shows added to the built-in list in later updates appear on their own, unless you "
                  "deleted them.", "default": taped_text()} if rule == "live_news" else None,

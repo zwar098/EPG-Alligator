@@ -16,8 +16,8 @@ Click a programme in the Guide to see how its listing was made, step by step.
   listing, a dropped sponsor, details borrowed from another channel's airing (and which one), and
   the team names tried with game-thumbs when a matchup has no picture. Shows after the next build.
 - **Rules**, a new page: every rule that can change a listing, in plain words, in the order it
-  happens. Each shows how it decides, with its exact limits and word lists, how many listings it
-  changed in the last build, and those listings. A listing's history links to the rules it used.
+  happens, with how many listings it changed in the last build. Open one for how it decides, with
+  its exact limits and word lists, and those listings. A listing's history links to the rules it used.
 - **Switches on the Rules page** for the 10 rules behind New, Live, Premiere and Repeat, and for
   "Live" in a sports title. All are on, as before. You can also edit the taped news shows that
   aren't marked Live, how far back a repeated game is looked for (12 hours), and how close two

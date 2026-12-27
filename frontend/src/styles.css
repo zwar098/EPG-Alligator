@@ -335,18 +335,31 @@ textarea { resize: vertical; }
 .output-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg-2); display: flex; gap: 12px; }
 .output-box img { width: 200px; max-height: 260px; height: auto; flex-shrink: 0; align-self: flex-start; object-fit: contain; border-radius: 6px; }
 /* Rules page */
-.rules { display: flex; flex-direction: column; margin-top: 8px; }
-.rule { border-top: 1px solid var(--line); padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; }
-.rule.idle > :not(.rule-how) { opacity: 0.6; }
-.rule.target { box-shadow: inset 3px 0 0 var(--accent); background: var(--bg-2); }
-.rule-switch { margin-left: auto; }
-.rule-limit { margin: 8px 0; max-width: 460px; }
-.rule-limit input { width: 80px; }
+.rules { display: flex; flex-direction: column; }
+.rule-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; padding: 0 50px 8px 0; }
+.rule-reset { margin-left: 8px; }
+.rule { border-top: 1px solid var(--line); padding: 10px 0; display: grid; grid-template-columns: minmax(0, 1fr) 60px 36px; column-gap: 14px; align-items: center; }
+.rule.target { margin: 0 -10px; padding-left: 10px; padding-right: 10px; box-shadow: inset 3px 0 0 var(--accent); background: var(--bg-2); }
+.rule-name { background: none; border: none; padding: 0; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; width: 100%; display: flex; }
+.rule-name:hover { color: var(--accent); }
+.rule-arrow { flex: none; width: 20px; color: var(--muted); font-weight: 400; font-size: 18px; line-height: 20px; margin-left: -4px; margin-right: 4px; }
+.rule-about { padding-left: 20px; }
+.rule-about input { width: 62px; padding: 2px 6px; margin: 2px 3px; color: var(--text); }
+.rule-count { text-align: right; font-variant-numeric: tabular-nums; }
+.rule-control { justify-self: end; }
+.rule-control .toggle-track { display: block; margin: 0; }
+.rule-control a { color: var(--muted); display: block; }
+.rule-control a:hover { color: var(--accent); }
+.rule-control svg { display: block; }
+.rule-fold { border-top: 1px solid var(--line); padding: 10px 0 2px 20px; align-self: stretch; text-align: left; }
 .save-bar { position: sticky; bottom: 12px; z-index: 5; margin-top: 16px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--panel-2); border: 1px solid var(--accent); border-radius: var(--radius); }
-.rule-how { padding-left: 14px; overflow-wrap: anywhere; }
-.rule-how ul { margin: 4px 0; padding-left: 18px; }
-.rule-how p { margin: 4px 0; }
-.rule-how summary { cursor: pointer; padding: 2px 0; }
+.rule-how { grid-column: 1 / -1; margin: 8px 0 2px 20px; padding: 10px 14px; background: var(--bg-2); border-radius: var(--radius); overflow-wrap: anywhere; }
+.rule-how ul { margin: 0; padding-left: 18px; }
+.rule-how li + li { margin-top: 3px; }
+.rule-how > * + * { margin-top: 8px; }
+.rule-text { max-width: 460px; }
+.rule-titles summary { cursor: pointer; padding: 2px 0; }
+.rule-titles ul { margin: 4px 0; }
 
 /* How a listing was made, in the programme details */
 .history { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }

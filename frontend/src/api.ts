@@ -452,7 +452,8 @@ export type Rule = {
 
 export type RuleSwitch = {
   off: string; // what happens with it off
-  numbers: { key: "aired_earlier_hours" | "simulcast_minutes"; label: string; unit: string; min: number; max: number; default: number }[];
+  sentence: string | null; // the rule in a sentence, with {key} where something can be edited
+  numbers: { key: "aired_earlier_hours" | "simulcast_minutes"; label: string; min: number; max: number; default: number }[];
   text: { key: "taped_shows"; label: string; hint: string; default: string } | null;
 };
 
