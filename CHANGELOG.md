@@ -8,6 +8,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Added
 
+- **Search listings on the Guide page**: the search box finds upcoming listings by title and subtitle, as well
+  as channels. Results are above the guide, soonest first, one row for a listing on several channels. Click one
+  for its details, or "Show in guide" to go to it.
 - A one-off event whose source names the teams on some channels only gets them on the others too: the CFP
   quarterfinal at the Peach Bowl had no teams on ESPN2, ESPNU and SEC Network, so it wasn't treated as a
   game there. The rule, "Teams taken from another channel", has a switch on the Rules page.

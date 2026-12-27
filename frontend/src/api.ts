@@ -427,7 +427,17 @@ export type GuideProgramme = {
 export type GuideData = {
   start: number;
   end: number;
+  q_named: boolean; // the search names a channel; if not, all are here
   channels: { id: number; name: string; number: number | null; group: string | null; logo: string | null; logo_via: LogoVia; programmes: GuideProgramme[] }[];
+};
+
+/** Listings found by title or subtitle, soonest first (backend/app/search.py). */
+export type GuideSearch = {
+  q: string;
+  total: number;
+  rows: (Pick<GuideProgramme, "start" | "stop" | "title" | "sub_title" | "is_new" | "is_live" | "is_premiere" | "previously_shown"> & {
+    channels: { id: number; channel_id: number; name: string; number: number | null }[]; // id: the listing's, on this channel
+  })[];
 };
 
 /** One step in how a listing was made (backend/app/history.py). */

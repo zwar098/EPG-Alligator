@@ -83,6 +83,11 @@ def forget() -> None:
         _cache.clear()
 
 
+def version() -> int:
+    """Changes when the guide is rebuilt, for others that remember something about it."""
+    return _guide
+
+
 def _key(inputs: dict) -> str:
     return hashlib.sha1(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()
 

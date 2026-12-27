@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import selectinload
 
-from . import fixes, history, logos, preview, progress, rulebook, settings_store
+from . import fixes, history, logos, preview, progress, rulebook, search, settings_store
 from .db import session_scope
 from .fixes import Fixes
 from .formatting import flags, guessing, lists, notetext, sports, sportsort
@@ -217,6 +217,7 @@ def build() -> int | None:
         with making:
             run_id = _build()
         preview.warm()  # the Formats page's preview of the new guide, ready before it's opened
+        search.warm()  # and the Guide page's search
         return run_id
     finally:
         _build_lock.release()

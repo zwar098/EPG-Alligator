@@ -1,8 +1,8 @@
 import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { GuideData, GuideProgramme, LogoVia, ProgrammeDetail, api } from "../api";
+import { GuideData, GuideProgramme, GuideSearch, LogoVia, ProgrammeDetail, api } from "../api";
 import { HistorySteps, SourcesSay } from "../components/ListingHistory";
 import { LogoMark, logoVia } from "../components/LogoPicker";
-import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtTime, useApi } from "../components/ui";
+import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixListing } from "../components/FixListing";
 import { FIELD_LABELS } from "../components/Tried";
@@ -62,10 +62,13 @@ export default function Guide() {
   const [q, setQ] = useState("");
   const [group, setGroup] = useState("");
   const [profile, setProfile] = useState("");
+  const [found, setFound] = useState<number | null>(null); // a search result to show in the guide
+  const toShow = useRef(false); // it isn't in view yet
   const [openId, setOpenId] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now() / 1000);
   const params = new URLSearchParams({ start: String(start), hours: String(hours) });
-  if (q) params.set("q", q);
+  const asked = useDebounced(q.trim(), 200);
+  if (asked) params.set("q", asked);
   if (group) params.set("group", group);
   if (profile) params.set("profile", profile);
   const guide = useApi<GuideData>(`/api/guide?${params}`, 60000);
@@ -75,7 +78,20 @@ export default function Guide() {
     if (group && groups.data && !groups.data.includes(group)) setGroup("");
   }, [groups.data, group]);
   const profiles = useApi<string[]>("/api/channels/profiles"); // Dispatcharr channel profiles
-  useBuildFinished(guide.reload);
+  const inFilters = new URLSearchParams({ q: asked, group, profile });
+  const results = useApi<GuideSearch>(asked.length > 1 ? `/api/guide/search?${inFilters}` : null);
+  useBuildFinished(() => {
+    guide.reload();
+    results.reload();
+  });
+
+  // "Show in guide": once the guide has the listing, bring it into view.
+  useEffect(() => {
+    const el = found !== null && toShow.current ? document.getElementById(`prog-${found}`) : null;
+    if (!el) return;
+    toShow.current = false; // once: a reload doesn't pull you back to it
+    el.scrollIntoView({ block: "center" });
+  }, [guide.data, found]);
 
   useEffect(() => {
     // On each new minute: the clock above the channels and the red line.
@@ -90,7 +106,21 @@ export default function Guide() {
 
   const slots = Array.from({ length: Math.ceil((end - start) / SLOT) }, (_, i) => start + i * SLOT);
   const x = (t: number) => ((Math.min(Math.max(t, start), end) - start) / 60) * PX_PER_MIN;
-  const move = (minutes: number) => setStart(start + minutes * 60);
+  const goTo = (t: number) => {
+    setFound(null);
+    setStart(t);
+  };
+  const move = (minutes: number) => goTo(start + minutes * 60);
+  const search = (text: string) => {
+    setFound(null);
+    setQ(text);
+  };
+  const showInGuide = (id: number, t: number) => {
+    toShow.current = true;
+    setQ("");
+    setStart(Math.floor(t / SLOT) * SLOT);
+    setFound(id);
+  };
   const choosePan = (m: number) => {
     setPan(m);
     localStorage.setItem(PAN_KEY, String(m));
@@ -129,7 +159,7 @@ export default function Guide() {
         actions={
           <>
             <button className="btn" onClick={() => move(-pan)}>◀ Earlier</button>
-            <button className="btn" onClick={() => setStart(nowSlot())}>Now</button>
+            <button className="btn" onClick={() => goTo(nowSlot())}>Now</button>
             <button className="btn" onClick={() => move(pan)}>Later ▶</button>
             <select value={pan} onChange={(e) => choosePan(Number(e.target.value))} title="How far Earlier and Later move">
               {PANS.map(([m, label]) => (
@@ -141,7 +171,7 @@ export default function Guide() {
       />
       <UpdatingNote what="the guide below" />
       <div className="toolbar">
-        <input className="grow" placeholder="Filter channels" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="grow" type="search" placeholder="Search channels and listings" value={q} onChange={(e) => search(e.target.value)} />
         {(profiles.data ?? []).length > 0 && (
           <select value={profile} onChange={(e) => setProfile(e.target.value)} title="Dispatcharr channel profile">
             <option value="">All profiles</option>
@@ -157,7 +187,10 @@ export default function Guide() {
           ))}
         </select>
       </div>
-      <ErrorNote error={guide.error} />
+      <ErrorNote error={guide.error || (asked.length > 1 ? results.error : null)} />
+      {q.trim().length > 1 && asked.length > 1 && results.data && (
+        <Results found={results.data} stale={results.data.q !== q.trim()} named={guide.data?.q_named ?? true} onOpen={setOpenId} onShow={showInGuide} />
+      )}
 
       <div className="guide" ref={boxRef}>
         <div className="guide-inner" style={{ width: width + chWidth }}>
@@ -192,14 +225,14 @@ export default function Guide() {
                 {now > start && now < end && <div className="guide-now" style={{ left: x(now) }} />}
                 {ch.programmes.length === 0 && <div className="guide-empty">No guide data</div>}
                 {ch.programmes.filter((p) => p.start < end && p.stop > start).map((p) => (
-                  <ProgrammeBlock key={p.id} p={p} left={x(p.start)} width={x(p.stop) - x(p.start)} live={now >= p.start && now < p.stop} onOpen={() => setOpenId(p.id)} />
+                  <ProgrammeBlock key={p.id} p={p} left={x(p.start)} width={x(p.stop) - x(p.start)} live={now >= p.start && now < p.stop} found={p.id === found} onOpen={() => setOpenId(p.id)} />
                 ))}
               </div>
             </div>
           ))}
           {guide.data && guide.data.channels.length === 0 && (
             <div className="empty">
-              {q || group || profile ? "No channels match these filters." : "No selected channels. Choose some on the Channels page."}
+              {group || profile ? "No channels match these filters." : "No selected channels. Choose some on the Channels page."}
             </div>
           )}
         </div>
@@ -209,16 +242,64 @@ export default function Guide() {
   );
 }
 
-function ProgrammeBlock({ p, left, width, live, onOpen }: { p: GuideProgramme; left: number; width: number; live: boolean; onOpen: () => void }) {
+/** The listings a search found, above the guide. */
+function Results({ found, stale, named, onOpen, onShow }: { found: GuideSearch; stale: boolean; named: boolean; onOpen: (id: number) => void; onShow: (id: number, start: number) => void }) {
+  const { q, total, rows } = found;
+  if (!total)
+    return <p className="muted small">{stale ? "Searching…" : named ? `No upcoming listings match “${q}”.` : `No channels or upcoming listings match “${q}”.`}</p>;
+  return (
+    <section className={`guide-results ${stale ? "stale" : ""}`}>
+      <div className="muted small">
+        {plural(total, "listing")} for “{q}”{total > rows.length && `, the next ${rows.length} shown`}
+      </div>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.channels[0].id}>
+            <button className="guide-result" onClick={() => onOpen(r.channels[0].id)} title="Open its details">
+              <span className="guide-result-when">
+                {fmtShortDate(r.start)}, {fmtTime(r.start)}
+              </span>
+              <span className="grow">
+                <Flags p={r} />
+                {r.title}
+                {r.sub_title && <span className="muted"> · {r.sub_title}</span>}
+              </span>
+            </button>
+            <span className="guide-result-on">
+              {r.channels.map((c) => (
+                <button key={c.id} className="link-btn small" onClick={() => onOpen(c.id)} title={`Open its details on ${c.name}`}>
+                  {c.name}
+                </button>
+              ))}
+            </span>
+            <button className="btn small" onClick={() => onShow(r.channels[0].id, r.start)} title="Go to it in the guide below">
+              Show in guide
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Flags({ p }: { p: Pick<GuideProgramme, "is_live" | "is_new" | "is_premiere" | "previously_shown"> }) {
+  return (
+    <>
+      {p.is_live && <span className="tag tag-live">LIVE</span>}
+      {p.is_new && <span className="tag tag-new">NEW</span>}
+      {p.is_premiere && <span className="tag tag-premiere">PREMIERE</span>}
+      {p.previously_shown && !p.is_new && !p.is_live && <span className="tag tag-repeat">REPEAT</span>}
+    </>
+  );
+}
+
+function ProgrammeBlock({ p, left, width, live, found, onOpen }: { p: GuideProgramme; left: number; width: number; live: boolean; found: boolean; onOpen: () => void }) {
   // Titles and subtitles come from the format templates, so show them exactly as the guide has them.
   const second = p.sub_title;
   return (
-    <button className={`guide-prog ${live ? "on-now" : ""}`} style={{ left, width: Math.max(width - 2, 2) }} onClick={onOpen} title={p.title ?? ""}>
+    <button id={`prog-${p.id}`} className={`guide-prog ${live ? "on-now" : ""} ${found ? "found" : ""}`} style={{ left, width: Math.max(width - 2, 2) }} onClick={onOpen} title={p.title ?? ""}>
       <span className="guide-title">
-        {p.is_live && <span className="tag tag-live">LIVE</span>}
-        {p.is_new && <span className="tag tag-new">NEW</span>}
-        {p.is_premiere && <span className="tag tag-premiere">PREMIERE</span>}
-        {p.previously_shown && !p.is_new && !p.is_live && <span className="tag tag-repeat">REPEAT</span>}
+        <Flags p={p} />
         {p.title}
       </span>
       {second && <span className="guide-sub">{second}</span>}

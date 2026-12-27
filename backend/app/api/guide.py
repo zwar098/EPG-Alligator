@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import auth, history, logos, rulebook, settings_store
+from .. import auth, history, logos, rulebook, search, settings_store
 from ..db import get_session
 from ..formatting.formats import normalize_formats
 from ..models import BuildRun, ChannelMapping, OutputChannel, OutputProgramme, Source, SourceProgramme
@@ -21,21 +21,33 @@ SUMMARY_FIELDS = ("title", "sub_title", "season", "episode", "is_new", "is_live"
                   "categories")
 
 
-@router.get("")
-def guide(start: int | None = None, hours: float = 6, group: str = "", profile: str = "", q: str = "",
-          s: Session = Depends(get_session)):
-    start = start or int(time.time()) // 1800 * 1800
-    end = start + int(min(max(hours, 1), 48) * 3600)
+def _channels(s: Session, group: str, profile: str) -> list[OutputChannel]:
+    """The guide's channels in a group and a Dispatcharr channel profile ("" for all), in order."""
     stmt = select(OutputChannel).options(selectinload(OutputChannel.mappings)).where(
         OutputChannel.selected.is_(True), OutputChannel.present.is_(True), OutputChannel.ignored.is_(None)
     )
     if group:
         stmt = stmt.where(OutputChannel.group_name == group)
-    if q:
-        stmt = stmt.where(OutputChannel.name.ilike(f"%{q}%"))
-    channels = s.scalars(stmt.order_by(OutputChannel.number, OutputChannel.name)).all()
-    if profile:  # a Dispatcharr channel profile: the channels enabled in it
-        channels = [c for c in channels if profile in (c.profiles or [])]
+    found = s.scalars(stmt.order_by(OutputChannel.number, OutputChannel.name)).all()
+    return [c for c in found if not profile or profile in (c.profiles or [])]
+
+
+@router.get("/search")
+def search_listings(q: str = "", group: str = "", profile: str = "", s: Session = Depends(get_session)):
+    """Upcoming listings by title and subtitle, on the channels these filters show."""
+    channels = {c.id: {"name": c.name, "number": c.number} for c in _channels(s, group, profile)}
+    return search.search(s, q, channels, time.time())
+
+
+@router.get("")
+def guide(start: int | None = None, hours: float = 6, group: str = "", profile: str = "", q: str = "",
+          s: Session = Depends(get_session)):
+    start = start or int(time.time()) // 1800 * 1800
+    end = start + int(min(max(hours, 1), 48) * 3600)
+    channels = _channels(s, group, profile)
+    # The search box looks for listings too: when it names no channel, the guide stays whole.
+    named = [c for c in channels if q.strip().lower() in c.name.lower()]
+    channels = named or channels
     ids = [c.id for c in channels]
     progs: dict[int, list[dict]] = {i: [] for i in ids}
     if ids:
@@ -54,6 +66,7 @@ def guide(start: int | None = None, hours: float = 6, group: str = "", profile: 
     return {
         "start": start,
         "end": end,
+        "q_named": bool(named),  # q is in a channel's name
         "channels": [
             {"id": c.id, "name": c.name, "number": c.number, "group": c.group_name, "logo": logo[c.id].url,
              "logo_via": logo[c.id].via,

@@ -11,15 +11,19 @@ export function useApi<T>(path: string | null, pollMs?: number) {
   pathRef.current = path;
 
   const reload = useCallback(async () => {
-    if (!pathRef.current) return;
+    const asked = pathRef.current;
+    if (!asked) return;
+    // An answer that comes after something else was asked for is dropped.
+    const current = () => pathRef.current === asked;
     try {
-      const result = await api.get<T>(pathRef.current);
+      const result = await api.get<T>(asked);
+      if (!current()) return;
       setData(result);
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      if (current()) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, []);
 
