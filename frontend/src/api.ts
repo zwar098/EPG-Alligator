@@ -462,8 +462,10 @@ export type Rule = {
   count: number | null; // listings in the last build; null: every listing
   points: string[];
   steps: string[]; // numbered, after the points
-  lists: { label: string; items: string[] }[];
+  lists: RuleList[];
 };
+
+export type RuleList = { label: string; items: string[]; groups?: { label: string; items: string[] }[] }; // the items again, in groups
 
 export type RuleSwitch = {
   off: string | null; // what happens with it off; null: it has no switch

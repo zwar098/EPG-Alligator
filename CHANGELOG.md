@@ -22,6 +22,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
+- Rules page: the long lists of known leagues and known genres are folded, and the leagues are grouped by sport.
+  Searching for one opens its list.
 - The variable `{league_sport}` is now `{league_title}`, since not every league has its sport added. Your saved
   formats are updated for you.
 - Formats page: each sports type has a short description of its own, and the order sport is sorted in is on the

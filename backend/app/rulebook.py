@@ -294,12 +294,28 @@ def _list(label: str, items) -> dict:
     return {"label": label, "items": list(items)}
 
 
+def _leagues() -> dict:
+    """The built-in leagues by sport: soccer's in two, and sports with only a few together."""
+    by: dict[str, set[str]] = {}
+    for code, name, _ in sports.LEAGUES:
+        sport = sports.sport_of(code, name, [name]) or ""
+        if sport == "Soccer":
+            nations = name != "FIFA Club World Cup" and (name in sports.TOURNAMENTS or "Friendly" in name)
+            sport = "Soccer: national teams" if nations else "Soccer: leagues and cups"
+        by.setdefault(sport, set()).add(name)
+    groups = {k: v for k, v in by.items() if k and len(v) >= 3}
+    other = set().union(*(v for k, v in by.items() if k not in groups))
+    groups = [{"label": k, "items": sorted(groups[k], key=str.lower)} for k in sorted(groups)]
+    groups.append({"label": "Other sports", "items": sorted(other, key=str.lower)})
+    return {**_list("Known leagues", [n for g in groups for n in g["items"]]), "groups": groups}
+
+
 def _shows(titles) -> list[str]:
     return [lists.pretty(t) for t in titles]
 
 
 def explain(values: dict) -> dict[str, dict]:
-    """rule -> {"points": [sentences], "lists": [{"label", "items"}], "steps": [sentences, numbered
+    """rule -> {"points": [sentences], "lists": [{"label", "items"}, maybe with "groups" of them], "steps": [sentences, numbered
     after the points]}, with the settings' values."""
     types = {t["id"]: t for t in normalize_formats(values.get("formats"))["types"]}
     seasons = (types.get(sportsort.CLASSICS) or {}).get("rules", {}).get("seasons", sportsort.CLASSIC_SEASONS)
@@ -502,7 +518,7 @@ def explain(values: dict) -> dict[str, dict]:
             f"or the one at least {_pct(sports.SHOW_MIN_SHARE)} of the show's other listings name.",
             "“A vs. B” is read as A at home, and “A at B” as B at home.",
             "A college team takes ESPN's name when that's no longer: “Texas-San Antonio” becomes “UTSA”.",
-        ], [_list("Leagues it knows", sorted({name for _, name, _ in sports.LEAGUES}))]),
+        ], [_leagues()]),
         "event_note": ([
             f"If neither has one, another channel's listing of the same game within {_time(SAME_GAME_WITHIN)} can lend its note.",
             "Results and scheduling memos are left out, “College Football Playoff” is shortened to “CFP”, and the current year is dropped.",

@@ -401,6 +401,16 @@ textarea { resize: vertical; }
 .rule-how ul { margin: 0; padding-left: 18px; }
 .rule-how li + li { margin-top: 3px; }
 .rule-how > * + * { margin-top: 8px; }
+.rule-how .rule-list { list-style: none; } /* the arrow is where the bullet would be */
+.rule-list-name { display: flex; align-items: center; margin-left: -16px; background: none; border: none; padding: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.rule-list-name .rule-arrow { width: 16px; margin: 0; text-align: left; font-size: 16px; }
+.rule-list-name:hover { color: var(--accent); }
+.rule-groups { margin: 6px 0 0; }
+.rule-groups > div { display: flex; gap: 2px 12px; padding: 3px 0; }
+.rule-groups dt { flex: 0 0 170px; color: var(--muted); }
+.rule-groups dd { margin: 0; min-width: 0; }
+.rule-how mark { background: rgb(79 140 255 / 0.35); color: inherit; border-radius: 3px; }
+@media (max-width: 760px) { .rule-groups > div { flex-direction: column; } .rule-groups dt { flex: none; } }
 .rule-text { max-width: 560px; }
 .rule-text + .rule-text, .league-names + .rule-text { margin-top: 18px; }
 .league-names { max-width: 900px; }

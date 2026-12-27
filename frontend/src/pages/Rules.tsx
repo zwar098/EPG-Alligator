@@ -1,7 +1,7 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { GuideLeagues, LeagueRow, Rule, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
+import { GuideLeagues, LeagueRow, Rule, RuleList, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixWords, takeListLine } from "../components/FixListing";
 import { LeagueTable, Suggestions, sameLeague } from "../components/LeagueTable";
@@ -17,6 +17,8 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "off", label: "Off" },
 ];
 const TITLES = 20; // shown at first
+const LONG_LIST = 30; // items: longer lists open with a click
+const listHas = (l: RuleList, words: string) => words.length > 1 && l.items.length > LONG_LIST && l.items.some((x) => x.toLowerCase().includes(words));
 
 const applied = (r: Rule) => r.count === null || r.count > 0;
 const changeable = (r: Rule) => !!r.setting && r.id !== "fixed"; // here or on another page; fixes have their own section
@@ -164,7 +166,7 @@ export default function Rules() {
               foldable={filter === "all" && !words && !!data.data?.counted}
               target={target}
               row={(r) => (
-                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} visit={key} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} toList={toList} />
+                <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} visit={key} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} toList={toList} words={words} />
               )}
             />
           </section>
@@ -201,6 +203,7 @@ type RowProps = {
   r: Rule;
   counted: boolean;
   target: boolean; // linked to: open, and highlighted for a moment
+  words: string; // searched for
   visit: string; // changes each time a link is followed
   build: number;
   onOpen: (id: number) => void;
@@ -260,7 +263,7 @@ function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: 
 
 // One rule: its name and a sentence, how many listings it changed, and its switch or a link to its
 // setting. Everything else opens below.
-function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange, toList }: RowProps) {
+function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange, toList, words }: RowProps) {
   const [open, setOpen] = useState(target);
   const [list, setList] = useState(false);
   const boxes = useRef<Record<string, HTMLElement | null>>({});
@@ -268,6 +271,11 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
   useEffect(() => {
     if (target) setOpen(true);
   }, [target]);
+  // A name found in a folded list: open down to it.
+  const inList = r.lists.some((l) => listHas(l, words));
+  useEffect(() => {
+    if (inList) setOpen(true);
+  }, [inList]);
   useEffect(() => {
     if (!toList || ![...(r.switch?.texts ?? []), ...(r.switch?.tables ?? [])].some((t) => t.key === toList.list)) return;
     setOpen(true);
@@ -355,7 +363,7 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
               {r.points.map((p) => (
                 <li key={p}>{p}</li>
               ))}
-              {r.lists.map((l) => (
+              {r.lists.map((l) => l.items.length > LONG_LIST ? <LongList key={l.label} list={l} words={words} /> : (
                 <li key={l.label}>
                   <span className="muted">{l.label}:</span> {l.items.join(", ") || "none"}
                 </li>
@@ -425,6 +433,40 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
 const SUGGEST: Record<string, { from: keyof GuideLeagues; label: string; line: (name: string) => string }> = {
   added_leagues: { from: "without", label: "Games in your guide with no league. Click a title to add it, then shorten it:", line: (n) => `${n} = ${n}` },
 };
+
+function LongList({ list, words }: { list: RuleList; words: string }) {
+  const found = listHas(list, words);
+  const [open, setOpen] = useState(found);
+  useEffect(() => {
+    if (found) setOpen(true);
+  }, [found]);
+  const names = (items: string[]) =>
+    items.map((x, i) => (
+      <span key={x}>
+        {i > 0 && ", "}
+        {found && x.toLowerCase().includes(words) ? <mark>{x}</mark> : x}
+      </span>
+    ));
+  return (
+    <li className="rule-list">
+      <button type="button" className="rule-list-name" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="rule-arrow" aria-hidden="true">{open ? "▾" : "▸"}</span> {list.items.length} {list.label.toLowerCase()}
+      </button>
+      {open && (list.groups ? (
+        <dl className="rule-groups">
+          {list.groups.map((g) => (
+            <div key={g.label}>
+              <dt>{g.label}</dt>
+              <dd>{names(g.items)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <div>{names(list.items)}</div>
+      ))}
+    </li>
+  );
+}
 
 const Gear = () => (
   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

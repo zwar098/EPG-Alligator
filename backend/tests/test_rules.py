@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from app import db, history, rulebook, scheduler, settings_store
 from app.api import rules as api
 from app.api.system import EDITABLE, check_settings
-from app.formatting import flags, guessing, lists
+from app.formatting import flags, guessing, lists, sports
 from app.models import OutputChannel, OutputProgramme
 from app.pipeline import formatter_inputs
 from app.settings_store import DEFAULTS
@@ -42,6 +42,15 @@ def test_switches_are_real_settings_and_have_a_place_to_change_them():
         assert rulebook.is_on(rule, DEFAULTS) is True and rulebook.is_on(rule, {"rules_off": [rule]}) is False
         assert history.setting(rule)["to"] == f"/rules#{rule}"
     assert not set(rulebook.OFF) & set(rulebook.SWITCHES)
+
+
+def test_known_leagues_are_grouped_by_sport():
+    leagues = rulebook.explain(DEFAULTS)["read_game"]["lists"][0]
+    groups = {g["label"]: g["items"] for g in leagues["groups"]}
+    names = [n for items in groups.values() for n in items]
+    assert sorted(names) == sorted({n for _, n, _ in sports.LEAGUES}) == sorted(leagues["items"])  # each once
+    assert "NFL" in groups["Football"] and "MLS" in groups["Soccer: leagues and cups"]
+    assert "UEFA Euro" in groups["Soccer: national teams"] and "TGL" in groups["Other sports"]
 
 
 def test_examples_match_their_patterns():
