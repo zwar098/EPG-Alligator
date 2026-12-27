@@ -6,7 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
-Click a programme in the Guide to see how its listing was made, step by step.
+## [0.4.0] - 2026-12-27
+
+See how your guide is made, and change it: every listing shows its steps, a new Rules page explains and
+switches each rule, and the Channels page says why each channel is matched.
 
 ### Added
 
@@ -55,7 +58,6 @@ Click a programme in the Guide to see how its listing was made, step by step.
   over, also from older backup files.
 - The two ESPN settings are now a switch for each of their rules, so you can keep games marked Live
   without marking replays. Recognising college leagues and looking up rankings have their own too.
-
 - **Full team names** moved from Settings to the Rules page too, as Team names. They now also help
   match your listings to ESPN's games, not only the `|fullteams` filter.
 - **Auto-map match threshold** moved from Settings to the Channels page, as "How alike names must be",
@@ -316,7 +318,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.7...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.7...v0.4.0
 [0.3.7]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.4...v0.3.5
