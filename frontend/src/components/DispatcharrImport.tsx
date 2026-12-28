@@ -42,6 +42,7 @@ export default function DispatcharrImport({ onDone, showMapping = true }: {
     action.run(async () => {
       const result = await api.post<{ created: Source[] }>("/api/sources/dispatcharr/import", { ids: [...picked], mapping });
       onDone(result.created);
+      await found.reload(); // in setup the list stays: they're here now
     });
 
   if (found.loading && !found.data) return <p className="muted">Reading Dispatcharr's EPG sources…</p>;
@@ -50,7 +51,7 @@ export default function DispatcharrImport({ onDone, showMapping = true }: {
   return (
     <div className="stack">
       {!importable.length && (
-        <div className="note note-info">Nothing new to import: every XMLTV source in Dispatcharr is already here.</div>
+        <div className="note note-info">{list.length ? "Nothing new to import; the reason is under each source." : "Dispatcharr has no EPG sources."}</div>
       )}
       <ul className="plain-list">
         {list.map((s) => (

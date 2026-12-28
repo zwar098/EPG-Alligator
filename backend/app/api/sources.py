@@ -275,10 +275,17 @@ def source_channels(source_id: int, q: str = "", limit: int = 25, s: Session = D
 
 
 @router.post("/upload")
-def upload(file: UploadFile):
+def upload(file: UploadFile, s: Session = Depends(get_session)):
+    """Keep an uploaded guide file. One a source already reads is never written over: a second
+    "guide.xml" gets a name of its own, and its source reads it because its path is new."""
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     name = re.sub(r"[^A-Za-z0-9._-]", "_", file.filename or "upload.xml")[:120] or "upload.xml"
-    dest = UPLOAD_DIR / name
+    dest, n = UPLOAD_DIR / name, 1
+    used = set(s.scalars(select(Source.location).where(Source.kind == "file")))
+    stem, dot, ending = name.partition(".")
+    while str(dest) in used:
+        n += 1
+        dest = UPLOAD_DIR / f"{stem}-{n}{dot}{ending}"
     with open(dest, "wb") as f:
         shutil.copyfileobj(file.file, f)
     return {"path": str(dest)}

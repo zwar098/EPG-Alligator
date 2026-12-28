@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 SNAPSHOT_KEY = "dispatcharr_epg_sources"  # {"fetched_at": ts, "sources": [brief, ...]}: the last look
 DISMISSED_KEY = "dispatcharr_sources_dismissed"  # Dispatcharr ids not to suggest again
 DEFAULT_REFRESH_HOURS = 12
+OWN_PATHS = ("/epg.xml", "/epg.xml.gz", "/output/epg.xml", "/output/epg.xml.gz")  # this app's guide (main.py)
 
 
 def _brief(d: dict) -> dict:
@@ -41,8 +42,18 @@ def _brief(d: dict) -> dict:
     }
 
 
-def _why_not(b: dict, own_id) -> str | None:
+def _is_own(b: dict, values: dict) -> bool:
+    """Whether it's this app's own guide: the source auto-assign made, or one with this app's
+    address (left by an earlier install, or added in Dispatcharr by hand). Imported, the guide
+    would be made from itself."""
+    own_id, base = values.get("dispatcharr_epg_source_id"), (values.get("public_base_url") or "").strip().rstrip("/")
     if own_id and b["id"] == own_id:
+        return True
+    return bool(base) and any(_same_url(b["url"], f"{base}{path}") for path in OWN_PATHS)
+
+
+def _why_not(b: dict, values: dict) -> str | None:
+    if _is_own(b, values):
         return "This app's own guide"
     if b["source_type"] != "xmltv":
         kind = {"schedules_direct": "Schedules Direct", "dummy": "Dummy"}.get(b["source_type"], b["source_type"] or "This")
@@ -64,11 +75,10 @@ def refresh(s: Session, client: DispatcharrClient, values: dict) -> list[dict]:
     app's unlinked sources that have the same URL. Returns the sources, classified."""
     briefs = [_brief(d) for d in client.list_epg_sources()]
     settings_store.set_many(s, {SNAPSHOT_KEY: {"fetched_at": int(time.time()), "sources": briefs}})
-    own = values.get("dispatcharr_epg_source_id")
     sources = list(s.scalars(select(Source)))
     present = {b["id"] for b in briefs}
     for b in briefs:
-        if _why_not(b, own):
+        if _why_not(b, values):
             continue
         src = _linked(b, sources, present)
         if src is not None and src.dispatcharr_id != b["id"] and not src.dispatcharr_unlinked:
@@ -79,12 +89,11 @@ def refresh(s: Session, client: DispatcharrClient, values: dict) -> list[dict]:
 
 
 def classify(s: Session, briefs: list[dict], values: dict) -> list[dict]:
-    own = values.get("dispatcharr_epg_source_id")
     sources = list(s.scalars(select(Source)))
     present = {b["id"] for b in briefs}
     out = []
     for b in briefs:
-        reason = _why_not(b, own)
+        reason = _why_not(b, values)
         src = None if reason else _linked(b, sources, present)
         if src is not None:
             reason = f"Already added as {src.name}"

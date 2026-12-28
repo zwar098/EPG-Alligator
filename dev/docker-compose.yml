@@ -4,7 +4,7 @@
 #   Dispatcharr URL:  http://mock-dispatcharr:9191   API key: test-key
 #   Sources:          http://mock-dispatcharr:9191/xmltv/a.xml  (also b.xml, c.xml; down.xml always fails)
 #   App address:      http://epg-alligator:8080
-#   Game-thumbs address (Settings): http://localhost:9191/thumbs   (a stand-in that draws placeholder art)
+#   Game-thumbs address (Formats › Format settings): http://localhost:9191/thumbs   (a stand-in that draws placeholder art)
 services:
   epg-alligator:
     build: ..

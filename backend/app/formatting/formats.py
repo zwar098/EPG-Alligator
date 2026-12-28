@@ -25,7 +25,7 @@ from ..sportsdata import espn, thumbs
 
 # game-thumbs artwork: the matchup, or the league's own picture when the teams aren't known.
 THUMB_ICON = "[{thumb_path}/thumb.png?logo=true&fallback=true]"
-# How {matchup} puts the teams (Settings): as the listing does, or one style per sport.
+# How {matchup} puts the teams (Formats › Format settings): as the listing does, or one style per sport.
 MATCHUP_STYLES = ("listing", "sport")
 RANK_STYLES = ("hash", "no")  # "#7 Wake Forest", "No. 7 Wake Forest"
 RANK_VARS = ("away_rank", "home_rank", "left_rank", "right_rank", "away_team_ranked", "home_team_ranked", "matchup_ranked")
@@ -255,7 +255,7 @@ VARIABLE_GROUPS: list[tuple[str, dict[str, str]]] = [
         "league": "League code, e.g. nba", "league_name": "League name, e.g. NBA",
         "league_title": "The league as a game's title: NFL Football, College Football, 2026 FIFA World Cup. Change a league's, or leave out its sport, on the Rules page (League and teams identified)",
         "away_team": "Away team", "home_team": "Home team",
-        "matchup": "Both teams, as Settings says: by default as the listing writes them (“Lakers at Celtics”, “Arsenal v Chelsea”)",
+        "matchup": "Both teams, as Format settings says: by default as the listing writes them (“Lakers at Celtics”, “Arsenal v Chelsea”)",
         "matchup_ranked": "{matchup} with college poll ranks: “#7 Wake Forest vs. #6 Miami” (as Format settings has them; the same as {matchup} when neither team is ranked)",
         "away_team_ranked": "Away team with its rank: “#7 Wake Forest”, or just the name when unranked",
         "home_team_ranked": "Home team with its rank: “#6 Miami”, or just the name when unranked",
@@ -268,7 +268,7 @@ VARIABLE_GROUPS: list[tuple[str, dict[str, str]]] = [
         "played": "When the game was played: “Nov 4, 2001”, or “2001” (empty when only the showing's own day is known)",
     }),
     ("Artwork (Artwork URL only)", {
-        "icon": "Artwork from the sources (or TMDB's, per Settings)",
+        "icon": "Artwork from the sources (or TMDB's, as set in Settings › TMDB)",
         "poster": "TMDB poster (portrait)", "backdrop": "TMDB backdrop (landscape)",
         "still": "TMDB picture from the episode (landscape)",
         "thumb_path": "game-thumbs path: “league/team/team”, the teams in the order {matchup} names them (game-thumbs puts the first on the left), checked with game-thumbs (the right team, else the teams' own league), or just the league when the teams aren't known (Games, Events, Classics)",
@@ -462,7 +462,7 @@ class Formatter:
             tz = ZoneInfo(tz_name or "UTC")
         except Exception:  # noqa: BLE001 - bad tz name falls back to UTC
             tz = ZoneInfo("UTC")
-        # Sponsors come out of {event_note} and the sports types' text, unless Settings keeps them.
+        # Sponsors come out of {event_note} and the sports types' text, unless the Rules page keeps them.
         self.sponsors = notetext.Sponsors(sponsor_lines) if drop_sponsors else None
         self.ctx = RenderContext(tz=tz)
         self.art_base = (art_base_url or "").rstrip("/")

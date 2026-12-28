@@ -165,6 +165,8 @@ export type AutoAssignResult = {
   already_linked?: number;
   skipped_existing?: number;
   not_in_dispatcharr_guide?: number;
+  /** Set when it was undone instead: how many channels got their previous guide back. */
+  restored?: number;
   error?: string;
 };
 

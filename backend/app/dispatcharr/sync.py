@@ -245,9 +245,9 @@ def restore_previous() -> dict:
             progress.update(stage="Putting back the previous guides")
             client.batch_set_epg(associations)
 
-    with session_scope() as s:
-        settings_store.set_many(s, {PREVIOUS_KEY: {}})
     result = {"restored": len(associations), "changed_since": changed_since, "gone": gone}
+    with session_scope() as s:  # the last run's outcome no longer holds
+        settings_store.set_many(s, {PREVIOUS_KEY: {}, "auto_assign_last": {"at": int(time.time()), **result}})
     log.info("Restored previous guides: %s", result)
     extra = [f"{changed_since} changed since, left alone"] * bool(changed_since) +             [f"{gone} whose old guide no longer exists"] * bool(gone)
     progress.set_result(message=", ".join([f"{len(associations)} channels back on their previous guide", *extra]))

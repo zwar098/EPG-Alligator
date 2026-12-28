@@ -17,12 +17,20 @@ Combine several XMLTV guide sources into one accurate guide for the
   [iptv-org](https://github.com/iptv-org/database). Local stations can get their own logo in place
   of their network's, from [tv-logos](https://github.com/tv-logo/tv-logos). Logos show on the Guide tab and go in the
   guide only; Dispatcharr's own logos are never changed.
-- **Formats you control.** Programmes are sorted into content types (Sports, Movies, News,
-  Kids, Series, or your own), and each type has templates for its title, subtitle,
+- **Formats you control.** Listings are sorted into content types (Games, Events, Movies, News,
+  Kids, Series and more, or your own), and each type has templates for its title, subtitle,
   description and artwork, with a live preview. Sports listings get their league and teams
   parsed out, and can use [game-thumbs](https://github.com/sethwv/game-thumbs) matchup artwork.
+- **Better sports listings.** ESPN's public schedules fill in "Teams TBA" games, tell live games
+  from replays, and add college rankings.
+- **TMDB details (optional).** With your own free API key, posters, plots, cast and ratings for
+  shows and movies come from [TMDB](https://www.themoviedb.org).
+- **Nothing hidden.** Click a listing to see how it was made, step by step, and fix it there. The
+  Rules page explains every rule and what it changed; most can be adjusted or switched off.
+- **Looks after itself.** Alerts by Discord, Telegram, email and more when a source stays down, and
+  daily backups of your setup, which you can also export and import.
 - **Web UI.** A first-run wizard, dashboard, channel mapping, source health, and a guide grid
-  that shows which source each detail came from.
+  you can search. A login is optional.
 
 To try it without a real Dispatcharr, see `dev/docker-compose.yml`. It runs the app next to a
 mock Dispatcharr with sample guide data.

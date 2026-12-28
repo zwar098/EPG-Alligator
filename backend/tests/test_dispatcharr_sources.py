@@ -78,6 +78,15 @@ def test_listing_says_what_can_be_imported(env):
     assert teamarr["dispatcharr"] == {"linked": True, "notice": None, "dispatcharr_name": "Teamarr"}
 
 
+def test_the_apps_own_guide_is_known_by_its_address(env):
+    # As a new install finds it: the one auto-assign made before isn't remembered.
+    values = {**env["values"], "dispatcharr_epg_source_id": None, "public_base_url": "http://10.0.0.60:8080/"}
+    briefs = [dsources._brief(d) for d in DISPATCHARR]
+    with db.session_scope() as s:
+        found = by_id(dsources.classify(s, briefs, values))
+    assert found[OWN]["reason"] == "This app's own guide" and found[26]["importable"]
+
+
 def test_import_creates_linked_sources_and_starts_downloading(env):
     with db.session_scope() as s:
         s.add(Source(name="Ganja - EPGenius", kind="url", location="https://elsewhere/other.xml", priority=20))

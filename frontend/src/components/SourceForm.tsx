@@ -65,7 +65,11 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
             <input className="grow" value={d.location} onChange={(e) => set("location", e.target.value)} placeholder="/config/uploads/guide.xml" required />
             <label className="btn">
               Upload
-              <input type="file" hidden accept=".xml,.gz,.xmltv" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+              <input type="file" hidden accept=".xml,.gz,.xmltv" onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = ""; // the same file can be picked again
+                if (f) upload(f);
+              }} />
             </label>
           </div>
         </Field>

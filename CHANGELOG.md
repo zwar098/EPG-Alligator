@@ -37,6 +37,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - **Clearer wording** across the app: shorter descriptions, box titles that say what was counted (the ESPN page's
   "College games" is now "College leagues added"), and one word for each thing ("listing", "Rebuild guide",
   "outdated"). Nothing about how the app works changed.
+- **More sponsors are dropped** from sports listings: Freedom Mortgage, The Onion, State Farm, Liberty Mutual, WHOOP and a
+  dozen more. Five golf, tennis and ski events lose their sponsor too ("Genesis Scottish Open" is "Scottish Open").
+- Links open where you'd expect: a listing's Formats links go to its own content type, and the Dashboard's "without a source"
+  shows just those channels.
+- Changing the login's password in Settings asks for it twice, as setup does.
 - **More TMDB matches**, for titles the search used to miss: yearly specials ("New Year's Rockin' Eve 2027", "32nd
   Annual Critics Choice Awards"), shows TMDB files under another name ("The Great British Baking Show"), names with
   accents, and dubbed kids' shows ("Miraculous: Tales of Ladybug and Cat Noir"). Titles that already matched stay as
@@ -52,6 +57,21 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   and rankings. The same would have happened to other US sports during their playoffs.
 - Matchup artwork for more college games: College of Charleston, smaller schools such as Western Oregon, and sports ESPN
   keeps no team list for, such as women's soccer.
+- "Past hours to keep" set to 0 kept 6 hours.
+- Copy URL on the Dashboard did nothing unless the app was opened over https or on localhost.
+- Uploading a guide file with the same name as another source's replaced that source's file, and uploading a new version
+  of a source's own file wasn't read until its next refresh.
+- The app's own guide could be offered for import from Dispatcharr after reinstalling, which would have made the guide from itself.
+- Numbers in Settings outside their limits say so before you save.
+- The Dashboard's channel count and alerts no longer include channels removed from Dispatcharr.
+- After importing a setup, Settings shows the imported values right away, and Restore on an automatic backup takes you to the
+  Import part instead of the top of the page.
+- Settings: "Saved" beside the login goes away with the next change, Log out appears as soon as a login is set, and "Put back
+  previous guides" says what it did.
+- The TMDB page updates when a rebuild finishes, and its note about fixes waiting for a rebuild is right after a second fix.
+- Setup: changed channel sources aren't dropped without asking, imported sources aren't offered again, and Save says what's
+  wrong when it's greyed out.
+- The Sources page fits the screen on phones.
 - A team game-thumbs has no logo for gets its badge from another league it plays in, where there is one, instead of a gray
   placeholder.
 

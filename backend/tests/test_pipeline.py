@@ -474,6 +474,8 @@ def test_auto_assign_remembers_and_restores_previous_guides(env, monkeypatch):
             assert settings_store.get(s, "auto_assign_previous") == {"42": 500}
 
         assert sync.restore_previous() == {"restored": 1, "changed_since": 0, "gone": 0}
+        with db.session_scope() as s:  # what Settings then says, not the last run's outcome
+            assert settings_store.get(s, "auto_assign_last")["restored"] == 1
         assert fake.channels[42] == 500
         with db.session_scope() as s:
             assert settings_store.get(s, "auto_assign_enabled") is False

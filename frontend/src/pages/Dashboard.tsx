@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, Build, Dashboard as DashboardData } from "../api";
 import { useBuildFinished } from "../components/Activity";
 import Outage from "../components/Outage";
-import { Badge, ErrorNote, PageHeader, SourceStatus, fmtDateTime, timeAgo, useAction, useApi } from "../components/ui";
+import { Badge, ErrorNote, PageHeader, SourceStatus, copyText, fmtDateTime, plural, timeAgo, useAction, useApi } from "../components/ui";
 
 export default function Dashboard() {
   const { data, error, reload } = useApi<DashboardData>("/api/dashboard", 4000);
@@ -18,7 +18,7 @@ export default function Dashboard() {
 
   const act = (path: string) => action.run(async () => (await api.post(path), reload()));
   const copy = async () => {
-    await navigator.clipboard.writeText(data.output_url);
+    if (!(await copyText(data.output_url))) return action.setError("The browser didn't allow copying. Select the address above and copy it.");
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   };
@@ -50,7 +50,7 @@ export default function Dashboard() {
           <span className="card-label">Channels</span>
           <span className="card-value">{data.selected_channels}</span>
           <span className="muted small">
-            selected{unmapped > 0 ? <> · <Link to="/channels">{unmapped} without a source</Link></> : ""}
+            selected{unmapped > 0 ? <> · <Link to="/channels?show=selected&source=none">{unmapped} without a source</Link></> : ""}
           </span>
         </div>
         <div className="card">
@@ -106,7 +106,7 @@ export default function Dashboard() {
           <h3>Dispatcharr</h3>
           <p className="muted small">Channels last synced {timeAgo(data.dispatcharr_last_sync)}.</p>
           {data.auto_assign_enabled ? (
-            data.auto_assign_last ? (
+            data.auto_assign_last && data.auto_assign_last.restored === undefined ? (
               data.auto_assign_last.error ? (
                 <div className="note note-error">Auto-assign failed {timeAgo(data.auto_assign_last.at)}: {data.auto_assign_last.error}</div>
               ) : (
@@ -179,7 +179,7 @@ function Builds({ builds }: { builds: Build[] }) {
       )}
       {last && last.warnings.length > 0 && (
         <details className="warnings">
-          <summary>{last.warnings.length} warning(s) in the last build</summary>
+          <summary>{plural(last.warnings.length, "warning")} in the last build</summary>
           <ul>
             {last.warnings.map((w, i) => (
               <li key={i}>{w}</li>

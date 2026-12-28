@@ -11,12 +11,17 @@ const MANUAL_TIP = "You set these sources by hand, so automatic updates leave th
 const sourceKey = (list: Mapping[]) => JSON.stringify(list.map((m) => [m.source_id, m.xmltv_id]));
 type Edited = { name: string; items: Mapping[] };
 
-export default function ChannelManager({ compact, autoSync }: { compact?: boolean; autoSync?: boolean }) {
+const SHOWS = ["all", "selected", "unselected", "manual", "nologo", "logosetting"] as const;
+
+/** `onDirty`: whether there are unsaved changes, for a page around it that can leave them behind (setup). */
+export default function ChannelManager({ compact, autoSync, onDirty }: { compact?: boolean; autoSync?: boolean; onDirty?: (dirty: boolean) => void }) {
+  // Filters a link can start with: "/channels?show=selected&source=none", from the Dashboard.
+  const [asked] = useState(() => new URLSearchParams(compact ? "" : window.location.search));
   const [q, setQ] = useState("");
   const [group, setGroup] = useState("");
   const [profile, setProfile] = useState(""); // a Dispatcharr channel profile
-  const [source, setSource] = useState(""); // a source id, or "none" for channels with no source
-  const [show, setShow] = useState<"all" | "selected" | "unselected" | "manual" | "nologo" | "logosetting">("all");
+  const [source, setSource] = useState(asked.get("source") ?? ""); // a source id, or "none" for channels with no source
+  const [show, setShow] = useState<(typeof SHOWS)[number]>(SHOWS.find((x) => x === asked.get("show")) ?? "all");
   const [activeId, setActiveId] = useState<number | null>(null);
   const [logoFor, setLogoFor] = useState<Channel | null>(null); // the channel whose logo picker is open
   const dq = useDebounced(q);
@@ -56,6 +61,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   const mappedNames = Object.values(mapped).map((m) => m.name);
   const dirty = alikeEdited || ignoreEdited || mappedNames.length > 0;
   useLeaveWarning(dirty, "channel");
+  useEffect(() => onDirty?.(dirty), [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const setSources = (c: Channel, items: Mapping[] | null) =>
     setMapped((old) => {
       const { [c.id]: _, ...rest } = old;
@@ -92,7 +98,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   const setSelected = (ids: number[], selected: boolean) =>
     action.run(async () => {
       const r = await api.post<{ updated: number; auto_mapped: number }>("/api/channels/select", { ids, selected });
-      setNote(selected && r.auto_mapped ? `Matched ${r.auto_mapped} source channel(s) automatically.` : null);
+      setNote(selected && r.auto_mapped ? `Matched ${plural(r.auto_mapped, "source channel")} automatically.` : null);
       await channels.reload();
     });
 
@@ -115,8 +121,8 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   const automap = () =>
     action.run(async () => {
       const r = await api.post<{ created: number; reordered: number }>("/api/channels/automap", { only_unmapped: true });
-      const parts = [`added ${r.created} source channel(s)`];
-      if (r.reordered) parts.push(`put ${r.reordered} channel(s) back in the source order`);
+      const parts = [`added ${plural(r.created, "source channel")}`];
+      if (r.reordered) parts.push(`put ${plural(r.reordered, "channel")} back in the source order`);
       setNote(`Auto-mapping ${parts.join(" and ")}.`);
       await channels.reload();
     });

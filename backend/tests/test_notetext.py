@@ -37,6 +37,15 @@ def test_sponsors_out_of_notes():
         "Jimmy V Women's Classic presented by Modelo": "Jimmy V Women's Classic",
         "AutoZone Liberty Bowl": "Liberty Bowl", "Cricket Celebration Bowl": "Celebration Bowl",
         "Iowa Corn Cy-Hawk Series": "Cy-Hawk Series", "Baha Mar Nassau Championship": "Nassau Championship",
+        "Freedom Mortgage Military Bowl": "Military Bowl", "The Onion Holiday Bowl": "Holiday Bowl",
+        "Old El Paso Sun Bowl": "Sun Bowl", "Liberty Mutual Music City Bowl": "Music City Bowl",
+        "JLab Birmingham Bowl": "Birmingham Bowl", "AWM New Orleans Bowl": "New Orleans Bowl",
+        "T. Rowe Price ACC Tournament": "ACC Tournament", "State Farm Champions Classic": "Champions Classic",
+        "BKT United Rugby Championship": "United Rugby Championship", "NTT IndyCar Series": "IndyCar Series",
+        "TotalEnergies CAF Confederation Cup": "CAF Confederation Cup", "Genesis Scottish Open": "Scottish Open",
+        "Audi FIS Ski World Cup": "FIS Ski World Cup",
+        # Another event without its sponsor, so kept.
+        "BMW PGA Championship": "BMW PGA Championship", "State Farm Stadium": "State Farm Stadium",
         # Only a sponsor and a generic word: kept whole. The sport isn't a sponsor.
         "Bad Boy Mowers Series": "Bad Boy Mowers Series", "ReliaQuest Bowl": "ReliaQuest Bowl",
         "Cricket World Cup": "Cricket World Cup", "Big Ten Championship": "Big Ten Championship",

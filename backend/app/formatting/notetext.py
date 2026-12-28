@@ -91,6 +91,9 @@ RENAMES: list[tuple[str, str]] = [
     ("Vitality County Championship", "County Championship"), ("TATA IPL", "IPL"),
     ("LaLiga EA Sports", "LaLiga"), ("LaLiga Hypermotion", "LaLiga 2"), ("Roshn Saudi League", "Saudi Pro League"),
     ("Isuzu UTE A-League", "A-League"), ("HSBC SVNS", "SVNS"),
+    ("Genesis Scottish Open", "Scottish Open"), ("Hero Dubai Desert Classic", "Dubai Desert Classic"),
+    ("Mutua Madrid Open", "Madrid Open"), ("Texas Children's Houston Open", "Houston Open"),
+    ("Audi FIS Ski World Cup", "FIS Ski World Cup"),
     ("Cricket Celebration Bowl", "Celebration Bowl"),  # Cricket Wireless; "Cricket" alone is the sport
 ]
 # Title sponsors that go in front of an event's own name: "Edward Jones Big 12 Championship".
@@ -102,12 +105,14 @@ BRANDS = [
     "TaxSlayer", "Go Bowling", "Radiance Technologies", "SRS Distribution", "Kinder's", "Union Home Mortgage",
     "StaffDNA", "Scooter's Coffee", "TransPerfect", "DirecTV", "Valero", "Servpro", "SERVPRO", "Ethos", "Lockheed Martin", "EasyPost",
     "Easypost", "Snoop Dogg", "IS4S", "Bad Boy Mowers", "Jimmy Kimmel", "Tony the Tiger", "Dr Pepper", "AT&T",
-    "Prudential", "Air Force Reserve", "Avocados From Mexico",
+    "Prudential", "Air Force Reserve", "Avocados From Mexico", "Freedom Mortgage", "The Onion", "Old El Paso",
+    "Liberty Mutual", "JLab", "AWM", "T. Rowe Price", "State Farm",
     # Golf, tennis
-    "WM", "Mutual of Omaha", "Rolex", "Mubadala", "Western & Southern",
+    "WM", "Mutual of Omaha", "Rolex", "Mubadala", "Western & Southern", "Amgen", "Amundi", "KPMG",
     # UK, Europe and elsewhere
     "Sky Bet", "Gallagher", "Betfred", "cinch", "Vitality", "HSBC", "bp", "Rothesay", "Guinness", "Emirates",
     "Heineken", "Investec", "Vanarama", "Barclays", "Adobe", "Isuzu UTE", "William Hill", "Metro Bank",
+    "BKT", "TotalEnergies", "Longines", "Repco", "WHOOP", "NTT",
 ]
 # Words that are a name only with what's in front: a brand before one of these stays ("ReliaQuest
 # Bowl", "Capital One Arena").

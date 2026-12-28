@@ -124,6 +124,14 @@ export default function Formats() {
     }
   }, [server.data, draft]);
 
+  // "/formats#series", from a listing's history: open on its type. The key changes with every click.
+  const { hash, key } = useLocation();
+  const loaded = !!draft;
+  useEffect(() => {
+    const id = decodeURIComponent(hash.slice(1));
+    if (id && draft?.types.some((t) => t.id === id)) setActiveId(id);
+  }, [loaded, hash, key]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Fresh samples after each build: the preview reads the built guide.
   const [builds, setBuilds] = useState(0);
   useBuildFinished(() => setBuilds((n) => n + 1));

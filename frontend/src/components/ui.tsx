@@ -159,6 +159,29 @@ export function SaveBar({ dirty, where = [], note, problem, save, saving = save.
   );
 }
 
+/** Copy text, also where the browser has no clipboard API: it only gives one to https and localhost,
+ *  and most people open this app at http://<server>:8080. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.appendChild(box);
+    box.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      box.remove();
+    }
+  }
+}
+
 // ------------------------------------------------------------------ formatting
 
 export function fmtDateTime(epoch: number | null | undefined): string {

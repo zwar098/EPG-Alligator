@@ -5,7 +5,7 @@ import ChannelManager from "../components/ChannelManager";
 import DispatcharrForm from "../components/DispatcharrForm";
 import DispatcharrImport from "../components/DispatcharrImport";
 import SourceForm from "../components/SourceForm";
-import { AssignSettings, GuideSettings, MergeSettings, settingsProblem } from "../components/SettingsSections";
+import { AssignSettings, GuideSettings, MergeSettings, cronProblem, settingsProblems } from "../components/SettingsSections";
 import { ErrorNote, Field, SourceStatus, Toggle, useAction, useApi } from "../components/ui";
 import Logo from "../components/Logo";
 
@@ -27,7 +27,12 @@ export default function Setup({ onDone }: { onDone: () => void }) {
   const [{ step, reached }, setProgress] = useState(savedProgress);
   const [restoring, setRestoring] = useState(false);
   const settings = useApi<Settings>("/api/settings");
-  const go = (to: number) => setProgress((p) => ({ step: to, reached: Math.max(p.reached, to) }));
+  const [unsaved, setUnsaved] = useState(false); // channels whose sources were changed and not saved
+  const go = (to: number) => {
+    if (unsaved && !window.confirm("You have unsaved channel changes. Leave this step without saving them?")) return;
+    setUnsaved(false);
+    setProgress((p) => ({ step: to, reached: Math.max(p.reached, to) }));
+  };
   const next = () => go(Math.min(step + 1, STEPS.length - 1));
   const back = () => go(Math.max(step - 1, 0));
   const finish = () => {
@@ -69,7 +74,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
         {!restoring && step === 3 && <SourcesStep onBack={back} onNext={next} />}
         {!restoring && step === 4 && (
           <StepFrame title="Choose channels" text="Tick the Dispatcharr channels that should get a guide. Matching source channels are found automatically; click a channel to check or change them." onBack={back} onNext={next} wide>
-            <ChannelManager compact autoSync />
+            <ChannelManager compact autoSync onDirty={setUnsaved} />
           </StepFrame>
         )}
         {!restoring && step === 5 && (
@@ -222,13 +227,16 @@ function SettingsStep({ title, text, settings, onSaved, onBack, onNext, render, 
       onSaved(s);
       onNext();
     });
+  const problems = settingsProblems(draft).map((p) => p.text);
+  const schedule = cronProblem(draft.build_cron); // said beside the schedule already
   return (
     <StepFrame title={title} text={text}>
       {render(draft, set)}
+      {problems.filter((p) => p !== schedule).map((p) => <span key={p} className="error-text small">{p}</span>)}
       <ErrorNote error={error} />
       <div className="row gap between">
         <button className="btn" onClick={onBack}>Back</button>
-        <button className="btn primary" disabled={busy || settingsProblem(draft) !== null} onClick={save}>
+        <button className="btn primary" disabled={busy || problems.length > 0} onClick={save}>
           Save and continue
         </button>
       </div>

@@ -106,7 +106,7 @@ def reliant_channels(s: Session, src: Source) -> tuple[list[str], int | None]:
     rows = s.execute(
         select(OutputChannel.id, OutputChannel.name, ChannelMapping.source_id)
         .join(ChannelMapping, ChannelMapping.channel_id == OutputChannel.id)
-        .where(OutputChannel.selected.is_(True), OutputChannel.ignored.is_(None))
+        .where(OutputChannel.selected.is_(True), OutputChannel.present.is_(True), OutputChannel.ignored.is_(None))
     ).all()
     by_channel: dict[int, tuple[str, set[int]]] = {}
     for cid, name, sid in rows:

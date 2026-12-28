@@ -7,7 +7,7 @@ picture when the teams aren't known or would show the wrong team). Otherwise eac
 template ("{league}", "{away_team}", or plain text like "nfl"), encoded for the URL here.
 
 The result is a path like "nfl/Bills/Chiefs/thumb.png?logo=true&fallback=true": the game-thumbs
-address from Settings goes in front (Formatter.art_url). `art` None means the type writes its own
+address from Format settings goes in front (Formatter.art_url). `art` None means the type writes its own
 Artwork URL template instead.
 """
 

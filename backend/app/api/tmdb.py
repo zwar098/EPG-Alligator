@@ -20,7 +20,7 @@ def _api(s: Session, key: str | None = None) -> Tmdb:
     values = settings_store.get_all(s)
     key = (key or "").strip() or values.get("tmdb_api_key")
     if not key:
-        raise HTTPException(400, "Add a TMDB API key in Settings first")
+        raise HTTPException(400, "Add a TMDB API key in Settings › TMDB first")
     return Tmdb(key, values.get("tmdb_language") or "en-US")
 
 

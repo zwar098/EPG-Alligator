@@ -193,3 +193,11 @@ def test_a_fight_has_competitors():
     got = {s["rule"]: s for s in h.steps()}
     assert (got["read_game"]["label"], got["read_game"]["note"]) == ("Sport and competitors", "Elif Turhan vs. Alycia Baumgardner.")
     assert got["art"]["text"].endswith("missing one competitor")
+
+
+def test_a_formats_link_opens_the_listings_type():
+    from app import history
+
+    assert history.setting("template", "sports_classics")["to"] == "/formats#sports_classics"
+    assert history.setting("template")["to"] == "/formats"  # the Rules page's, about no one listing
+    assert history.setting("merged", "series")["to"] == "/settings#merging"

@@ -7,7 +7,7 @@ import { ConnectionSettings } from "../components/DispatcharrForm";
 import NotificationSettings from "../components/NotificationSettings";
 import TmdbSettings from "../components/TmdbSettings";
 import { AssignSettings, GuideSettings, LogoSettings, MergeSettings, settingsProblems } from "../components/SettingsSections";
-import { DirtyDot, ErrorNote, Field, PageHeader, SaveBar, Toggle, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { DirtyDot, ErrorNote, Field, PageHeader, SaveBar, Toggle, plural, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
 
 const SECTIONS: [string, string][] = [
   ["dispatcharr", "Dispatcharr"], ["guide", "Guide"], ["merging", "Merging"], ["logos", "Logos"], ["tmdb", "TMDB"],
@@ -41,6 +41,7 @@ export default function Settings() {
   // go along with something else.
   const [edits, setEdits] = useState<Partial<SettingsData>>({});
   const [loginEdited, setLoginEdited] = useState(false);
+  const [imports, setImports] = useState(0); // an import can replace the login: its form starts over
   const save = useAction();
   const [done, setDone] = useState<string | null>(null);
   const saved = settings.data;
@@ -64,6 +65,11 @@ export default function Settings() {
       const guide = edited.some(([id]) => ["guide", "merging", "tmdb"].includes(id));
       setDone(keys.some((k) => REBUILDS.test(k)) ? "Saved. The guide is rebuilding." : guide ? "Saved. The guide uses it from its next rebuild." : "Saved.");
     });
+  const onImported = async () => {
+    await settings.reload();
+    setImports((n) => n + 1);
+    window.dispatchEvent(new Event("epgagg:status"));
+  };
   return (
     <>
       <PageHeader title="Settings" subtitle="Connections, the guide, alerts, login and backups." />
@@ -96,8 +102,8 @@ export default function Settings() {
         <Section id="logos"><LogoSettings s={s} set={set} /></Section>
         <Section id="tmdb"><TmdbSettings s={s} set={set} /></Section>
         <Section id="notifications"><NotificationSettings s={s} set={set} settings={saved} onSaved={settings.setData} /></Section>
-        <Section id="login"><LoginSettings settings={saved} onSaved={settings.reload} onEdited={setLoginEdited} /></Section>
-        <Section id="backup"><BackupSection /></Section>
+        <Section id="login"><LoginSettings key={imports} settings={saved} onSaved={settings.reload} onEdited={setLoginEdited} /></Section>
+        <Section id="backup"><BackupSection onImported={onImported} /></Section>
         <SaveBar
           dirty={dirty}
           where={edited.map(([id]) => link(id))}
@@ -180,10 +186,11 @@ function AutoAssignNow({ settings, reload }: { settings: SettingsData; reload: (
         </button>
       )}
       <span className="muted small">
-        {started ? "Running…" : last ? (last.error ? `Last run failed ${timeAgo(last.at)}: ${last.error}` : `Last run ${timeAgo(last.at)}: ${[
+        {started ? "Running…" : last ? (last.restored !== undefined ? `Previous guides put back ${timeAgo(last.at)}: ${plural(last.restored, "channel")}` : last.error ? `Last run failed ${timeAgo(last.at)}: ${last.error}` : `Last run ${timeAgo(last.at)}: ${[
               last.assigned ? `${last.assigned} newly linked` : "",
               last.already_linked ? `${last.already_linked} already linked` : "",
               last.skipped_existing ? `${last.skipped_existing} kept their own guide` : "",
+              last.not_in_dispatcharr_guide ? `${last.not_in_dispatcharr_guide} not in Dispatcharr's copy yet` : "",
             ].filter(Boolean).join(", ") || "nothing to link"}`) : ""}
       </span>
       {error && <span className="error-text small">{error}</span>}
@@ -191,21 +198,29 @@ function AutoAssignNow({ settings, reload }: { settings: SettingsData; reload: (
   );
 }
 
-function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData; onSaved: () => void; onEdited: (edited: boolean) => void }) {
+function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData; onSaved: () => Promise<void>; onEdited: (edited: boolean) => void }) {
   const [enabled, setEnabled] = useState(settings.auth_enabled);
   const [username, setUsername] = useState(settings.auth_username || "admin");
   const [password, setPassword] = useState("");
-  const { busy, error, run } = useAction();
+  const [confirm, setConfirm] = useState("");
+  const { busy, error, setError, run } = useAction();
   const [done, setDone] = useState(false);
   const dirty = enabled !== settings.auth_enabled || (enabled && (password !== "" || username !== (settings.auth_username || "admin")));
-  useEffect(() => onEdited(dirty), [dirty]);
-  const save = () =>
+  useEffect(() => {
+    onEdited(dirty);
+    if (dirty) setDone(false); // a new change: "Saved" no longer holds
+  }, [dirty]);
+  const save = () => {
+    if (enabled && password !== confirm) return setError("The passwords do not match");
     run(async () => {
       await api.post("/api/auth/configure", { enabled, username, password });
+      await onSaved();
       setPassword("");
+      setConfirm("");
       setDone(true);
-      onSaved();
+      window.dispatchEvent(new Event("epgagg:status")); // Log out comes or goes in the sidebar
     });
+  };
   return (
     <div className="stack">
       <Toggle checked={enabled} onChange={setEnabled} label="Require a login for the web UI" hint="The guide file stays public so Dispatcharr can read it." />
@@ -217,6 +232,11 @@ function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData
           <Field label={settings.auth_enabled ? "New password" : "Password"} hint={settings.auth_enabled ? "Leave blank to keep the current one." : "At least 8 characters."}>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
           </Field>
+          {password !== "" && (
+            <Field label="Confirm password">
+              <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+            </Field>
+          )}
         </div>
       )}
       <ErrorNote error={error} />

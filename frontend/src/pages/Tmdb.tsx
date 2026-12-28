@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Settings, TmdbResult, TmdbTitle, api } from "../api";
+import { useBuildFinished } from "../components/Activity";
 import { Badge, ErrorNote, Modal, PageHeader, timeAgo, useAction, useApi, useDebounced } from "../components/ui";
 
 // What each title in the guide matched on TMDB, and fixing the wrong ones. Fixes are kept and
@@ -24,7 +25,12 @@ export default function Tmdb() {
   const [changed, setChanged] = useState(false);
   const action = useAction();
   const build = useAction();
-  const [built, setBuilt] = useState(false);
+  const [building, setBuilding] = useState<"fixes" | "plain" | null>(null); // from the button here, until it's done
+  useBuildFinished(() => {
+    titles.reload();
+    if (!building) setChanged(false); // a build that came by itself: it has them
+    setBuilding(null);
+  });
 
   const all = titles.data?.titles ?? [];
   const types = useMemo(() => [...new Set(all.flatMap((t) => t.types))].sort(), [all]);
@@ -52,7 +58,7 @@ export default function Tmdb() {
         title="TMDB"
         subtitle="The TMDB match for each show and movie. Fix or block a wrong one; changes apply on the next build."
         actions={
-          <button className="btn" disabled={build.busy} onClick={() => build.run(async () => (await api.post("/api/actions/build"), setBuilt(true), setChanged(false)))}>
+          <button className="btn" disabled={build.busy} onClick={() => build.run(async () => (await api.post("/api/actions/build"), setBuilding(changed ? "fixes" : "plain"), setChanged(false)))}>
             Rebuild guide
           </button>
         }
@@ -63,8 +69,8 @@ export default function Tmdb() {
           TMDB is turned off, so builds don't look anything up. Turn it on in <Link to="/settings#tmdb">Settings</Link>.
         </div>
       )}
-      {changed && !built && <div className="note note-info">Your fixes apply when the guide is next built.</div>}
-      {built && <div className="note note-info">Rebuilding the guide with your fixes.</div>}
+      {changed && <div className="note note-info">Your fixes apply when the guide is next built.</div>}
+      {building && !changed && <div className="note note-info">Rebuilding the guide{building === "fixes" && " with your fixes"}.</div>}
 
       <div className="row gap wrap">
         <div className="seg">

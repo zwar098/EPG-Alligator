@@ -117,5 +117,6 @@ def test_why_a_logo(monkeypatch):
     assert why_not("dark", Resolved("dark", "auto", ranked=("dark",))) == "Automatic uses this: no other is easier to see"
     assert why_not("z", auto, on=False) == "Not used: its source is off"
     assert why_not("z", auto, iptv=True) == "Not used: its sources have a logo"
-    assert why_not("z", Resolved(None, "missing"), iptv=True, fill=False) == "Not used: filling in from iptv-org is off"
+    assert why_not("own", Resolved("own", "auto", via="station")) == "Automatic uses this: the station's own"
+    assert why_not("z", Resolved(None, "missing"), iptv=True, fill=False) == "Not used: “Use iptv-org for missing logos” is off"
     assert why_not("z", auto) == "Not used: a newer version is"

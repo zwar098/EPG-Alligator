@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -33,6 +34,16 @@ ALERT_LIMITS = {
     "alert_down_hours": (0.25, 24 * 14, "Alert after"),
     "alert_guide_left_hours": (1, 24 * 14, "Guide left"),
     "alert_reminder_hours": (0, 24 * 14, "Reminders every"),
+}
+
+# Numbers the Settings page keeps within bounds as they're typed; here one outside them gets the
+# nearest that's allowed, so an older setup file with one still imports: (lowest, highest, whole, label).
+NUMBER_LIMITS = {
+    "guide_past_hours": (0, 48, False, "Past hours to keep"),
+    "dispatcharr_sync_minutes": (5, 7 * 24 * 60, True, "Check for channel changes"),
+    "title_similarity": (1, 100, True, "How alike titles must be"),
+    "min_overlap": (0.01, 1, False, "How much times must overlap"),
+    "min_gap_fill_minutes": (1, 240, False, "Smallest gap to fill"),
 }
 
 
@@ -149,7 +160,7 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
     if "gamethumbs_base_url" in values:
         url = (values["gamethumbs_base_url"] or "").strip().rstrip("/")
         if url and not url.lower().startswith(("http://", "https://")):
-            raise HTTPException(400, "The game-thumbs URL must start with http:// or https://")
+            raise HTTPException(400, "The game-thumbs address must start with http:// or https://")
         values["gamethumbs_base_url"] = url
     if "tmdb_api_key" in values:
         values["tmdb_api_key"] = (values["tmdb_api_key"] or "").strip()
@@ -186,9 +197,12 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
     if values.get("logo_background", "dark") not in ("dark", "light"):
         raise HTTPException(400, "Logos are for a dark or a light guide")
     if "guide_days" in values:
-        days = float(values["guide_days"])
-        if not 1 <= days <= 21:
-            raise HTTPException(400, "Guide days must be between 1 and 21")
+        if not 1 <= _number(values["guide_days"], "Days ahead") <= 21:
+            raise HTTPException(400, "Days ahead must be between 1 and 21")
+    for key, (low, high, whole, label) in NUMBER_LIMITS.items():
+        if key in values:
+            n = min(max(_number(values[key], label), low), high)
+            values[key] = int(n) if whole or n == int(n) else n
     if "max_parallel_downloads" in values:
         try:
             n = int(values["max_parallel_downloads"])
@@ -209,6 +223,16 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
     if "notify_urls" in values:
         values["notify_urls"] = "\n".join(alerts.urls(values))
     return values
+
+
+def _number(value: Any, label: str) -> float:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        n = float("nan")
+    if not math.isfinite(n) or isinstance(value, bool):
+        raise HTTPException(400, f"{label} must be a number")
+    return n
 
 
 def _saved_timezone() -> str | None:
@@ -364,12 +388,12 @@ def dashboard(request: Request, s: Session = Depends(get_session)):
     ]
     selected = s.scalar(
         select(func.count()).select_from(OutputChannel)
-        .where(OutputChannel.selected.is_(True), OutputChannel.ignored.is_(None))
+        .where(OutputChannel.selected.is_(True), OutputChannel.present.is_(True), OutputChannel.ignored.is_(None))
     ) or 0
     mapped = s.scalar(
         select(func.count(func.distinct(ChannelMapping.channel_id)))
         .join(OutputChannel, OutputChannel.id == ChannelMapping.channel_id)
-        .where(OutputChannel.selected.is_(True), OutputChannel.ignored.is_(None))
+        .where(OutputChannel.selected.is_(True), OutputChannel.present.is_(True), OutputChannel.ignored.is_(None))
     ) or 0
     base = values.get("public_base_url") or str(request.base_url).rstrip("/")
     return {

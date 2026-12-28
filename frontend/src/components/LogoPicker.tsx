@@ -15,9 +15,9 @@ export function logoVia(via: LogoVia | undefined): string | null {
     case "station":
       return "the local station's own logo (\"Use local stations' own logos\")";
     case "prefer_iptv":
-      return "iptv-org's logo, ranked ahead of its sources' (\"Prefer iptv-org's logos\")";
+      return "iptv-org's logo, ranked ahead of its sources' (\"Use iptv-org before your sources\")";
     case "fill":
-      return "iptv-org's logo, since none of its sources has one (\"Fill in missing logos from iptv-org\")";
+      return "iptv-org's logo, since none of its sources has one (\"Use iptv-org for missing logos\")";
     default:
       return null;
   }
@@ -166,7 +166,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
     : data.auto.via === "station"
       ? "Now the station's own, from tv-logos"
     : autoIptv && data.auto.how === "auto"
-      ? "Now iptv-org's: Prefer iptv-org's logos is on"
+      ? "Now iptv-org's: “Use iptv-org before your sources” is on"
       : data.auto.how === "fill"
         ? "Now iptv-org's: none of its sources has one"
         : "None of its sources has one";
@@ -279,8 +279,8 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
 
       <p className="muted small">
         Automatic uses the first logo that loads and is easy to see on a {data.background} guide, going by the order of the channel's sources.
-        {data.auto.via === "station" && " Use local stations' own logos is on, so its station's logo comes first."}
-        {data.prefer_iptv && " Prefer iptv-org's logos is on, so Gracenote logos come first, then iptv-org's, then the rest."}
+        {data.auto.via === "station" && " “Use local stations' own logos” is on, so its station's logo comes first."}
+        {data.prefer_iptv && " “Use iptv-org before your sources” is on, so Gracenote logos come first, then iptv-org's, then the rest."}
       </p>
 
       <section className="stack-sm">
@@ -305,7 +305,11 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         <h4>Your own</h4>
         {own.length > 0 && <div className="logo-grid">{own.map(tile)}</div>}
         <div className="row gap wrap">
-          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = ""; // the same file can be picked again
+            if (f) upload(f);
+          }} />
           <button type="button" className="btn small" disabled={save.busy} onClick={() => file.current?.click()} title="PNG, JPEG, WebP or SVG, up to 2 MB. Used as soon as it's uploaded.">
             Upload and use an image…
           </button>

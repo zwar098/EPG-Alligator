@@ -14,7 +14,7 @@ export function GuideSettings({ s, set }: Props) {
         <Field label="Days ahead" hint="How far ahead the guide reaches (1–21).">
           <input type="number" min={1} max={21} value={s.guide_days} onChange={(e) => set({ guide_days: Number(e.target.value) })} />
         </Field>
-        <Field label="Past hours to keep" hint="Lets players show what is already on.">
+        <Field label="Past hours to keep" hint="Lets players show what is already on (0–48).">
           <input type="number" min={0} max={48} value={s.guide_past_hours} onChange={(e) => set({ guide_past_hours: Number(e.target.value) })} />
         </Field>
         <Field label="Time zone" hint="For rebuild times, which day a game counts as, and times in the guide and in alerts. For example, America/New_York.">
@@ -120,11 +120,12 @@ export function cronProblem(expr: string): string | null {
   return null;
 }
 
-/** What keeps these settings from being saved, if anything (Save is greyed out with it). */
 /** What must be fixed before saving, each with the Settings section it's in. */
 export function settingsProblems(s: Settings): { section: string; text: string }[] {
   const found: [string, string | null][] = [
+    ["dispatcharr", s.dispatcharr_sync_minutes !== undefined && !between(s.dispatcharr_sync_minutes, 5, WEEK) ? `Check for channel changes is every 5 to ${WEEK} minutes.` : null],
     ["guide", s.guide_days !== undefined && !between(s.guide_days, 1, 21) ? "Days ahead is from 1 to 21." : null],
+    ["guide", s.guide_past_hours !== undefined && !between(s.guide_past_hours, 0, 48) ? "Past hours to keep is from 0 to 48." : null],
     ["guide", s.build_cron !== undefined ? cronProblem(s.build_cron) : null],
     ["merging", matchingProblem(s)],
     ["notifications", alertProblem(s)],
@@ -132,10 +133,9 @@ export function settingsProblems(s: Settings): { section: string; text: string }
   return found.flatMap(([section, text]) => (text ? [{ section, text }] : []));
 }
 
-export const settingsProblem = (s: Settings): string | null => settingsProblems(s)[0]?.text ?? null;
-
 const between = (v: number, low: number, high: number) => v >= low && v <= high;
 
+const WEEK = 7 * 24 * 60; // minutes, as the server (system.NUMBER_LIMITS)
 const TWO_WEEKS = 24 * 14; // the most, as the server (system.ALERT_LIMITS)
 function alertProblem(s: Settings): string | null {
   if (s.alert_down_hours !== undefined && !between(s.alert_down_hours, 0.25, TWO_WEEKS)) return `Alert after a source is down for: from 0.25 to ${TWO_WEEKS} hours.`;
@@ -147,6 +147,7 @@ function alertProblem(s: Settings): string | null {
 function matchingProblem(s: Settings): string | null {
   if (s.title_similarity !== undefined && !between(s.title_similarity, 1, 100)) return "How alike titles must be is from 1 to 100%.";
   if (s.min_overlap !== undefined && !between(s.min_overlap, 0.01, 1)) return "How much times must overlap is from 1 to 100%.";
+  if (s.min_gap_fill_minutes !== undefined && !between(s.min_gap_fill_minutes, 1, 240)) return "Smallest gap to fill is from 1 to 240 minutes.";
   return null;
 }
 
@@ -257,7 +258,7 @@ export function MergeSettings({ s, set, advanced }: Props) {
             <input type="number" min={1} max={100} step={5} value={Math.round(s.min_overlap * 100)} onChange={(e) => set({ min_overlap: Number(e.target.value) / 100 })} />
           </Field>
           <Field label="Smallest gap to fill (minutes)" hint="Shorter gaps in the top source stay empty.">
-            <input type="number" min={1} value={s.min_gap_fill_minutes} onChange={(e) => set({ min_gap_fill_minutes: Number(e.target.value) })} />
+            <input type="number" min={1} max={240} value={s.min_gap_fill_minutes} onChange={(e) => set({ min_gap_fill_minutes: Number(e.target.value) })} />
           </Field>
         </div>
       )}
@@ -272,7 +273,7 @@ export function AssignSettings({ s, set, advanced }: Props) {
     <div className="stack">
       {advanced && (
         <Field label="Check for channel changes every (minutes)" hint="Picks up channels you add, rename or remove in Dispatcharr. At least 5.">
-          <input type="number" min={5} value={s.dispatcharr_sync_minutes} onChange={(e) => set({ dispatcharr_sync_minutes: Number(e.target.value) })} />
+          <input type="number" min={5} max={WEEK} value={s.dispatcharr_sync_minutes} onChange={(e) => set({ dispatcharr_sync_minutes: Number(e.target.value) })} />
         </Field>
       )}
       <Field label="This app's address, as Dispatcharr sees it" hint={<>Dispatcharr downloads the guide from <code>{(s.public_base_url || "…").replace(/\/$/, "")}/epg.xml</code>.</>}>

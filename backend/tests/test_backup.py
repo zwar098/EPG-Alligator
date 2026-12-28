@@ -147,7 +147,7 @@ def test_bad_files_and_the_login(tmp_path, app_client):
     a_setup(tmp_path / "b.db")
     data = client.get("/api/backup/export", params={"secrets": True}).json()
     for bad, says in (({"app": "other"}, "isn't an EPG Alligator"), ({**data, "format": 99}, "newer version"),
-                      ({**data, "settings": {"guide_days": 50}}, "Guide days"),
+                      ({**data, "settings": {"guide_days": 50}}, "Days ahead"),
                       ({**data, "sources": [{"name": "A"}, {"name": "A"}]}, "twice")):
         r = client.post("/api/backup/preview", json={"data": bad, "mode": "replace"})
         assert r.status_code == 400 and says in r.json()["detail"], bad

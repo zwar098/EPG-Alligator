@@ -26,17 +26,23 @@ type Loaded = { label: string; data: Record<string, unknown> };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const names = (list: string[]) => (list.length > 4 ? `${list.slice(0, 4).join(", ")} and ${list.length - 4} more` : list.join(", "));
 
-/** Settings › Backup: export, import a file, and the automatic backups. */
-export function BackupSection() {
+/** Settings › Backup: export, import a file, and the automatic backups. `onImported`: the setup changed. */
+export function BackupSection({ onImported }: { onImported: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const files = useApi<BackupFile[]>("/api/backup/files");
+  const importPart = useRef<HTMLDivElement>(null);
+  const restore = (l: Loaded) => {
+    setLoaded(l);
+    importPart.current?.scrollIntoView({ behavior: "smooth" });
+  };
   return (
     <div className="stack-lg">
       <BackupExport />
-      <div className="stack">
+      <div className="stack scroll-to" ref={importPart}>
         <h4>Import</h4>
-        <BackupImport loaded={loaded} onLoaded={setLoaded} />
+        <BackupImport loaded={loaded} onLoaded={setLoaded} onImported={() => (files.reload(), onImported())} />
       </div>
-      <BackupFiles onRestore={setLoaded} />
+      <BackupFiles files={files} onRestore={restore} />
     </div>
   );
 }
@@ -47,7 +53,7 @@ function BackupExport() {
     <div className="stack">
       <h4>Export</h4>
       <p className="muted small">
-        One file with everything you've set up: settings, formats, sources, which channels get a guide and their mappings, and TMDB fixes. Downloaded guide data and caches
+        One file with everything you've set up: settings, rules, formats, sources, channels with their mappings and logos, and TMDB fixes. Downloaded guide data and caches
         aren't included; they're rebuilt.
       </p>
       <Toggle
@@ -66,14 +72,12 @@ function BackupExport() {
   );
 }
 
-function BackupFiles({ onRestore }: { onRestore: (l: Loaded) => void }) {
-  const files = useApi<BackupFile[]>("/api/backup/files");
+function BackupFiles({ files, onRestore }: { files: ReturnType<typeof useApi<BackupFile[]>>; onRestore: (l: Loaded) => void }) {
   const { error, run } = useAction();
   const restore = (f: BackupFile) =>
     run(async () => {
       const data = await api.get<Record<string, unknown>>(`/api/backup/files/${encodeURIComponent(f.name)}`);
       onRestore({ label: `${f.kind === "auto" ? "Daily backup" : "Before an import"}, ${fmtDateTime(f.created)}`, data });
-      window.scrollTo({ top: 0, behavior: "smooth" });
     });
   const list = files.data ?? [];
   return (
@@ -143,7 +147,10 @@ export function BackupImport({
 
   useEffect(() => {
     setPreview(null);
-    if (!loaded) return;
+    if (!loaded) {
+      if (input.current) input.current.value = ""; // the same file can be picked again
+      return;
+    }
     setDone(null);
     check.run(async () => setPreview(await api.post<ImportPreview>("/api/backup/preview", { data: loaded.data, mode })));
   }, [loaded, mode, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -167,7 +174,6 @@ export function BackupImport({
       const r = await api.post<ImportSummary & { safety_copy: string }>("/api/backup/import", { data: loaded!.data, mode, finish_setup: !!finishSetup });
       setDone(r);
       setLoaded(null);
-      if (input.current) input.current.value = "";
       onImported?.(r);
     });
 

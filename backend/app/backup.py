@@ -3,7 +3,7 @@
 An export is one JSON file of what the user set up, keyed so it works on a fresh install too:
 settings (passwords and keys only when asked for), formats, sources (by name), the channels' choices
 and mappings (by Dispatcharr channel id, then uuid, then name; mappings by source name and the
-source's channel id; not channels Dispatcharr no longer has or Settings › Ignored channels hides),
+source's channel id; not channels Dispatcharr no longer has or Channels › Ignored channels hides),
 with the guide Dispatcharr had picked for each before auto-assign (`epg_hint`, which a fresh install
 can't learn: Dispatcharr points at this app by then) and each channel's logo choice (with the
 images uploaded for them, in `logo_files`), and TMDB fixes. Downloaded data, caches and history are left out: the app
@@ -76,7 +76,7 @@ def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
     uploads: set[str] = set()
     for ch in s.scalars(select(OutputChannel).order_by(OutputChannel.number, OutputChannel.name)):
         if not ch.present or ch.ignored or not (ch.selected or ch.mappings or ch.mapping_edited or ch.logo):
-            continue  # gone from Dispatcharr, hidden by Settings › Ignored channels (Teamarr's), or nothing to keep
+            continue  # gone from Dispatcharr, hidden by Channels › Ignored channels (Teamarr's), or nothing to keep
         channels.append({
             "dispatcharr_id": ch.dispatcharr_id, "uuid": ch.uuid, "name": ch.name, "selected": bool(ch.selected),
             "manual": bool(ch.mapping_edited),

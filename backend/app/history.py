@@ -179,12 +179,14 @@ def shown(step: dict) -> bool:
     return step.get("r") in RULES and not (step["r"] == "hidden" and set(step["h"]) <= QUIET)
 
 
-def setting(rule: str) -> dict | None:
-    """Where the rule is changed: {"label", "to"}, or None when it's always on."""
+def setting(rule: str, type_id: str | None = None) -> dict | None:
+    """Where the rule is changed: {"label", "to"}, or None when it's always on. `type_id`: the
+    listing's content type, which the Formats page then opens on."""
     found = SETTINGS.get(RULES[rule].setting or "")
     if not found:
         return None
-    return {"label": found[0], "to": f"{found[1]}#{rule}" if found[1] == "/rules" else found[1]}
+    at = rule if found[1] == "/rules" else type_id if found[1] == "/formats" else None
+    return {"label": found[0], "to": f"{found[1]}#{at}" if at else found[1]}
 
 
 def replay(merged: dict, steps: list[dict]) -> dict:
@@ -342,7 +344,7 @@ class History:
         label = "Sport and competitors" if s["r"] == "read_game" and x.get("fight") else LABELS[s["r"]]
         return {
             "rule": s["r"], "label": label, "name": rule.name, "text": text, "note": note, "changes": self._changes(c),
-            "setting": setting(s["r"]),
+            "setting": setting(s["r"], (self.d.get("_out") or {}).get("_type")),
             "tried": x.get("tried") or [],
         }
 

@@ -151,7 +151,8 @@ def wanted_channel_ids(source_id: int) -> set[str]:
 def guide_window() -> tuple[int, int]:
     with session_scope() as s:
         days = float(settings_store.get(s, "guide_days") or 7)
-        past = float(settings_store.get(s, "guide_past_hours") or 6)
+        past = settings_store.get(s, "guide_past_hours")
+        past = 6.0 if past is None else float(past)  # 0 is a choice too
     now = int(time.time())
     return now - int(past * 3600), now + int(days * 86400)
 

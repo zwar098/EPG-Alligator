@@ -12,7 +12,7 @@ logo, or one of:
 - {"kind": "url", "url"} / {"kind": "iptv", "url"}: an address typed in, or one of iptv-org's.
 - {"kind": "none"}: no logo.
 
-With "Fill in missing logos" on, a channel left without one by its sources gets iptv-org's
+With "Use iptv-org for missing logos" on, a channel left without one by its sources gets iptv-org's
 (https://github.com/iptv-org/database, public domain), matched by the sources' channel ids
 ("ESPN.us") or, failing that, by name within the channel's country. The list is downloaded once a
 day (refresh_iptv) and kept in IPTV_DIR.
@@ -98,8 +98,8 @@ class Resolved:
     # The logo setting that gave it in place of the source's own: "newest" or "newest_dark" (Use the
     # newest Gracenote logos: its newest design, or the newest made for dark backgrounds when that's
     # an older design; "newest_light" with light backgrounds preferred), "station" (Use local
-    # stations' own logos), "prefer_iptv" (Prefer iptv-org's logos) or "fill" (Fill in missing logos
-    # from iptv-org).
+    # stations' own logos), "prefer_iptv" (Use iptv-org before your sources) or "fill" (Use
+    # iptv-org for missing logos).
     via: str | None = None
     ranked: tuple[str, ...] = ()  # automatic: every logo it chose from, best-ranked first
 
@@ -329,6 +329,8 @@ def why_not(url: str, auto: Resolved, *, on: bool = True, iptv: bool = False, fi
     if url == auto.url:
         if not readable(check, light):
             return "Automatic uses this: no other is easier to see"
+        if auto.via == "station":
+            return "Automatic uses this: the station's own"
         return "Automatic uses this: the best-ranked logo" + ("" if auto.ranked[:1] == (url,) else " that's easy to see")
     if not readable(check, light):
         return None
@@ -339,7 +341,7 @@ def why_not(url: str, auto: Resolved, *, on: bool = True, iptv: bool = False, fi
     if station:
         return "Not used: “Use local stations' own logos” is off"
     if iptv:
-        return "Not used: its sources have a logo" if fill or auto.url else "Not used: filling in from iptv-org is off"
+        return "Not used: its sources have a logo" if fill or auto.url else "Not used: “Use iptv-org for missing logos” is off"
     return "Not used: a newer version is"
 
 
