@@ -1029,6 +1029,8 @@ Games, Events, Game Replays, Event Replays and Classics build their artwork with
   `{league}/{away_team|url}/{home_team|url}/…`) get the default setup; any other template of
   the user's own is kept, with the builder off.
 
+- game-thumbs is asked about a type's teams only when its artwork goes by the answers (`checks_thumbs`):
+  Automatic is on, or its own Artwork URL uses `{thumb_path}`.
 - `{thumb_path}` is `league/team/team` for a matchup, the teams in the order `{matchup}` names
   them, since game-thumbs puts the first on the left: "Drake at Michigan State" has Drake on the
   left, "Texas vs. Georgia" and "Arsenal v Chelsea" the home team (`SportsInfo.home_named_first`,

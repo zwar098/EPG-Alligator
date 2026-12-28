@@ -17,8 +17,7 @@ from . import fixes, history, logos, preview, progress, rulebook, search, settin
 from .db import session_scope
 from .fixes import Fixes
 from .formatting import flags, guessing, lists, notetext, sports, sportsort
-from .formatting.formats import ART_TYPES as ART_TYPE_IDS
-from .formatting.formats import uses_thumbs
+from .formatting.formats import checks_thumbs
 from .formatting.formats import Formatter, normalize_formats
 from .ignore import apply_ignore_rules
 from .merge.engine import MergeOptions, Prog, find_outliers, merge_channel
@@ -76,9 +75,6 @@ def merge_options(values: dict) -> MergeOptions:
         description_strategy=values.get("description_strategy") or "priority",
         flag_strategy=values.get("flag_strategy") or "any",
     )
-
-
-ART_TYPES = set(ART_TYPE_IDS)
 
 
 def formatter_inputs(values: dict, formats: dict | None = None) -> dict:
@@ -648,9 +644,8 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         try:
             keys = set()
             for i, (_, _, mp, data, _) in enumerate(ready):
-                # The listings the formatter gives a {thumb_path}: Games, Events and Classics.
-                t = formatter.classify(data, mp.start, mp.stop)
-                if t["id"] in ART_TYPES and uses_thumbs(t):
+                # Only the listings whose artwork goes by the answers.
+                if checks_thumbs(formatter.classify(data, mp.start, mp.stop)):
                     info = espn.with_school_names(sports.parse_sports(
                         data.get("title"), data.get("sub_title"), data.get("categories"), data.get("_league")))
                     wanted = thumbs.wanted(info.league, info.away_team, info.home_team)

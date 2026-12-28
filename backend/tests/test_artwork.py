@@ -1,7 +1,7 @@
 import copy
 
 from app.formatting import artwork
-from app.formatting.formats import KNOWN_VARS, THUMB_ICON, Formatter, normalize_formats, validate_formats
+from app.formatting.formats import KNOWN_VARS, THUMB_ICON, Formatter, checks_thumbs, normalize_formats, validate_formats
 
 T0 = 1_796_400_000
 GAME = {"title": "NBA Basketball", "sub_title": "Lakers at Celtics", "icon": "http://src/poster.jpg", "categories": ["Sports"]}
@@ -109,6 +109,20 @@ def test_game_thumbs_can_be_turned_off_for_a_type():
     fmt()
     games(f)["thumbs"] = True
     assert validate_formats(f)
+
+
+def test_game_thumbs_is_only_asked_when_the_answers_are_used():
+    def asked(art, icon="", **changes):
+        t = {**games(formats_with(art, icon=icon)), **changes}
+        return checks_thumbs(t)
+
+    auto = artwork.default_art()
+    assert asked(auto)
+    assert not asked({**auto, "auto": False})
+    assert not asked(auto, thumbs=False)
+    assert not asked(auto, options={"include_icon": False})
+    assert asked(None, THUMB_ICON) and not asked(None, "{league}/{away_team|url}/{home_team|url}/thumb.png")
+    assert not any(checks_thumbs(t) for t in normalize_formats(None)["types"] if t["id"] in ("movie", "sports_shows"))
 
 
 def test_a_type_saved_before_the_switch():

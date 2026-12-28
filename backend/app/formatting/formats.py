@@ -389,6 +389,14 @@ def uses_thumbs(t: dict) -> bool:
     return t.get("thumbs", True)
 
 
+def checks_thumbs(t: dict) -> bool:
+    """Whether the type's artwork goes by {thumb_path}, so by asking game-thumbs about its teams."""
+    if t.get("id") not in ART_TYPES or not uses_thumbs(t) or not t["options"].get("include_icon"):
+        return False
+    art = t.get("art")
+    return bool(art.get("auto") if art else "thumb_path" in (t["templates"].get("icon") or ""))
+
+
 def format_problems(formats: dict) -> list[dict]:
     """Every problem in the formats, with the type it's in: `type_id`, `type`, `field` (None for
     the type itself) and `message`; `text` is the one-line form, "Games › artwork: …"."""
@@ -726,10 +734,8 @@ class Formatter:
 
     def _record_art(self, steps: list, t: dict, values: dict, d: dict, icon: str | None) -> None:
         """The step that chose the picture, with the names game-thumbs was asked for."""
-        art = t.get("art")
         path = values.get("thumb_path")
-        thumb = bool(self.art_base and t["id"] in ART_TYPES and uses_thumbs(t) and values.get("league") and t["options"].get("include_icon")
-                     and (art.get("auto") if art else "thumb_path" in (t["templates"].get("icon") or "")))
+        thumb = bool(self.art_base and values.get("league") and checks_thumbs(t))
         shown = "none" if not icon else "source" if icon == d.get("icon") else "own"
         if thumb and path and icon and f"/{path}/" in icon:
             shown = "matchup" if "/" in path else "league"

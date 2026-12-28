@@ -44,6 +44,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Fixed
 
+- Turning off Automatic league and teams for a content type now stops the app asking game-thumbs about its teams.
 - The Formats page fits the screen on phones.
 - Saving one section of Settings no longer discards unsaved changes in the others, and picking another channel no longer
   discards changes to the last one's sources. Leaving Settings, Sources or Channels with unsaved changes asks first.
