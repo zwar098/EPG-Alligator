@@ -3,7 +3,7 @@
 A big game is often on several channels at once, and a source may name its teams on some of them
 only: "CFP Quarterfinal at the Chick-fil-A Peach Bowl" is "BYU vs. Georgia" on ESPN and has no
 subtitle on ESPN2. A sports listing without a subtitle gets it from a listing with the same title
-that starts about when it does.
+that starts about when it does. A bowl is played once, so its replays get them too, from the game.
 
 The title must be one event's, or the teams would be a guess: it has a word such as "Bowl" or
 "Final", and every listing in the guide with that title that names teams names the same two. "NFL
@@ -20,6 +20,8 @@ from . import espn
 
 WINDOW = 30 * 60  # how far apart the two listings may start
 WORDS = ("Bowl", "Final", "Quarterfinal", "Semifinal", "Championship", "Playoff", "Cup", "Classic", "Round", "Game")
+REPLAY_AFTER = 3 * 3600  # a listing this long after the game started is a replay of it
+_ONCE = re.compile(r"\bbowl\b", re.I)
 _EVENT = re.compile(r"\b(?:bowl|(?:quarter|semi)?-?finals?|championship|playoffs?|cup|classic|round|game)\b", re.I)
 
 
@@ -55,6 +57,8 @@ def find_teams(listings: list[tuple[int, int, dict]]) -> dict[int, tuple[str, li
             continue  # nobody names them, or the title is more than one game's
         for i in empty:
             near = [j for j in teams if abs(listings[j][0] - listings[i][0]) <= WINDOW]
+            if not near and _ONCE.search(listings[i][2]["title"]):
+                near = [j for j in teams if listings[i][0] - listings[j][0] >= REPLAY_AFTER]
             if near:
                 # The plainest: "BYU vs. Georgia" over "SkyCast: BYU vs. Georgia".
                 out[i] = (min((listings[j][2]["sub_title"] for j in near), key=lambda t: (len(t), t)), near)

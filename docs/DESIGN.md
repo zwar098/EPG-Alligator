@@ -673,7 +673,13 @@ Games title pattern, or it names two teams of a league. It then goes, first matc
    event" to any replay, this week's included, so that one also needs a description of an old game
    ("Relive …", "a classic match", "the 2019 play-off final") that names no recent year. Without one
    the listing is a replay, and is marked Repeat.
-   A show's first air date never makes it a classic.
+   A show's first air date never makes it a classic, nor does any date make one of a live listing.
+   The source's date is set aside (`air_date_fits`) when it can't be the game's: an empty date (Dec 31,
+   1969); a series' start date, for a broadcast or series with no episode named ("NFL Football", 2002);
+   a date after the season or year the listing names ("MotoGP Classics | 1994: British GP", 2013); or, on
+   a show of old games that names no year, one over a year old. What the listing says is used instead:
+   a full date in the description ("From Sept. 17, 1996.") within the year named, else the year. The
+   replay check then looks the game up too, as if the source had given no date.
 3. **Events** for a fight (UFC, PFL, boxing): a card is many fights, not one matchup.
 4. **Games** for two sides named, "Teams TBA", or a league's game broadcast ("NBA Basketball",
    "Live: FA Cup Football"), or just the league's name ("Premier League", "EFL Championship":
@@ -728,6 +734,7 @@ are sorted, the build (`flags.previous_showings`) looks at each programme shown 
 (same title, episode and description: last year's "Wisla: Men's HS134" is a different one): a date
 that is the day of an earlier showing that isn't live and doesn't give that date itself is that
 showing's. The listing then takes the earliest date another showing gives (`_played`), or none.
+A show of old games whose dates are mostly its episodes' ("Darts Gold") has none of them used.
 
 Saved formats from before the split keep their Sports settings as Games, and the three new types are added right after it.
 

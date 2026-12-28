@@ -16,6 +16,14 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 - Recent replays are no longer taken for Classics because a source calls them "Classic sport event", which some give to any
   replay. Without a date, that category now needs a description of an old game too; otherwise the listing is a replay.
+- **Classics no longer show the date an archive show first aired as the date the game was played**: "MotoGP Classics | 1994:
+  British GP" said August 27, 2013. The year in the title or description counts over the source's date, and ESPN is then
+  asked for the exact day. With no year to go by, the date is left out. Empty dates no longer show as December 31, 1969.
+- Live and new games with no teams listed ("NFL Football") are no longer Classics because of the date their series began.
+- Leagues that were taken for others: League One Volleyball, the Women's Big Bash and the EFL's "The Championship"
+  play-offs. World Series games in archive shows are MLB.
+- CFP games are recognized as college football whenever they air, and a bowl's replays take its teams from the game when
+  their own listing doesn't name them.
 - College replays and classics whose source gives the date they were played now get the ranks from that day. They were
   left without ranks unless the game was in the last week.
 

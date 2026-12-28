@@ -477,3 +477,72 @@ def test_the_rules_page_tells_the_order():
     f = normalize_formats(None)
     next(t for t in f["types"] if t["id"] == CLASSICS)["rules"].update(enabled=False, seasons=1)
     assert "last season or earlier" in steps(f)[1] and "Classics is off" in steps(f)[1]
+
+
+@pytest.mark.parametrize("title, sub, aired, desc, expected", [
+    # The episode's date gives way to the season or year the title gives...
+    ("MotoGP Classics", "1994: British GP", "2013-08-27", None, "1994"),
+    ("Prem Classics", "2007/08: Fulham v Manchester United", "2020-05-03", "Rewind to 2007.", "2007/08"),
+    # ...or the date or year the description does.
+    ("All-Time Games", "1996: Los Angeles Dodgers at Colorado Rockies", "2020-06-08", "A no-hitter. From Sept. 17, 1996.", "Sep 17, 1996"),
+    ("All-Time Games", "1990: Oakland Athletics at Toronto Blue Jays", None, "From June 29, 1990.", "Jun 29, 1990"),
+    ("FA Cup Classics", "QPR vs Arsenal", "2020-05-15", "2001 FA Cup.", "2001"),
+    # An old-games show that gives neither: no date.
+    ("FA Cup Classics", "Manchester United vs. West Ham United", "2001-05-08", "Fourth round.", None),
+    ("Poker Masters", "Event #8 $15K NL Hold'em Final Table", "1969-12-31", None, None),
+    # Dates that can be the game's stay.
+    ("MotoGP Rewind", "Thai Grand Prix", "2026-03-03", None, "Mar 3, 2026"),
+    ("EFL Cup Retro", "2010: Aston Villa v Manchester United", "2010-02-28", None, "Feb 28, 2010"),
+    ("Prem Classics", "2013/14: Liverpool v Chelsea", "2014-04-27", None, "Apr 27, 2014"),
+    ("NFL Football", "2007 Super Bowl: Giants vs. Patriots", "2008-02-03", None, "Feb 3, 2008"),
+    ("World Cup 2022 Qualifying", "Canada v Panama", "2021-10-13", None, "Oct 13, 2021"),
+    ("NFL Football", "Bills at Jets", "2019-12-29", None, "Dec 29, 2019"),
+])
+def test_an_archive_shows_date_isnt_the_games(title, sub, aired, desc, expected):
+    d = {"title": title, "sub_title": sub, "original_air_date": aired, "year": aired and aired[:4], "desc": desc}
+    assert played_text(d, DEC) == expected
+
+
+def test_a_series_start_date_doesnt_make_a_classic(fm):
+    old = {"original_air_date": "2002-09-07", "year": "2002"}
+    assert kind(fm, "NFL Football", None, ("Series", "Football"), is_new=True, **old) == GAMES
+    assert kind(fm, "NFL Football", None, ("Series", "Football"), previously_shown=True, **old) == GAME_REPLAYS
+    assert kind(fm, "College Basketball", None, ("Basketball",), is_live=True, original_air_date="2008-10-28") == GAMES
+    assert kind(fm, "NFL Football", "Bills at Jets", ("Football",), original_air_date="2002-09-08") == CLASSICS
+    assert kind(fm, "NFL Football", "Bills at Jets", ("Football",), is_live=True, original_air_date="2002-09-08") == GAMES
+
+
+def test_a_leagues_name_and_sport_is_a_game(fm):
+    assert kind(fm, "League One Volleyball", None, ("Volleyball",)) == GAMES
+    assert kind(fm, "FIS World Cup Alpine Skiing", None, ("Skiing",)) == EVENTS
+
+
+def test_a_shows_dates_that_are_mostly_its_episodes():
+    from app.formatting.flags import previous_showings
+
+    def on(title, sub, aired):
+        return {"title": title, "sub_title": sub, "original_air_date": aired}, DEC, "2026-12-03"
+    darts = [on("Darts Gold", f"{y} World Championship: A v B", "2016-12-14") for y in (2007, 2010, 2016)]
+    assert previous_showings(darts) == {2: ""}
+    assert played_text({**darts[2][0], "_played": "", "year": 2016}, DEC) == "2016"
+    # The showing's own day says nothing, so it isn't set aside.
+    ufc = [on("UFC Reloaded", s, a) for s, a in (("UFC 1", "2020-01-01"), ("UFC 2", "2020-01-01"), ("UFC 3", "2026-12-03"))]
+    assert previous_showings(ufc) == {}
+    cups = [on("EFL Cup Retro", f"{y}: A v B", a) for y, a in ((2010, "2010-02-28"), (2011, "2011-02-27"), (2015, "2022-11-22"))]
+    assert previous_showings(cups) == {}
+
+
+@pytest.mark.parametrize("title, sub, cats, league, sport", [
+    ("League One Volleyball", None, ["Volleyball"], "League One Volleyball", "Volleyball"),
+    ("League One", "Bolton v Reading", ["Soccer"], "EFL League One", "Soccer"),
+    ("Women's Big Bash", "Final: Hobart v Perth", ["Cricket"], "Women's Big Bash League", "Cricket"),
+    ("Big Bash", "Hobart v Perth", ["Cricket"], "Big Bash League", "Cricket"),
+    ("EFL", "The Championship Play-Off Final: Aston Villa v Derby County", ["Soccer"], "EFL Championship", "Soccer"),
+    ("CFP Quarterfinal at the Rose Bowl", "Texas vs. Wake Forest", ["Sports"], "NCAA Football", "Football"),
+    ("Postseason Replay", "2026 World Series Game 1: Tampa Bay at Milwaukee Brewers", ["Baseball"], "MLB", "Baseball"),
+    ("Little League World Series", "Game 1: Texas vs. Hawaii", ["Baseball"], None, "Baseball"),
+    ("College World Series", "Texas vs. LSU", ["Baseball"], None, "Baseball"),
+])
+def test_leagues_that_look_like_others(title, sub, cats, league, sport):
+    info = sports.parse_sports(title, sub, cats)
+    assert (info.league_name, info.sport) == (league, sport)

@@ -20,6 +20,8 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from rapidfuzz import fuzz
+
 from .. import config
 from . import espn
 
@@ -202,6 +204,14 @@ def _match(name: str, codes: list[str]) -> set[str]:
 def leagues_of(full: str) -> list[str]:
     """The league codes a team (by its full name) plays in."""
     return [c for c, teams in _teams.items() if full in teams]
+
+
+def is_misspelled(name: str, league: str) -> bool:
+    """Whether the name is one of the league's teams with a slip in it ("Philadephia Phillies")."""
+    if _index is None:
+        _load()
+    key = espn.norm_name(name)
+    return len(key) >= 8 and any(fuzz.ratio(key, espn.norm_name(t)) >= 94 for t in _teams.get(league, ()))
 
 
 def is_full_name(name: str) -> bool:

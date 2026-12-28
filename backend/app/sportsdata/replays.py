@@ -36,6 +36,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from ..formatting.sports import parse_sports
+from ..formatting.sportsort import ARCHIVE as _ARCHIVE, FULL_DATE as _DESC_DATE, MONTHS as _MONTHS, air_date_fits
 from . import espn
 
 log = logging.getLogger(__name__)
@@ -57,11 +58,7 @@ _YEAR = re.compile(r"(?<!\d)(19[5-9]\d|20[0-3]\d)(?!\d)")
 _SHORT_YEAR = re.compile(r"(?<![\w'])'(\d{2})(?![\d/])")  # "PL Greatest: Man City v QPR '12"
 # Shows of old games that may not say which: "PL Retro: Leicester v Man United", "Darts Gold". Their
 # teams' latest meeting is not the game, so without a season they're only marked as repeats.
-_ARCHIVE = re.compile(r"\b(?:retro|classics|greatest|reloaded|revisited|rewind|vault|archives?|flashback|games of the year|"
-                      r"throwback|all-time games|gold(?! cup| medal))\b", re.I)
-# A full date in the description: "From April 15, 2007.", "From Feb. 16, 2008."
-_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-_DESC_DATE = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),\s+((?:19|20)\d{2})\b", re.I)
+# (_ARCHIVE, from sportsort.py.)
 # Day and month, as Sky Sports puts them at the end of a description: "(01.09)" is 1 September.
 _SLASH_DATE = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})/((?:19|20)?\d{2})(?![\d/])")  # "12/09/26"
 _SHORT_DATE = re.compile(r"\((\d{1,2})\.(\d{1,2})\)")
@@ -278,9 +275,10 @@ class ReplayFinder:
         return datetime.fromtimestamp(ts, self.tz).strftime("%Y-%m-%d")
 
     def _source_knows(self, d: dict, start: int) -> bool:
-        """The source gives an original air date before the day it's shown, so trust it."""
+        """The source gives an original air date before the day it's shown, so trust it (unless it
+        can't be the game's: an archive show's episode date)."""
         aired = d.get("original_air_date")
-        return bool(aired) and aired < self._local_date(start)
+        return bool(aired) and aired < self._local_date(start) and air_date_fits(d)
 
     @staticmethod
     def _days_around(start: int, stop: int) -> list[str]:

@@ -433,7 +433,7 @@ class History:
         return f"Matched to the {'movie' if t.get('media') == 'movie' else 'show'} “{t.get('name')}”", ""
 
     def _previous_showing(self, x, c):
-        why = "The source's date is an earlier showing's, not when the event took place."
+        why = "The source's date is an earlier showing's or the episode's, not when the event took place."
         return (f"{self.day(x['played'])}, not the source's date", why) if x.get("played") \
             else ("Source's date ignored", f"{why} No better date is known.")
 

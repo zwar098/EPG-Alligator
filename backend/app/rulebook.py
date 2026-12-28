@@ -324,7 +324,7 @@ def explain(values: dict) -> dict[str, dict]:
     sorting = [
         "Sports Shows, by its words or categories.",
         f"Classics: a game or event played {ago}, or without a date, by its words or categories. The category "
-        "“Classic sport event” needs a description of an old game too."
+        "“Classic sport event” needs a description of an old game too. A year in the title, or in an old-games show's description, counts over the source's date."
         + ("" if classics_on else " Classics is off, so these go to Game Replays or Event Replays."),
         "Events, for a fight card.",
         "Games: two sides, teams not known yet, or a league's broadcast.",
@@ -382,7 +382,8 @@ def explain(values: dict) -> dict[str, dict]:
         "same_event": ([
             "For a sports listing without a subtitle, whose title has a word such as " + ", ".join(f"“{w}”" for w in oneoff.WORDS) + ".",
             "Every listing in the guide with that title that names teams must name the same two, so “NFL Football” is never filled in.",
-            f"The other channel's listing must start within {_time(oneoff.WINDOW)} of it.",
+            f"The other channel's listing must start within {_time(oneoff.WINDOW)} of it. A bowl's replays take them from the "
+            f"game, at least {_time(oneoff.REPLAY_AFTER)} earlier.",
         ],),
         # ---- ESPN
         "college_league": ([
@@ -464,6 +465,7 @@ def explain(values: dict) -> dict[str, dict]:
         "previous_showing": ([
             "Some sources date a rerun with the day of its last showing. A date is taken for that when it's the day of an "
             "earlier, non-live showing of the same show or game that doesn't give that date itself.",
+            "When most dates of a show of old games (“Darts Gold”) are clearly its episodes', none of them are used.",
             "The earliest date another showing gives is used instead. This decides when a game was played, and whether it's a classic.",
         ],),
         "same_episode": ([

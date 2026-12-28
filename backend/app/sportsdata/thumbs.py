@@ -36,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 import httpx
+from rapidfuzz import fuzz
 
 from .. import config
 from ..formatting import countries
@@ -55,6 +56,7 @@ TIMEOUT = 20
 # Cups and the league whose teams (and feeders) cover theirs.
 CUPS = {"engfa": "epl", "engleaguecup": "epl", "engcommunityshield": "epl", "scup": "spfl", "slcup": "spfl",
         "copadelrey": "laliga", "esp.super_cup": "laliga", "ita.super_cup": "seriea", "ksa.super_cup": "ksa.1"}
+EFL = {"championship", "league-one", "league-two"}
 # Words that don't tell teams apart: "Man United" is no "Carlisle United".
 _GENERIC = {"united", "city", "town", "county", "rovers", "athletic", "wanderers", "albion", "fc", "afc", "sc", "cf",
             "the", "of", "state", "university", "college", "club", "st", "saint", "real", "sporting", "football",
@@ -151,6 +153,8 @@ def same_team(name: str, found: dict) -> bool:
     if (school := _COLLEGE_OF.sub("", name)) != name and espn.norm_name(school) in \
             {espn.norm_name(found.get(k) or "") for k in ("city", "name", "shortDisplayName")} - {""}:
         return True
+    if len(ours) >= 8 and fuzz.ratio(ours, theirs[0]) >= 94:
+        return True  # a slip in the listing: "Philadephia Phillies"
     a, b = set(ours.split()), set(theirs[0].split())
     if b and (a <= b or b <= a) and (a & b) - _GENERIC:
         return True
@@ -241,6 +245,8 @@ def _leagues(league: str, away: str, home: str) -> list[str]:
     out += sorted(teamindex.leagues_for(away) & teamindex.leagues_for(home))
     if league in CUPS:
         out.append(CUPS[league])
+    if league in EFL:  # an old game between teams of other divisions now
+        out.append("epl")
     if countries.country(away) and countries.country(home):
         out.append("country")  # national teams a tournament's list lacks: their flags
     return list(dict.fromkeys(out))

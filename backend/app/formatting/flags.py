@@ -39,6 +39,7 @@ import re
 from collections import defaultdict
 
 from .sports import parse_sports
+from .sportsort import ARCHIVE, air_date_fits
 
 # The functions that compare listings take `lenders`, a dict to note in which other listings each
 # result came from (index -> theirs), for the listing's history.
@@ -335,7 +336,7 @@ def classic_repeat(d: dict) -> tuple[dict, list[str]] | None:
 
 def previous_showings(listings: list[tuple[dict, int, str]]) -> dict[int, str]:
     """Listings (data, start, the showing's local day) whose original air date is really an
-    earlier showing's: index -> the `_played` date to use instead, or "" when none is known.
+    earlier showing's, or its episode's: index -> the `_played` date to use instead, or "" when none is known.
 
     Some sources give a rerun the day of its previous showing as its original air date
     ("Games of the Year | 2026: Mariners at Angels", shown at 8 PM dated April 4, then at midnight
@@ -343,6 +344,10 @@ def previous_showings(listings: list[tuple[dict, int, str]]) -> dict[int, str]:
     showing of the same programme (title, episode and description: last year's "Wisla: Men's
     HS134" isn't this year's) that isn't live and doesn't give that date itself. The listing then takes the earliest date another showing gives before its own day (or
     on it, when ESPN dated it), else nothing.
+
+    Also a show of old games whose dates are mostly its episodes' ("Darts Gold" dates matches of
+    2007, 2010 and 2014 in December 2016): none of its dates are taken, though one may happen to
+    be in the right year.
     """
     groups: dict[tuple[str, str, str], list[int]] = defaultdict(list)
     for i, (d, _, _) in enumerate(listings):
@@ -373,4 +378,15 @@ def previous_showings(listings: list[tuple[dict, int, str]]) -> dict[int, str]:
             if echo:
                 dates = [g for j in idx if j != i and (g := good(j)) and g != a]
                 out[i] = min(dates) if dates else ""
+
+    shows: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
+    for i, (d, _, _) in enumerate(listings):
+        if d.get("title") and aired(i) and aired(i) < listings[i][2] and not d.get("_espn_dated") and ARCHIVE.search(d["title"]):
+            shows[d["title"].strip().lower()][(d.get("sub_title") or "").strip().lower()].append(i)
+    for episodes in shows.values():
+        wrong = [e for e, idx in episodes.items() if not all(air_date_fits(listings[i][0]) for i in idx)]
+        if len(wrong) >= 2 and len(wrong) * 2 >= len(episodes):
+            for e, idx in episodes.items():
+                if e not in wrong:
+                    out.update({i: "" for i in idx if not out.get(i)})
     return out

@@ -45,6 +45,12 @@ def test_left_alone(listings):
     assert find_teams(listings) == {}
 
 
+def test_a_bowls_replays_take_its_teams():
+    assert find_teams([on(PEACH, "BYU vs. Georgia"), on(PEACH, at=36 * 60), on(PEACH, at=-300)]) == {1: ("BYU vs. Georgia", [0])}
+    # Other finals may be played more than once.
+    assert find_teams([on("NBA Cup Final", "Knicks vs. Spurs"), on("NBA Cup Final", at=36 * 60)]) == {}
+
+
 def test_sponsors_in_capitals():
     drop = Sponsors().text
     assert drop("CFP Quarterfinal at the VRBO Fiesta Bowl") == "CFP Quarterfinal at the Fiesta Bowl"

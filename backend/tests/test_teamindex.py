@@ -211,9 +211,12 @@ def test_league_from_the_shows_other_listings(shows):
     # Derby are in the Championship now; Man United are in the league the show is about.
     assert parsed("Prem Classics", "Manchester United v Derby County", ("Soccer",))[0] == "epl"
     assert parsed("Elsewhere", "Manchester United v Derby County", ("Soccer",))[0] is None
-    assert parsed("Prem Classics", "Derby v Real Madrid", ("Soccer",))[0] is None  # neither plays in it
-    assert parsed("Prem Classics", "Chelsea v Bruins", ("Soccer",))[0] is None  # not both soccer teams
-    assert parsed("Prem Classics", "Chelsea v Somewhere", ("Soccer",))[0] is None  # an unknown team
+    assert not shows._fits_show_league("epl", "Derby", "Real Madrid", ["Soccer"])  # neither plays in it
+    # A misspelled team.
+    assert shows._fits_show_league("mlb", "New York Yankees", "Arizona Diamonbacks", ["Baseball"])
+    assert not shows._fits_show_league("mlb", "New York Yankees", "Arizona Coyotes", ["Baseball"])
+    assert not shows._fits_show_league("epl", "Derby", "Bruins", ["Soccer"])  # not both soccer teams
+    assert not shows._fits_show_league("epl", "Chelsea", "Somewhere", ["Soccer"])  # an unknown team
     assert parsed("All-Time Games", "Giants at Angels", ("News",))[0] is None
     assert parsed("Once", "Manchester United v Derby County", ("Soccer",))[0] is None  # one listing isn't enough
     assert parse_sports("All-Time Games", "Giants at Angels", ["Series"], hints=False).league is None

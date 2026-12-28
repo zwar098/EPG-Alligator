@@ -7,7 +7,7 @@ pattern, or names two teams and a league. It then goes, first match wins, to:
    "Review"), or one of its categories ("Sports non-event", "Sports talk").
 2. Classics: a game or event (two sides, a fight, or an Events word or category) played at least
    N seasons ago (a setting on Classics, 2: before last season), by the date the replay check
-   found (or the source gave). When no date is known: a Classics word ("All-Time", "Retro") or
+   found (or the source gave, unless the listing's own words say otherwise). When no date is known: a Classics word ("All-Time", "Retro") or
    category; "Classic sport event" only with a description that speaks of an old game too, since
    some sources give it to any replay (this week's Test cricket).
 3. Events: a fight (UFC, PFL, boxing): a card is many fights, not one matchup.
@@ -32,7 +32,7 @@ current Premier League season 2026/27.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone, tzinfo
+from datetime import date, datetime, timedelta, timezone, tzinfo
 
 from .sports import _COMBAT, TOURNAMENT_LEAGUES, _find_league, parse_sports
 
@@ -92,6 +92,13 @@ _YEAR = re.compile(r"(?<![\d/])((?:19[5-9]|20[0-3])\d)(?![\d/])")
 _FROM_YEAR = re.compile(r"\bfrom (?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?((?:19[5-9]|20[0-3])\d)\b", re.I)
 # "EFL 15/16: Huddersfield v Reading", "SPFL 2017/18", "EFL P/O 99-00": a season, by its two years.
 _SEASON = re.compile(r"(?<![\d/-])((?:19|20)?\d\d)[/-](\d\d)(?![\d/-])")
+# Shows of old games, whose air date is often the episode's: "MotoGP Classics", "Darts Gold".
+ARCHIVE = re.compile(r"\b(?:retro|classics|greatest|reloaded|revisited|rewind|vault|archives?|flashback|games of the year|"
+                     r"throwback|all-time games|gold(?! cup| medal))\b", re.I)
+# A full date in a description: "From April 15, 2007.", "From Feb. 16, 2008."
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+FULL_DATE = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),\s+((?:19|20)\d{2})\b", re.I)
+_NO_DATE = ("1969-12-31", "1970-01-01")  # an empty date, read as the computer's day zero
 # "Quarterfinal: Teams TBA", "TBA vs. TBA": a game whose teams aren't known yet.
 _TEAMS_TBA = re.compile(r"\bteams? (?:TBA|TBD)\b|\b(?:TBA|TBD) (?:vs\.?|v|at|@) (?:TBA|TBD)\b", re.I)
 # "NBA Basketball", "Premier League Soccer", "College Football": a league's game broadcast.
@@ -148,6 +155,57 @@ def showing_day(start: int | None, tz: tzinfo | None = None) -> date:
     return datetime.fromtimestamp(start, tz or timezone.utc).date() if start else date.today()
 
 
+def _told_when(d: dict) -> tuple[date, date, int, date | None] | None:
+    """When a listing's own words say its game was played: (first day, last day, year, and the day
+    itself when the description gives it). From a season or single year in the title or subtitle
+    ("2007/08: Fulham v Manchester United", "1994: British GP"), or for a show of old games in the
+    description ("2001 FA Cup."). A year may start in December ("2016 World Darts Championship")
+    and end in February (the 2007 NFL season's Super Bowl)."""
+    text = " ".join(x for x in (d.get("title"), d.get("sub_title")) if x)
+    desc = d.get("desc") or ""
+    archive = bool(ARCHIVE.search(text))
+    found = None
+    for source in (text, desc) if archive else (text,):
+        if season := season_label(source):
+            found = date(season[0], 7, 1), date(season[0] + 1, 7, 31), season[0]
+        elif len(years := {int(y) for y in _YEAR.findall(source)}) == 1:
+            year = years.pop()
+            found = date(year - 1, 12, 1), date(year + 1, 2, 28), year
+        if found:
+            break
+    if not found:
+        return None
+    days = set()
+    for month, day, year in FULL_DATE.findall(desc):
+        try:
+            days.add(date(int(year), MONTHS.index(month[:3].lower()) + 1, int(day)))
+        except ValueError:
+            continue
+    day = days.pop() if len(days) == 1 else None
+    return *found, day if day and found[0] <= day <= found[1] else None
+
+
+def air_date_fits(d: dict, today: date | None = None) -> bool:
+    """Whether the source's original air date can be the day the game shown was played. Not an empty
+    date (Dec 31, 1969); nor, with no episode named, the day a series began ("NFL Football", 2002);
+    nor one after the year the listing itself gives ("MotoGP Classics | 1994: British GP", 2013);
+    nor an old-games show's from over a year before `today` when it gives no year, as it's likely the
+    episode's ("MotoGP Rewind" shows this season's races days after them)."""
+    aired = d.get("original_air_date")
+    if not isinstance(aired, str) or len(aired) < 10 or d.get("_espn_dated"):
+        return True
+    if aired[:10] in _NO_DATE:
+        return False
+    cats = {c.lower() for c in d.get("categories") or []}
+    if not d.get("sub_title") and (is_broadcast(d.get("title")) or ("series" in cats and "special" not in cats)):
+        return False
+    if told := _told_when(d):
+        return aired[:10] <= told[1].isoformat()
+    if not ARCHIVE.search(" ".join(x for x in (d.get("title"), d.get("sub_title")) if x)):
+        return True
+    return aired[:10] >= ((today or date.today()) - timedelta(days=365)).isoformat()
+
+
 def played_on(d: dict, today: date | None = None) -> tuple[date | None, int | None]:
     """When the game shown was played: (the date, or None; else the year, or None).
 
@@ -156,10 +214,16 @@ def played_on(d: dict, today: date | None = None) -> tuple[date | None, int | No
     title ("MotoGP Rewind: Valencia 2026") is used instead. A replay ESPN dated (`_espn_dated`)
     may be from that same day. The build may set `_played` (`mark_previous_showings`): the date
     another showing of the programme gives, or "" when the air date is only a previous showing's.
+    A date that can't be the game's (`air_date_fits`) gives way to what the listing says.
     """
+    fits = air_date_fits(d, today)
     known = d.get("_played")
     aired = d.get("original_air_date") if known is None else known
     trusted = bool(known) or bool(d.get("_espn_dated"))
+    if not fits and not known:
+        aired = None
+    if known == "" and str(d.get("year") or "")[:4] == str(d.get("original_air_date") or "")[:4]:
+        fits = False  # the year is of the date set aside
     if isinstance(aired, str) and len(aired) >= 10:
         try:
             played = date.fromisoformat(aired[:10])
@@ -170,9 +234,12 @@ def played_on(d: dict, today: date | None = None) -> tuple[date | None, int | No
         else:
             aired = "today"
     try:
-        year = int(str(d["year"])[:4]) if d.get("year") else None
+        year = int(str(d["year"])[:4]) if d.get("year") and fits else None  # it goes with the date
     except ValueError:
         year = None
+    told = _told_when(d)
+    if told and told[3] and (today is None or told[3] < today):
+        return told[3], None  # "From Sept. 17, 1996."
     # The year of the showing, from a source that also gave the showing as the air date: no help.
     if year and not (aired == "today" and today and year == today.year):
         return None, year
@@ -182,6 +249,8 @@ def played_on(d: dict, today: date | None = None) -> tuple[date | None, int | No
     years = {int(y) for y in _YEAR.findall(text)}
     if len(years) == 1:
         return None, years.pop()
+    if told:
+        return None, told[2]
     years = {int(y) for y in _FROM_YEAR.findall(d.get("desc") or "")}
     return (None, years.pop()) if len(years) == 1 else (None, None)
 
@@ -320,10 +389,13 @@ class SportsSorter:
             found = sorted(cats & self.cats[tid])
             return found[0] if found else None
 
+        # "NBA Basketball"; a league without art or ESPN only with its sport ("League One Volleyball").
+        named_only = bool(info.league or info.league_name and _BROADCAST.search(d.get("title") or "")) and \
+            is_broadcast(d.get("title"))
         # A game (two sides, or a league's game with the teams not named) or else an event: which
         # replays type it goes to.
         game = info.league not in _COMBAT and (
-            teams or bool(_TEAMS_TBA.search(text)) or bool(info.league and is_broadcast(d.get("title"))))
+            teams or bool(_TEAMS_TBA.search(text)) or named_only)
         if want:
             game = want == GAMES
         if not want and (w := word(SHOWS)):
@@ -337,7 +409,8 @@ class SportsSorter:
         event_word, event_cat = word(EVENTS), cat(EVENTS)
         # A date only says "classic" for a game or event: a show's first air date says nothing.
         competition = want or teams or info.league in _COMBAT or event_word or event_cat
-        old = is_old(d, start, info.league, self.classic_seasons, self.tz) if competition else None
+        # Nor does it for a live one ("College Basketball", dated the day the series began).
+        old = is_old(d, start, info.league, self.classic_seasons, self.tz) if competition and not d.get("is_live") else None
         if old:
             played, year = played_on(d, showing_day(start, self.tz))
             ago = "before last season" if self.classic_seasons == 2 else f"{self.classic_seasons} or more seasons ago"
@@ -358,7 +431,7 @@ class SportsSorter:
             return GAMES, f"two sides: {info.away_team} and {info.home_team}", game
         if _TEAMS_TBA.search(text):
             return GAMES, "a game, teams not known yet", game
-        if info.league and is_broadcast(d.get("title")):
+        if named_only:
             return GAMES, f"a {info.league_name} game broadcast", game  # "NBA Basketball", teams not listed (yet)
         if event_word:
             return EVENTS, f"“{event_word}” in the title", game

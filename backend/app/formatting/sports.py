@@ -45,6 +45,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("the100w", "The Hundred (Women's)", r"\bThe Hundred\b.*\bWomen'?s\b"),
     ("the100m", "The Hundred", r"\bThe Hundred\b"),
     ("ipl", "Indian Premier League", r"\bIPL\b|Indian Premier League"),
+    ("", "Women's Big Bash League", r"Women'?s Big Bash|\bWBBL\b|\bBig Bash\b.*\bWomen'?s\b"),
     ("bbl", "Big Bash League", r"\bBig Bash\b|\bBBL\b"),
     ("psl", "Pakistan Super League", r"Pakistan Super League|\bPSL\b"),
     ("sa20", "SA20", r"\bSA20\b"),
@@ -71,7 +72,9 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("sl2", "Scottish League Two", r"Scottish League (?:Two|2)\b"),
     ("spfl", "Scottish Premiership", r"Scottish Prem\w*|\bSPFL\b"),
     # English football below the Premier League.
-    ("championship", "EFL Championship", r"\bC'Ship\b|\bEFL CShip\b|EFL Championship|Sky Bet Championship"),
+    ("championship", "EFL Championship", r"\bC'Ship\b|\bEFL CShip\b|EFL Championship|Sky Bet Championship"
+                                         r"|\bEFL\b.*\bThe Championship\b"),
+    ("", "League One Volleyball", r"\bLeague One Volleyball\b|\bLOVB\b"),
     ("league-one", "EFL League One", r"\bLeague (?:One|1)\b"),
     ("league-two", "EFL League Two", r"\bLeague (?:Two|2)\b"),
     ("engleaguecup", "EFL Cup", r"\bEFL Cup\b|Carabao Cup|\bLeague Cup\b"),
@@ -83,14 +86,17 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("nfl", "NFL", r"\bNFL\b"),
     ("ufl", "UFL", r"\bUFL\b"),
     ("cfl", "CFL", r"\bCFL\b|Canadian Football"),
-    ("mlb", "MLB", r"\bMLB\b|Major League Baseball"),
+    # The World Series, but not Little League's or college's. (The match is empty, so "World Series"
+    # isn't taken for the league's name.)
+    ("mlb", "MLB", r"\bMLB\b|Major League Baseball|^(?!.*\b(?:college|little league|youth|NCAA|softball)\b)"
+                   r"(?=.*\bWorld Series\b)(?=.*\bbaseball\b)"),
     ("milb", "MiLB", r"\bMiLB\b|Minor League Baseball"),
     ("nhl", "NHL", r"\bNHL\b"),
     ("ahl", "AHL", r"\bAHL\b"),
     ("pwhl", "PWHL", r"\bPWHL\b"),
     ("ncaaw", "NCAA Women's Basketball", r"women'?s college basketball|NCAA women'?s basketball"),
     ("ncaam", "NCAA Men's Basketball", r"college basketball|NCAA (?:men'?s )?basketball|march madness|\bNCAAB\b"),
-    ("ncaaf", "NCAA Football", r"college football|NCAA football|\bNCAAF\b"),
+    ("ncaaf", "NCAA Football", r"college football|NCAA football|\bNCAAF\b|\bCFP\b"),
     ("ncaabb", "NCAA Baseball", r"college baseball"),
     ("ncaawh", "NCAA Women's Hockey", r"women'?s college hockey"),
     ("ncaah", "NCAA Hockey", r"college hockey"),
@@ -117,7 +123,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("ksa.super_cup", "Saudi Super Cup", r"Saudi Super ?Cup"),
     ("ksa.1", "Saudi Pro League", r"Saudi (?:Pro )?League|Roshn Saudi"),  # ESPN league id
     ("usa.nwsl", "NWSL", r"\bNWSL\b"),  # ESPN league id; game-thumbs looks those up directly
-    ("epl", "English Premier League", r"(?<!Welsh )(?<!Irish )Premier League(?! Darts)|\bEPL\b|\bPL\b"),
+    ("epl", "English Premier League", r"(?<!Welsh )(?<!Irish )Premier League(?! Darts)|\bEPL\b|\bPL\b|\bPrem Classics\b"),
     ("uefa", "UEFA Champions League", r"Champions League|\bUCL\b"),
     ("europa", "UEFA Europa League", r"Europa League|\bUEL\b"),
     ("segunda", "Segunda División", r"Segunda Divisi[oó]n|La ?Liga ?2\b|LaLiga Hypermotion"),
@@ -806,6 +812,7 @@ _SPORT_OF_NAME = {
     "Women's Six Nations": "Rugby", "Women's Rugby World Cup": "Rugby", "Rugby Nations Championship": "Rugby",
     "Rugby League World Cup": "Rugby League", "TGL": "Golf", "EFL": "Soccer", "FIFA Youth World Cup": "Soccer",
     "International Friendly": "Soccer", "Women's International Friendly": "Soccer",
+    "Women's Big Bash League": "Cricket", "League One Volleyball": "Volleyball",
     "United Cup": "Tennis", "IIHF World Junior Championship": "Hockey",
 }
 # Sports named in categories, or failing those in the title: the first that fits wins.
@@ -922,6 +929,7 @@ def _fits_show_league(code: str, away: str, home: str, categories: list[str] | N
         return False
     sport = _SPORT.get(code, "soccer")
     leagues = [teamindex.leagues_for(away), teamindex.leagues_for(home)]
+    leagues = [found or ({code} if teamindex.is_misspelled(t, code) else found) for t, found in zip((away, home), leagues)]
     if not all(any(_SPORT.get(c, "soccer") == sport for c in found) for found in leagues):
         return False
     return any(code in found for found in leagues)
