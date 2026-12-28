@@ -75,6 +75,22 @@ def shorter_names(name: str) -> list[str]:
     return out
 
 
+_ANNUAL = re.compile(r"^(?:the\s+)?\d+(?:st|nd|rd|th)\s+annual\s+", re.I)
+_EDITION = re.compile(r"\s+(?:19|20)\d\d$")
+
+
+def without_edition(name: str) -> str | None:
+    """A yearly special's name without its year or number: "New Year's Rockin' Eve 2027", "32nd
+    Annual Critics Choice Awards". None when it has neither, or one word would be left."""
+    short = _EDITION.sub("", _ANNUAL.sub("", name.strip())).strip()
+    return short if short != name.strip() and len(norm(short).split()) >= 2 else None
+
+
+def without_accents(name: str) -> str:
+    """'Cristina Pérez' -> 'Cristina Perez': TMDB's search can miss a name over its accents."""
+    return "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+
+
 def host(name: str) -> str:
     """The host a title names: 'Comics Unleashed With Byron Allen' -> 'Byron Allen'."""
     m = _HOST.search(name.split(":", 1)[0])

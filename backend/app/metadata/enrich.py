@@ -186,22 +186,59 @@ class Enricher:
                                  and matching.film_fits(f.get("runtime"), t.minutes))
                 if film:
                     t.media, t.match = "movie", film
+            if not t.match:
+                t.match = self.find_otherwise(t)
         t.status = "matched" if t.match else "not_found"
 
+    def find_otherwise(self, t: Title) -> dict | None:
+        """More ways to look for a title the search has nothing for, surest first. Each still needs a
+        name that's exactly the same."""
+        plain = matching.without_accents(t.name)
+        if plain != t.name and (found := self.find(t, t.media, plain)):
+            return found
+        if t.media != "tv":
+            return None
+        if t.types == {"kids"} and len(matching.norm(t.name).split()) >= 3:
+            # Many kids' shows are dubbed (Miraculous is French). Elsewhere, another language's show
+            # is mostly another show with the same name (an Iranian "Die Hard").
+            if found := self.find(t, "tv", plain, only=True, language=""):
+                return found
+        short = matching.without_edition(plain)
+        if short and (found := self.find(t, "tv", short, only=True)):
+            return found
+        for name in filter(None, (plain, short)):
+            if found := self.by_other_name(t, name):
+                return found
+        return None
+
+    def by_other_name(self, t: Title, name: str) -> dict | None:
+        """The show TMDB files under another name: its US one, or an older one ("Judge Mathis" is now
+        "Mathis Court"). It has to have been on the air when the listings say."""
+        lang, want = self.api.lang, matching.forms(name)
+        found = [c for c in self.api.search("tv", name)[:5] if not lang or not c.get("language") or c["language"] == lang]
+        for c in found:
+            if any(matching.forms(n) & want for n in self.api.other_names(c["id"])):
+                show = self.api.details("tv", c["id"])
+                if show and matching.airs_then(show, t.latest, t.new, date.today().isoformat()):
+                    return show
+        return None
+
     def find(self, t: Title, media: str, name: str | None = None, only: bool = False,
-             accept: Callable[[dict], bool] | None = None) -> dict | None:
+             accept: Callable[[dict], bool] | None = None, language: str | None = None) -> dict | None:
         """The details of the first of up to four candidates that was on the air when the listings
         say, else of the first candidate. The dates only choose between shows of the same name:
         TMDB's end dates go stale ("Open House NYC" ended in 2008 there) and sources mark reruns
         new, so they never rule out the only one. `only`: there must be just one by that name.
         `accept`: a candidate must pass it (a film tried for a TV title has to fit the time slot),
-        and only one film may: three "Women on the Move" documentaries are a guess, not a match."""
+        and only one film may: three "Women on the Move" documentaries are a guess, not a match.
+        `language`: in place of the setting's; "" takes any."""
+        language = self.api.lang if language is None else language
         name = name or t.name
         year = t.year if media == t.media else None
 
         def ranked(search_year):
             found = self.api.search(media, name, search_year)
-            return matching.ranked(found, name, media, year, t.country, self.api.region, self.api.lang)
+            return matching.ranked(found, name, media, year, t.country, self.api.region, language)
 
         cands = ranked(year)
         if not cands and year and media == "movie":

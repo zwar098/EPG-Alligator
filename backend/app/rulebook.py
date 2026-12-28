@@ -451,6 +451,8 @@ def explain(values: dict) -> dict[str, dict]:
         "tmdb_fill": ([
             "The title must be the same as TMDB's. Between shows with the same name, one from the listing's or your language "
             "setting's country wins, then the more popular one. A show must have been on the air when its episode first aired.",
+            "A title that isn't found is also tried without a year or “32nd Annual”, without accents, and by the show's other "
+            "names on TMDB. Kids' shows may be made in another language.",
             "TMDB's details " + ("replace the sources' for a matched episode, as set in Settings."
                                  if values.get("tmdb_prefer_details") else "only fill what the sources left empty."),
             f"Up to {tmdb.CAST} cast members are kept. A score needs at least 20 votes.",

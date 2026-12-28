@@ -1272,6 +1272,15 @@ listings have no season, episode or episode title, it's tried as a film that fit
 (60% of it up to all of it, for the ads), that TMDB describes, and that is the only such film
 by that name (three "Women on the Move" documentaries are a guess): TMDB files holiday specials ("Rudolph the Red-Nosed
 Reindeer", 47 minutes in an hour) and the odd film in Other ("Die Hard" on ABC) as films.
+
+A title still not found is looked for in four more ways, each needing exactly the same name
+(`find_otherwise`): without accents in the search; in Kids, in any language, for a name of three
+words or more that only one show has (many are dubbed); without a yearly special's year or number
+("... 2027", "32nd Annual ..."), when only one show has what's left; and by TMDB's other names for
+the first five results, in English-speaking countries ("The Great British Baking Show"), for a
+show on the air when the episode first aired. Tried and left out: dropping other words
+("Inside Edition Weekend", "CBS Presents ..."), which finds little and guesses more.
+
 Listings are grouped by title, so a build asks once per show: "Show - Episode" titles count
 as the show (once matched, the title becomes the show and the episode goes in the subtitle,
 where local stations leave it empty or say it again; with no numbers or air date, the episode

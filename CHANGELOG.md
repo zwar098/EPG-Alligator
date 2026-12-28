@@ -6,6 +6,13 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Changed
+
+- **More TMDB matches**, for titles the search used to miss: yearly specials ("New Year's Rockin' Eve 2027", "32nd
+  Annual Critics Choice Awards"), shows TMDB files under another name ("The Great British Baking Show"), names with
+  accents, and dubbed kids' shows ("Miraculous: Tales of Ladybug and Cat Noir"). Titles that already matched stay as
+  they were.
+
 ## [0.6.0] - 2026-12-27
 
 Logos: change one from the guide, local stations' own logos, and logos for light backgrounds.

@@ -43,6 +43,17 @@ SHOWS = {
          "overview": "A kids cooking show.", "seasons": []},
     23: {"id": 23, "name": "Foul Play with Anthony Davis", "first_air_date": "2026-01-01", "origin_country": ["US"],
          "popularity": 1, "overview": "Basketball talk.", "seasons": []},
+    30: {"id": 30, "name": "Rockin' New Year", "first_air_date": "1972-12-31", "last_air_date": "2025-12-31", "in_production": True,
+         "origin_country": ["US"], "popularity": 9, "overview": "Live from Times Square.", "seasons": []},
+    31: {"id": 31, "name": "Great Bake Off", "first_air_date": "2010-08-17", "last_air_date": "2016-10-26", "in_production": False,
+         "origin_country": ["GB"], "popularity": 13, "overview": "On the BBC.", "seasons": [], "aka": [("US", "Great Baking Show")]},
+    32: {"id": 32, "name": "Great Bake Off", "first_air_date": "2017-08-29", "last_air_date": "2026-11-25", "in_production": True,
+         "origin_country": ["GB"], "popularity": 10, "overview": "On Channel 4.", "seasons": [],
+         "aka": [("US", "Great Baking Show"), ("FR", "Le Grand Gateau")]},
+    33: {"id": 33, "name": "Court with Cristina Perez", "first_air_date": "2012-09-17", "origin_country": ["US"],
+         "popularity": 1, "overview": "Small claims.", "seasons": []},
+    34: {"id": 34, "name": "Tales of Ladybug and Cat", "original_language": "fr", "first_air_date": "2015-10-19",
+         "origin_country": ["FR"], "popularity": 99, "overview": "Two teenagers in Paris.", "seasons": []},
     9: {"id": 9, "name": "Morning Report", "original_name": "Morning Report", "first_air_date": "2010-01-01",
         "origin_country": ["US"], "popularity": 3, "overview": "The news.", "genres": [{"name": "News"}], "seasons": []},
 }
@@ -80,12 +91,15 @@ class FakeTmdb:
         if parts[0] == "search":
             q = params["query"].lower()
             table = SHOWS if parts[1] == "tv" else MOVIES
-            found = [r for r in table.values() if q in (r.get("name") or r.get("title")).lower()]
+            found = [r for r in table.values() if q in (r.get("name") or r.get("title")).lower()
+                     or any(q in n.lower() for _, n in r.get("aka", []))]
             if parts[1] == "movie" and params.get("year"):
                 found = [r for r in found if r["release_date"].startswith(str(params["year"]))]
             return {"results": found}
         if parts[0] == "tv" and len(parts) == 2:
             return SHOWS.get(int(parts[1]))
+        if parts[0] == "tv" and parts[2] == "alternative_titles":
+            return {"results": [{"iso_3166_1": c, "title": n} for c, n in SHOWS[int(parts[1])].get("aka", [])]}
         if parts[0] == "tv" and parts[2] == "season":
             return {"episodes": SEASONS.get((int(parts[1]), int(parts[3])), [])}
         if parts[0] == "movie":
@@ -251,6 +265,46 @@ def test_artwork_settings():
     assert out[0][0]["icon"] == "https://image.tmdb.org/t/p/w780/office-wide.jpg"  # no episode: the backdrop
     out, _, _ = run([{"title": "The Office"}], ["series"], Options(enabled=True, key="k", artwork="none"))
     assert "icon" not in out[0][0] and out[0][0]["_tmdb"]["poster"].endswith("/office.jpg")
+
+
+def matched(title, tid="series", **data):
+    e = run([{"title": title, **data}], [tid])[1]
+    t = next(iter(e.titles.values()))
+    return t.match and t.match["id"]
+
+
+def test_yearly_specials_match_without_their_year_or_number():
+    assert matched("Rockin' New Year 2027") == matched("The 55th Annual Rockin' New Year") == 30
+    assert matched("The Office 2027") is None  # one word left ("The" doesn't count)
+    assert matching.without_edition("Space 1999") is matching.without_edition("Local Gardens") is None
+    assert matching.without_edition("138th Rose Parade") is None
+    assert matching.without_edition("32nd Annual Critics Choice Awards") == "Critics Choice Awards"
+
+
+def test_a_shows_other_names_count():
+    # Two shows have the name: the one on the air then.
+    assert matched("Great Baking Show", original_air_date="2012-08-14") == 31
+    assert matched("Great Baking Show", original_air_date="2024-10-01") == 32
+    assert matched("Great Baking Show", original_air_date="2009-01-01") is None  # neither was
+    assert matched("Great Baking Show 2026", original_air_date="2026-10-01") == 32
+    assert matched("Le Grand Gateau") is None  # not an English name
+    assert matched("Great Baking Contest Show") is None  # not the whole name
+
+
+def test_a_name_is_searched_without_its_accents():
+    assert matched("Court With Cristina Pérez") == 33
+
+
+def test_dubbed_kids_shows_match():
+    assert matched("Tales of Ladybug and Cat", "kids") == 34
+    assert matched("Tales of Ladybug and Cat") is None  # only in Kids
+    assert matched("Die Hard", "kids") is None  # too short a name to be sure
+
+
+def test_the_other_ways_are_only_for_titles_not_found():
+    fake = FakeTmdb()
+    run([{"title": "Local Gardens"}], ["series"], fake=fake)
+    assert not any("alternative_titles" in c for c in fake.calls)
 
 
 def test_your_fixes_win():

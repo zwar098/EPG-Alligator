@@ -60,6 +60,8 @@ def page_url(media: str, tmdb_id: int) -> str:
     return f"https://www.themoviedb.org/{'movie' if media == 'movie' else 'tv'}/{tmdb_id}"
 
 
+ENGLISH = ("US", "GB", "CA", "AU", "NZ", "IE")  # countries whose names for a show count
+
 # ------------------------------------------------------------------ cache
 
 _lock = threading.Lock()
@@ -218,6 +220,16 @@ class Tmdb:
             }
 
         return self._cached(f"tv2|{tmdb_id}", lambda v: TTL["tv"] if v else TTL["miss"], fetch)
+
+    def other_names(self, tmdb_id: int) -> list[str]:
+        """What a show is called elsewhere in English: "The Great British Bake Off" is "The Great
+        British Baking Show" in the US."""
+        def fetch():
+            r = self.get(f"/tv/{tmdb_id}/alternative_titles") or {}
+            return [x["title"] for x in r.get("results") or []
+                    if x.get("title") and x.get("iso_3166_1") in (*ENGLISH, self.region)]
+
+        return self._cached(f"names|{tmdb_id}", lambda v: TTL["search"] if v else TTL["miss"], fetch)
 
     def movie(self, tmdb_id: int) -> dict | None:
         def fetch():
