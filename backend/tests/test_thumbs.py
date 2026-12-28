@@ -114,7 +114,7 @@ def test_asking_game_thumbs():
         if path == "/engfa/Man United/raw":
             return httpx.Response(200, json={"fullName": "Carlisle United", "name": "United"})
         if path == "/epl/Arsenal/raw":
-            return httpx.Response(200, json={"fullName": "Arsenal", "name": "Gunners"})
+            return httpx.Response(200, json={"fullName": "Arsenal", "name": "Gunners", "logo": "http://x/a.png"})
         if path == "/engfa/Arsenal/raw":
             return httpx.Response(400, json={"error": "Team not found"})
         return httpx.Response(500)
@@ -278,3 +278,16 @@ def test_right_answers_outlive_the_charleston_check(tmp_path, monkeypatch):
         f'{{"version": 3, "base": "x", "answers": {{"ncaam|Duke": ["ok", {now}], "ncaam|Charleston": ["wrong", {now}]}}}}')
     monkeypatch.setattr(thumbs, "_answers", None)
     assert thumbs.team_answer("ncaam", "Duke") == "ok" and thumbs.team_answer("ncaam", "Charleston") is None
+
+
+def test_a_team_without_a_logo_is_missing():
+    import httpx
+
+    def reply(request):
+        logo = None if "aus.w.1" in request.url.path else "https://x/y.png"
+        return httpx.Response(200, json={"fullName": "Central Coast Mariners", "logo": logo})
+
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        assert thumbs._ask(client, "https://t", "aus.w.1|Central Coast Mariners") == "missing"
+        assert thumbs._ask(client, "https://t", "aus.1|Central Coast Mariners") == "ok"
+        assert thumbs._ask(client, "https://t", "aus.1|Perth Glory") == "wrong"

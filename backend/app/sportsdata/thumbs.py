@@ -17,6 +17,8 @@ formatter then reads only these answers (`art_path`): no network while formattin
 For a matchup it tries, in order, until both teams resolve to themselves: the listing's names
 in its league, the teams' full names from the team index, then the teams' own league (one both
 play in now; for an English cup, the Premier League, which also searches the divisions below).
+A team game-thumbs knows but has no logo for counts
+as missing: the A-League Women's Central Coast Mariners get their badge from the men's league.
 If game-thumbs would still show a wrong team, the league's own picture is used instead; if a
 team is only missing, the matchup stays (a grey placeholder on that side). Without answers
 (no address set, game-thumbs down, the Formats preview before a build) the listing's names are
@@ -330,7 +332,10 @@ def _ask(client: httpx.Client, base: str, key: str) -> str | None:
             return "missing" if r.status_code in (400, 404) else None
         r = client.get(f"{base}/{quote(league, safe='.')}/{quote(name, safe='')}/raw")
         if r.status_code == 200:
-            return "ok" if same_team(name, r.json()) else "wrong"
+            found = r.json()
+            if not same_team(name, found):
+                return "wrong"
+            return "ok" if found.get("logo") else "missing"  # known, but drawn as a placeholder
         if r.status_code in (400, 404):
             return "missing"
     except (httpx.HTTPError, ValueError):
