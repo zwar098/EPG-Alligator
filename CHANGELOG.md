@@ -19,7 +19,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   same as which source's ("Same title, subtitle and times as …"). **Details used**
   (was "Every detail before formatting") puts the main ones first and says where one came from only when it isn't the
   best source.
-- **Settings** is regrouped and reworded, with links to each section at the top. Everything about Dispatcharr is in one
+- **Settings** is regrouped and reworded, with buttons at the top that jump to each section. Everything about Dispatcharr is in one
   section, and logos have their own. Some settings moved to the page they affect:
   - Soccer or football (was Sport naming), Matchups and Ranks: the Formats page, under Names and matchups. The preview
     shows them before you save.

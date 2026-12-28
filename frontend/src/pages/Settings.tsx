@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { api, Settings as SettingsData } from "../api";
 import { useActivity } from "../components/Activity";
 import { BackupSection } from "../components/Backup";
-import DispatcharrForm from "../components/DispatcharrForm";
+import { ConnectionSettings } from "../components/DispatcharrForm";
 import NotificationSettings from "../components/NotificationSettings";
 import TmdbSettings from "../components/TmdbSettings";
 import { AssignSettings, GuideSettings, LogoSettings, MergeSettings, settingsProblem } from "../components/SettingsSections";
@@ -34,16 +34,26 @@ export default function Settings() {
       <PageHeader title="Settings" subtitle="Each section saves on its own." />
       <nav className="settings-nav" aria-label="Sections">
         {SECTIONS.map(([id, title]) => (
-          <Link key={id} to={`#${id}`}>{title}</Link>
+          <Link key={id} className="btn" to={`#${id}`}>{title}</Link>
         ))}
       </nav>
       <div className="stack-lg settings">
         <Section id="dispatcharr">
-          <h4>Connection</h4>
-          <DispatcharrForm {...all} saveLabel="Save connection" />
-          <hr />
-          <h4>Channels and guide</h4>
-          <DraftForm part="dispatcharr" {...all} render={(s, set) => <AssignSettings s={s} set={set} advanced />} extra={<AutoAssignNow settings={settings.data} reload={settings.reload} />} />
+          <DraftForm
+            part="dispatcharr"
+            {...all}
+            render={(s, set) => (
+              <>
+                <Part title="Connection" about="How this app reaches Dispatcharr.">
+                  <ConnectionSettings s={s} set={set} />
+                </Part>
+                <Part title="Channels and guide" about="What this app reads from Dispatcharr, and how the finished guide gets there.">
+                  <AssignSettings s={s} set={set} advanced />
+                  <AutoAssignNow settings={all.settings} reload={settings.reload} />
+                </Part>
+              </>
+            )}
+          />
         </Section>
         <Section id="guide">
           <DraftForm part="guide" {...all} render={(s, set) => <GuideSettings s={s} set={set} />} />
@@ -80,12 +90,28 @@ function Section({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-function DraftForm({ part, settings, onSaved, render, extra }: {
+/** One of a section's parts, under its own heading. */
+function Part({ title, about, children }: { title: string; about: string; children: ReactNode }) {
+  return (
+    <div className="stack settings-part">
+      <div>
+        <h4>{title}</h4>
+        <p className="muted small">{about}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// A setting as it's compared: a key typed and cleared again is as it was, and spaces around text don't count.
+const tidy = (v: unknown) => (typeof v === "string" ? v.trim() : v ?? "");
+const same = (a: unknown, b: unknown) => JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
+
+function DraftForm({ part, settings, onSaved, render }: {
   part: string;
   settings: SettingsData;
   onSaved: (s: SettingsData) => void;
   render: (s: SettingsData, set: (p: Partial<SettingsData>) => void) => ReactNode;
-  extra?: ReactNode;
 }) {
   const [draft, setDraft] = useState(settings);
   const [saved, setSaved] = useState(false);
@@ -95,9 +121,13 @@ function DraftForm({ part, settings, onSaved, render, extra }: {
   useEffect(() => {
     const old = before.current;
     before.current = settings;
-    setDraft((d) => ({ ...settings, ...Object.fromEntries(Object.entries(d).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(old[k]))) }));
+    setDraft((d) => ({ ...settings, ...Object.fromEntries(Object.entries(d).filter(([k, v]) => !same(v, old[k]))) }));
   }, [settings]);
-  const changed = Object.fromEntries(Object.entries(draft).filter(([k, v]) => !k.startsWith("has_") && k !== "auto_assign_last" && k !== "auto_assign_previous" && JSON.stringify(settings[k]) !== JSON.stringify(v)));
+  const changed = Object.fromEntries(
+    Object.entries(draft)
+      .filter(([k, v]) => !k.startsWith("has_") && k !== "auto_assign_last" && k !== "auto_assign_previous" && !same(settings[k], v))
+      .map(([k, v]) => [k, tidy(v)]),
+  );
   const dirty = Object.keys(changed).length > 0;
   useUnsaved(part, dirty);
   const save = () =>
@@ -114,7 +144,6 @@ function DraftForm({ part, settings, onSaved, render, extra }: {
       {render(draft, (p) => setDraft((d) => ({ ...d, ...p })))}
       <ErrorNote error={error} />
       <div className="row gap end">
-        {extra}
         {saved && <span className="muted small">Saved</span>}
         <button className="btn primary" disabled={!dirty || busy || settingsProblem(draft) !== null} onClick={save}>
           Save

@@ -269,10 +269,12 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .login-card { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
 .login-card .brand { padding: 0 0 6px; }
 .settings { max-width: 900px; }
-.settings > section { scroll-margin-top: 60px; }
-.settings hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
-.settings h4 { margin-bottom: 10px; }
-.settings-nav { position: sticky; top: 0; z-index: 10; max-width: 900px; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.settings h3 { font-size: 18px; }
+.settings > section { scroll-margin-top: 72px; }
+.settings-part + .settings-part { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.settings-part h4 { font-size: 15px; margin-bottom: 2px; }
+.settings-part h4 + p { margin: 0; }
+.settings-nav { position: sticky; top: 0; z-index: 10; max-width: 900px; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }

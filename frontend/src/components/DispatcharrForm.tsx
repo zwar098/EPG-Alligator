@@ -1,55 +1,33 @@
 import { useState } from "react";
 import { api, Settings } from "../api";
-import { Choice, ErrorNote, Field, useAction, useUnsaved } from "./ui";
+import { Choice, ErrorNote, Field, useAction } from "./ui";
 
-type Props = { settings: Settings; onSaved: (s: Settings) => void; saveLabel?: string };
+const KEYS = ["dispatcharr_url", "dispatcharr_auth_mode", "dispatcharr_api_key", "dispatcharr_username", "dispatcharr_password"] as const;
+const text = (v: unknown) => (typeof v === "string" ? v : "");
 
-export default function DispatcharrForm({ settings, onSaved, saveLabel = "Save" }: Props) {
-  const [url, setUrl] = useState(settings.dispatcharr_url);
-  const [mode, setMode] = useState(settings.dispatcharr_auth_mode);
-  const [apiKey, setApiKey] = useState("");
-  const [username, setUsername] = useState(settings.dispatcharr_username);
-  const [password, setPassword] = useState("");
+/** The connection's settings, trimmed. The key and password are blank unless typed, which keeps the saved ones. */
+const connection = (s: Settings) => Object.fromEntries(KEYS.map((k) => [k, k === "dispatcharr_api_key" || k === "dispatcharr_password" ? text(s[k]) : text(s[k]).trim()]));
+
+/** How to reach Dispatcharr, with a test of what's typed. */
+export function ConnectionSettings({ s, set }: { s: Settings; set: (patch: Partial<Settings>) => void }) {
   const [tested, setTested] = useState<string | null>(null);
   const test = useAction();
-  const save = useAction();
-
-  useUnsaved("connection", url !== settings.dispatcharr_url || mode !== settings.dispatcharr_auth_mode || apiKey !== "" ||
-    username !== settings.dispatcharr_username || password !== "");
-
-  const body = {
-    dispatcharr_url: url.trim(),
-    dispatcharr_auth_mode: mode,
-    dispatcharr_api_key: apiKey,
-    dispatcharr_username: username.trim(),
-    dispatcharr_password: password,
-  };
-
+  const change = (patch: Partial<Settings>) => (setTested(null), set(patch));
   const runTest = () =>
     test.run(async () => {
       setTested(null);
-      const r = await api.post<{ channels: number }>("/api/dispatcharr/test", body);
+      const r = await api.post<{ channels: number }>("/api/dispatcharr/test", connection(s));
       setTested(`Connected. Dispatcharr has ${r.channels} channels.`);
     });
-
-  const runSave = () =>
-    save.run(async () => {
-      const s = await api.put<Settings>("/api/settings", body);
-      setUrl(s.dispatcharr_url); // as saved
-      setUsername(s.dispatcharr_username);
-      setApiKey("");
-      setPassword("");
-      onSaved(s);
-    });
-
+  const mode = s.dispatcharr_auth_mode;
   return (
     <div className="stack">
       <Field label="Dispatcharr URL" hint="The address this container uses to reach Dispatcharr.">
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://dispatcharr:9191" />
+        <input value={s.dispatcharr_url} onChange={(e) => change({ dispatcharr_url: e.target.value })} placeholder="http://dispatcharr:9191" />
       </Field>
       <Choice
         value={mode}
-        onChange={setMode}
+        onChange={(v) => change({ dispatcharr_auth_mode: v })}
         options={[
           { value: "api_key", label: "API key", hint: "Create one in Dispatcharr under your user settings." },
           { value: "password", label: "Username and password", hint: "An admin account." },
@@ -57,25 +35,40 @@ export default function DispatcharrForm({ settings, onSaved, saveLabel = "Save" 
       />
       {mode === "api_key" ? (
         <Field label="API key">
-          <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={settings.has_dispatcharr_api_key ? "Saved (leave blank to keep)" : ""} autoComplete="off" />
+          <input type="password" value={text(s.dispatcharr_api_key)} onChange={(e) => change({ dispatcharr_api_key: e.target.value })} placeholder={s.has_dispatcharr_api_key ? "Saved (leave blank to keep)" : ""} autoComplete="off" />
         </Field>
       ) : (
         <div className="grid-2">
           <Field label="Username">
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+            <input value={s.dispatcharr_username} onChange={(e) => change({ dispatcharr_username: e.target.value })} autoComplete="off" />
           </Field>
           <Field label="Password">
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={settings.has_dispatcharr_password ? "Saved (leave blank to keep)" : ""} autoComplete="new-password" />
+            <input type="password" value={text(s.dispatcharr_password)} onChange={(e) => change({ dispatcharr_password: e.target.value })} placeholder={s.has_dispatcharr_password ? "Saved (leave blank to keep)" : ""} autoComplete="new-password" />
           </Field>
         </div>
       )}
-      {tested && <div className="note note-ok">{tested}</div>}
-      <ErrorNote error={test.error || save.error} />
-      <div className="row gap end">
-        <button className="btn" onClick={runTest} disabled={test.busy || !url}>
+      <div className="row gap wrap">
+        <button type="button" className="btn" onClick={runTest} disabled={test.busy || !s.dispatcharr_url.trim()}>
           {test.busy ? "Testing…" : "Test connection"}
         </button>
-        <button className="btn primary" onClick={runSave} disabled={save.busy || !url}>
+        {tested && <span className="ok-text small">{tested}</span>}
+      </div>
+      <ErrorNote error={test.error} />
+    </div>
+  );
+}
+
+/** The connection on its own, for the setup wizard. */
+export default function DispatcharrForm({ settings, onSaved, saveLabel = "Save" }: { settings: Settings; onSaved: (s: Settings) => void; saveLabel?: string }) {
+  const [draft, setDraft] = useState(settings);
+  const save = useAction();
+  const runSave = () => save.run(async () => onSaved(await api.put<Settings>("/api/settings", connection(draft))));
+  return (
+    <div className="stack">
+      <ConnectionSettings s={draft} set={(p) => setDraft((d) => ({ ...d, ...p }))} />
+      <ErrorNote error={save.error} />
+      <div className="row gap end">
+        <button className="btn primary" onClick={runSave} disabled={save.busy || !draft.dispatcharr_url.trim()}>
           {save.busy ? "Saving…" : saveLabel}
         </button>
       </div>
