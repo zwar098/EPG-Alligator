@@ -349,6 +349,8 @@ def normalize_formats(stored: dict | None) -> dict:
         merged["rules"] = {k: rules.get(k, copy.deepcopy(_RULE_DEFAULTS.get(k))) for k in rule_keys(merged["id"])}
         if "words" in merged["rules"] and not isinstance(merged["rules"]["words"], list):
             merged["rules"]["words"] = []
+        if merged["id"] == SHOWS and "words" in (t.get("rules") or {}):
+            merged["rules"]["words"] = sportsort.with_new_words(merged["rules"]["words"])
         if merged["id"] == CLASSICS:
             on, seasons = sportsort.classic_rules(merged["rules"])
             merged["rules"].update({"enabled": on, "seasons": seasons})

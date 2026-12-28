@@ -322,7 +322,7 @@ def explain(values: dict) -> dict[str, dict]:
     classics_on, seasons_ago = sportsort.classic_rules((types.get(sportsort.CLASSICS) or {}).get("rules"))
     ago = f"{seasons_ago} or more seasons ago" if seasons_ago != 1 else "last season or earlier"
     sorting = [
-        "Sports Shows, by its words or categories.",
+        "Sports Shows, by its words or categories, or as a documentary.",
         f"Classics: a game or event played {ago}, or without a date, by its words or categories. The category "
         "“Classic sport event” needs a description of an old game too. A year in the title, or in an old-games show's description, counts over the source's date."
         + ("" if classics_on else " Classics is off, so these go to Game Replays or Event Replays."),

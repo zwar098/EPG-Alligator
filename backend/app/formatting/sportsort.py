@@ -4,7 +4,7 @@ A listing is sport when it has a category of any of the sports types, matches th
 pattern, or names two teams and a league. It then goes, first match wins, to:
 
 1. Sports Shows: a Sports Shows word in the title or subtitle ("Highlights", "Postgame",
-   "Review"), or one of its categories ("Sports non-event", "Sports talk").
+   "Review"), a documentary, or one of its categories ("Sports non-event", "Sports talk").
 2. Classics: a game or event (two sides, a fight, or an Events word or category) played at least
    N seasons ago (a setting on Classics, 2: before last season), by the date the replay check
    found (or the source gave, unless the listing's own words say otherwise). When no date is known: a Classics word ("All-Time", "Retro") or
@@ -69,6 +69,16 @@ EVENT_WORDS = [
     "snooker", "poker", "500", "400", "nascar", "indycar", "formula 1", "f1", "motogp", "pga", "lpga", "liv golf",
     "races", "racing", "horse racing", "cup", "trophy", "challenge", "pbr", "bull riding", "x games",
 ]
+# Added to the list since 0.7.0. A saved list that still has all the older words gets them too
+# (`with_new_words`).
+NEW_SHOW_WORDS = ["wrap-up", "lookahead", "curtain call", "motogp films", "racing on the edge", "chasing the dream",
+                  "all in: indycar", "greatest solheim cup"]
+_OLD_SHOW_WORDS = SHOW_WORDS
+SHOW_WORDS = [*_OLD_SHOW_WORDS, *NEW_SHOW_WORDS]
+# Films about sport, whatever their title says: "Keep Calm and Slalom", "30 for 30".
+DOCUMENTARY = ("documentary", "biography", "docudrama")
+# Sport whose sources file it as something else ("Exercise").
+_SPORT_TITLES = re.compile(r"\bcrossfit games\b|\brogue invitational\b", re.I)
 # "Anthology": what Gracenote calls highlight packages ("Plays of the Month", "SC").
 SHOW_CATEGORIES = ["sports non-event", "sports talk", "anthology"]
 CLASSIC_CATEGORIES = ["classic sport event", "classic sports event"]
@@ -132,6 +142,15 @@ def season_label(text: str | None) -> tuple[int, str] | None:
         return None
     first = found.pop()
     return first, f"{first}/{(first + 1) % 100:02d}"
+
+
+def with_new_words(words: list[str]) -> list[str]:
+    """A saved Sports Shows list with the words added since, unless older ones were taken out of it
+    or it has been saved with any of the new ones."""
+    have = {w.lower() for w in words if isinstance(w, str)}
+    if have >= set(_OLD_SHOW_WORDS) and not have & set(NEW_SHOW_WORDS):
+        return [*words, *NEW_SHOW_WORDS]
+    return words
 
 
 def words_pattern(words: list[str]) -> re.Pattern | None:
@@ -340,7 +359,7 @@ class SportsSorter:
         self.title_pattern = re.compile(pat, re.I) if pat else None
 
     def is_sports(self, d: dict, cats: set[str]) -> bool:
-        if cats & self.all_cats:
+        if cats & self.all_cats or _SPORT_TITLES.search(d.get("title") or ""):
             return True
         return bool(self.title_pattern and d.get("title") and self.title_pattern.search(d["title"]))
 
@@ -401,6 +420,8 @@ class SportsSorter:
             game = want == GAMES
         if not want and (w := word(SHOWS)):
             return SHOWS, f"“{w}” in the title", game
+        if not want and not d.get("is_live") and (c := next((c for c in DOCUMENTARY if c in cats), None)):
+            return SHOWS, f"category “{c}”", game
         # The category gives way to an Events word (a downhill race the source files as
         # "non-event") and to two sides playing longer than highlights run (Sky's 130-minute
         # "Int Rugby U: AUS v NZ 2nd Test").

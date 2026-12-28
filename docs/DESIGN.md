@@ -660,7 +660,7 @@ Games title pattern, or it names two teams of a league. It then goes, first matc
 
 1. **Sports Shows** for a Sports Shows word in the title or subtitle ("Highlights", "Postgame",
    "Review", "Now", "Chequered Flag", "Grand Prix Sunday") or category ("Sports non-event",
-   "Sports talk"). The category gives way to an Events word (some sources file ski races as
+   "Sports talk"), and for a documentary (`DOCUMENTARY`, by category) that isn't live. The category gives way to an Events word (some sources file ski races as
    non-events) and to two sides playing longer than the Games highlights length (Sky files the
    130-minute "Int Rugby U: AUS v NZ 2nd Test" as a non-event).
 2. **Classics** for a game or event (two sides, a fight, or an Events word or category) played

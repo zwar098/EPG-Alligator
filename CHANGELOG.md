@@ -16,8 +16,16 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - **Artwork for the World Juniors and Premiership Rugby**: the World Juniors show each country's flag, "Canada U20"
   included, and Premiership Rugby its clubs' badges. The World Baseball Classic has its own artwork and name.
 
+### Changed
+
+- `{league_name}` names the winter sports, cycling and show jumping World Cups ("FIS Alpine Ski World Cup") instead of
+  just "World Cup", and `{sport}` covers more sports: motorcycle and snowmobile racing, biathlon, ski jumping, bobsled,
+  cyclo-cross, show jumping, timbersports, CrossFit, strongman and Australian rules football.
+
 ### Fixed
 
+- Documentaries and season recaps ("Keep Calm and Slalom", "30 for 30") are Sports Shows, whatever their title names, and
+  CrossFit's Rogue Invitational is sport. The new Sports Shows words are added to a saved list unless words were removed from it.
 - Recent replays are no longer taken for Classics because a source calls them "Classic sport event", which some give to any
   replay. Without a date, that category now needs a description of an old game too; otherwise the listing is a replay.
 - **Classics no longer show the date an archive show first aired as the date the game was played**: "MotoGP Classics | 1994:

@@ -50,9 +50,10 @@ def test_not_tournaments():
     # Names other sports share.
     assert sport("Cheltenham Gold Cup", None, ["Sports", "Horse Racing"]).league is None
     assert sport("Volleyball Nations League", "USA vs. Brazil", ["Sports", "Volleyball"]).league_title != "UEFA Nations League"
-    for title in ("IBU World Cup Biathlon", "Live: IBU World Cup Biathlon", "FIS Alpine Ski World Cup"):
-        info = sport(title, "Hochfilzen: Women's Pursuit", ["Sports", "Biathlon"])
-        assert (info.league_name, info.league_title) == ("World Cup", None), title
+    for title, name in (("IBU World Cup Biathlon", "IBU Biathlon World Cup"), ("Live: IBU World Cup Biathlon", "IBU Biathlon World Cup"),
+                        ("FIS Alpine Ski World Cup", "FIS Alpine Ski World Cup")):
+        info = sport(title, "Hochfilzen: Women's Pursuit", ["Sports", "Skiing"])
+        assert (info.league_name, info.league_title) == (name, None), title
 
 
 def test_a_tournament_without_art_gets_flags():

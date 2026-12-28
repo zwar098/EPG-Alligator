@@ -144,6 +144,22 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("", "FIFA Youth World Cup", r"\bU-?\d\d (?:Women'?s )?World Cup"),
     ("fifa.cwc", "FIFA Club World Cup", r"Club World Cup"),
     ("fifa.wwc", "FIFA Women's World Cup", r"(?:FIFA )?Women'?s World Cup"),
+    # Other sports' World Cups by name. (Empty matches: "FIS World Cup Alpine Skiing" is the event's.)
+    *(("", name, rf"^(?!.*\bFIFA\b)(?=.*\bWorld Cup\b)(?=.*(?:{words}))") for name, words in (
+        ("FIS Ski Jumping World Cup", r"\bski jumping\b"),
+        ("FIS Cross-Country World Cup", r"\bcross-country ski"),
+        ("FIS Freestyle Ski World Cup", r"\bfreestyle ski"),
+        ("FIS Snowboard World Cup", r"\bsnowboard"),
+        ("FIS Nordic Combined World Cup", r"\bnordic combined\b"),
+        ("FIS Alpine Ski World Cup", r"\balpine\b"),
+        ("IBU Biathlon World Cup", r"\bbiathlon\b"),
+        ("IBSF World Cup", r"\bIBSF\b|\bbobsle(?:igh|d)|\bskeleton\b"),
+        ("FIL Luge World Cup", r"\bluge\b"),
+        ("UCI Cyclo-Cross World Cup", r"\bcyclo-?cross\b"),
+        ("UCI Mountain Bike World Cup", r"\bmountain bik"),
+        ("FEI Jumping World Cup", r"\bFEI\b.*\bjumping\b|\bjumping\b.*\bFEI\b"),
+        ("ISU Speed Skating World Cup", r"\bspeed skating\b"),
+    )),
     ("", "World Cup", rf"^(?!.*\bFIFA\b).*(?:\b{_OTHER_WORLD_CUPS}\b.*\bWorld Cup\b|\bWorld Cup\b.*\b{_OTHER_WORLD_CUPS}\b)"
                       r"|World Cup of Hockey"),
     ("worldcup", "FIFA World Cup", r"World Cup|\bWCQ\b"),
@@ -236,7 +252,7 @@ _LEADING_LIVE = re.compile(r"^(?:live\b:?\s*)?(?:\d+(?:st|nd|rd|th)\s+(?:T20I?|O
 # Georgia" still splits as before.
 _NOT_A_TEAM = re.compile(
     r"\b(?:championships?|tournament|invitational|main event|grand prix|open|poker|casino|resort|"
-    r"hotel|speedway|raceway|country club|golf links)\b", re.I)
+    r"hotel|speedway|raceway|country club|golf links|MND)\b", re.I)  # "Lewis Moody v MND": his illness
 # What a listing says about the game around its matchup: "Sun Belt Championship: Louisiana Tech at
 # Georgia Southern", "New Zealand v India, 2nd Test". Lead-ins that only name the league or show
 # ("NFL Football", "EFL 26/27", "TSN Raptors in 30") say none of these words.
@@ -816,10 +832,16 @@ _SPORT_OF_NAME = {
     "Rugby League World Cup": "Rugby League", "TGL": "Golf", "EFL": "Soccer", "FIFA Youth World Cup": "Soccer",
     "International Friendly": "Soccer", "Women's International Friendly": "Soccer",
     "Women's Big Bash League": "Cricket", "League One Volleyball": "Volleyball",
+    "FIS Ski Jumping World Cup": "Ski Jumping", "IBU Biathlon World Cup": "Biathlon", "IBSF World Cup": "Bobsled",
+    "FIL Luge World Cup": "Luge", "UCI Cyclo-Cross World Cup": "Cycling", "UCI Mountain Bike World Cup": "Cycling",
+    "FEI Jumping World Cup": "Equestrian", "ISU Speed Skating World Cup": "Speed Skating",
+    **{f"FIS {x} World Cup": "Skiing" for x in ("Cross-Country", "Freestyle Ski", "Alpine Ski", "Nordic Combined")},
+    "FIS Snowboard World Cup": "Snowboarding",
     "United Cup": "Tennis", "IIHF World Junior Championship": "Hockey", "World Baseball Classic": "Baseball",
 }
 # Sports named in categories, or failing those in the title: the first that fits wins.
 _SPORT_WORDS = [(re.compile(p, re.I), name) for p, name in [
+    (r"\baustralian rules\b", "Australian Rules Football"),
     (r"\bamerican football\b|\bgridiron\b", "Football"),
     (r"\bsoccer\b", "Soccer"),
     (r"\bfootball\b", "Football"),
@@ -842,8 +864,10 @@ _SPORT_WORDS = [(re.compile(p, re.I), name) for p, name in [
     (r"\bboxing\b", "Boxing"),
     (r"\bwrestling\b", "Wrestling"),
     (r"\bhorse racing\b|\bthoroughbred\b|\bharness racing\b", "Horse Racing"),
-    (r"\bauto racing\b|\bmotor ?sports?\b|\bnascar\b|\bformula (?:1|one)\b|\bindycar\b|\bmotocross\b", "Auto Racing"),
-    (r"\bcycling\b", "Cycling"),
+    (r"\bauto racing\b|\bmotor ?sports?\b|\bnascar\b|\bformula (?:1|one)\b|\bindycar\b", "Auto Racing"),
+    (r"\bmotorcycle racing\b|\bmotogp\b|\bsuperbike\b|\b(?:moto|super|arena|enduro)-?cross\b", "Motorcycle Racing"),
+    (r"\bsno-?cross\b|\bsnowmobile\b", "Snowmobile Racing"),
+    (r"\bcycling\b|\bcyclo-?cross\b|\bbicycle racing\b|\bmountain biking\b", "Cycling"),
     (r"\bdarts\b", "Darts"),
     (r"\bsnooker\b", "Snooker"),
     (r"\bbilliards\b|\bpool\b", "Billiards"),
@@ -853,12 +877,21 @@ _SPORT_WORDS = [(re.compile(p, re.I), name) for p, name in [
     (r"\bgymnastics\b", "Gymnastics"),
     (r"\bathletics\b|\btrack and field\b|\bmarathon\b", "Track and Field"),
     (r"\bfigure skating\b", "Figure Skating"),
+    (r"\bbiathlon\b", "Biathlon"),
+    (r"\bbobsle(?:d|igh)\b", "Bobsled"),
+    (r"\bskeleton\b", "Skeleton"),
+    (r"\bluge\b", "Luge"),
+    (r"\bski jumping\b", "Ski Jumping"),
     (r"\bskiing\b|\bsnowboard", "Skiing"),
+    (r"\btriathlon\b", "Triathlon"),
+    (r"\bstrongman\b", "Strongman"),
+    (r"\bcrossfit\b|\brogue invitational\b", "CrossFit"),
+    (r"\btimbersports\b", "Timbersports"),
     (r"\bcurling\b", "Curling"),
     (r"\bpoker\b", "Poker"),
     (r"\besports\b", "Esports"),
     (r"\brodeo\b|\bbull riding\b", "Rodeo"),
-    (r"\bequestrian\b", "Equestrian"),
+    (r"\bequestrian\b|\bshow jumping\b|\bFEI\b", "Equestrian"),
     (r"\bsurfing\b", "Surfing"),
     (r"\bsailing\b", "Sailing"),
 ]]
@@ -881,7 +914,7 @@ def sport_of(league: str | None, league_name: str | None, categories: list[str] 
     return None
 
 
-HOME_FIRST_SPORTS = {"Soccer", "Rugby", "Rugby League", "Cricket"}
+HOME_FIRST_SPORTS = {"Soccer", "Rugby", "Rugby League", "Cricket", "Australian Rules Football"}
 # Leagues of the US and Canada among the soccer and cricket ones: named where they play, it's
 # still "Soccer", and their matchups go "Away at Home".
 NORTH_AMERICAN_LEAGUES = {"mls", "usa.nwsl", "ncaas", "ncaaws", "mlc"}
@@ -890,7 +923,8 @@ SPORT_NAMINGS = ("viewer", "league")
 _NAME_ONLY = {"International Friendly", "Women's International Friendly"}
 # And ones it leaves empty: "World Cup" is every other sport's ("Biathlon World Cup"), so the
 # listing's own title says more.
-_NO_LEAGUE_TITLE = {"World Cup"}
+_NO_LEAGUE_TITLE = {"World Cup", *(name for code, name, _ in LEAGUES if not code and name.endswith(" World Cup")
+                                   and name.startswith(("FIS ", "IBU ", "IBSF ", "FIL ", "UCI ", "FEI ", "ISU ")))}
 
 
 _ENGLISH = {"epl", "championship", "league-one", "league-two"}

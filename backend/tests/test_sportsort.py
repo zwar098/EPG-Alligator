@@ -547,3 +547,47 @@ def test_a_shows_dates_that_are_mostly_its_episodes():
 def test_leagues_that_look_like_others(title, sub, cats, league, sport):
     info = sports.parse_sports(title, sub, cats)
     assert (info.league_name, info.sport) == (league, sport)
+
+
+@pytest.mark.parametrize("title, sub, cats, name, sport", [
+    ("FIS World Cup Alpine Skiing", "Gosau: Women's Giant Slalom", ["Skiing"], "FIS Alpine Ski World Cup", "Skiing"),
+    ("FIS World Cup Ski Jumping", "Wisla", ["Skiing"], "FIS Ski Jumping World Cup", "Ski Jumping"),
+    ("Live: IBU World Cup Biathlon", "Pokljuka", ["Biathlon"], "IBU Biathlon World Cup", "Biathlon"),
+    ("UCI Cyclo-cross World Cup", "Gavere", ["Bicycle racing"], "UCI Cyclo-Cross World Cup", "Cycling"),
+    ("IBSF World Cup", "Cortina", ["Bobsled", "Skeleton"], "IBSF World Cup", "Bobsled"),
+    ("FEI World Cup Jumping", "London", ["Horse"], "FEI Jumping World Cup", "Equestrian"),
+    ("FIFA World Cup", "Canada v Panama", ["Soccer"], "FIFA World Cup", "Soccer"),
+    ("MotoGP", "Thai Grand Prix", ["Motorcycle racing"], None, "Motorcycle Racing"),
+    ("2026 Rogue Invitational", "CrossFit Men and Women", ["Series", "Exercise"], None, "CrossFit"),
+    ("2026 Rogue Invitational", "STRONGMAN: Viking Press", ["Series", "Exercise"], None, "Strongman"),
+    ("Superprestige", "Diegem", ["Bicycle racing"], None, "Cycling"),
+    ("Women's Australian Rules", "Final: North Melbourne v Melbourne", ["Australian rules football"], None, "Australian Rules Football"),
+])
+def test_other_sports_and_their_world_cups(title, sub, cats, name, sport):
+    info = sports.parse_sports(title, sub, cats)
+    assert (info.league_name, info.sport) == (name, sport)
+    assert info.league_title_name() == ("FIFA World Cup" if sport == "Soccer" else None)  # the listing's title says more
+
+
+def test_documentaries_and_recaps_are_shows(fm):
+    rerun = {"previously_shown": True}
+    assert kind(fm, "Keep Calm and Slalom", None, ("Sports", "Skiing", "Documentary"), **rerun) == SHOWS
+    assert kind(fm, "30 for 30", "Al Davis vs. The NFL", ("Documentary", "Football"), original_air_date="2021-02-04") == SHOWS
+    assert kind(fm, "Lewis Moody v MND", None, ("Special", "Sports"), **rerun) == SHOWS
+    assert kind(fm, "Sail Grand Prix: 2026 Wrap-Up & 2027 Lookahead", None, ("Sailing", "Sports")) == SHOWS
+    assert kind(fm, "The Greatest Solheim Cup", None, ("Sports", "Golf"), original_air_date="2019-12-25") == SHOWS
+    assert kind(fm, "Sail Grand Prix", "Abu Dhabi", ("Sailing", "Sports")) == EVENTS
+    assert kind(fm, "2026 Rogue Invitational", None, ("Series", "Exercise")) == EVENTS
+
+
+def test_new_show_words_reach_a_saved_list():
+    from app.formatting.sportsort import NEW_SHOW_WORDS, SHOW_WORDS
+
+    def saved(words):
+        stored = normalize_formats(None)
+        next(t for t in stored["types"] if t["id"] == SHOWS)["rules"]["words"] = words
+        return next(t for t in normalize_formats(stored)["types"] if t["id"] == SHOWS)["rules"]["words"]
+    old = [w for w in SHOW_WORDS if w not in NEW_SHOW_WORDS]
+    assert saved([*old, "bardown"]) == [*old, "bardown", *NEW_SHOW_WORDS]
+    assert saved(old[1:]) == old[1:]  # one was taken out: the list is the user's own
+    assert saved([*old, NEW_SHOW_WORDS[0]]) == [*old, NEW_SHOW_WORDS[0]]
