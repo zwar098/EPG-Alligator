@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+A clearer app: a regrouped Settings page, one way of saving everywhere, plainer wording, and fixes from a full check of the app.
+
 ### Added
 
 - **Turn game-thumbs off for a content type**: Games, Events, Game Replays, Event Replays and Classics each have a switch
@@ -441,7 +445,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.3.7...v0.4.0
