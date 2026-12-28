@@ -50,7 +50,7 @@ GAME_SLOT = 2 * 3600  # a listing this long shows a game; preview shows are shor
 # A game this many hours old may still be on, so a listing that starts sooner isn't called a replay.
 GAME_HOURS = 3
 LONG_GAME_HOURS = 4  # for these sports
-LONG_GAMES = ("football", "baseball")
+LONG_GAMES = ("football", "baseball", "cricket")
 
 # 24/25, 2018/19, 2013/2014, 07/08, and Sky's "P/O 22-23" (consecutive years only, so no score)
 _SEASON = re.compile(r"(?<![\d/-])((?:19|20)?\d{2})[/-]((?:19|20)?\d{2})(?![\d/-])")
@@ -136,9 +136,9 @@ def venue_named(desc: str | None, venue: str, teams: tuple[str, str]) -> bool:
 
 def _season_param_kind(path: str) -> str:
     """How ESPN numbers a league's seasons: soccer by the year it starts ("2024" is 2024-25; rugby
-    is asked for the same way, `espn.rugby_season`), basketball and hockey by the year it ends ("2027" is 2026-27), the rest by calendar year."""
+    and cricket are asked for the same way, `espn.season_games`), basketball and hockey by the year it ends ("2027" is 2026-27), the rest by calendar year."""
     sport = path.split("/", 1)[0]
-    return "start" if sport in ("soccer", "rugby") else "end" if sport in ("basketball", "hockey") else "calendar"
+    return "start" if sport in ("soccer", "rugby", "cricket") else "end" if sport in ("basketball", "hockey") else "calendar"
 
 
 def _earlier_seasons(path: str, when: datetime) -> list[int]:
@@ -468,16 +468,16 @@ class ReplayFinder:
     def _schedule_meetings(targets, away: str, home: str, season: int | None, now: int | None = None) -> list[espn.Event]:
         """The two teams' games in one ESPN season (None = the current one), playoffs included,
         from either team's schedule: one team's may be missing a cup tie the other's has. Teams
-        not in the competition's own list are looked for in other leagues' lists. Rugby has no
+        not in the competition's own list are looked for in other leagues' lists. Rugby and cricket have no
         team schedules, so the whole competition's season is read (the current one as of `now`)."""
         for path in dict.fromkeys(p for p, _ in targets):
-            if path.startswith("rugby/"):
+            if espn.by_season(path):
                 if season is None:
                     when = datetime.fromtimestamp(now or datetime.now().timestamp(), espn.DAY_TZ)
                     year = when.year if when.month >= 7 else when.year - 1
                 else:
                     year = season
-                meetings = [e for e in espn.rugby_season(path, year) or [] if e.has(away, home)]
+                meetings = [e for e in espn.season_games(path, year) or [] if e.has(away, home)]
                 if meetings:
                     return meetings
                 continue

@@ -513,6 +513,7 @@ def test_a_series_start_date_doesnt_make_a_classic(fm):
 
 
 def test_a_leagues_name_and_sport_is_a_game(fm):
+    assert kind(fm, "High School Football", "Next All-America Game", ("Sports event",)) == EVENTS
     assert kind(fm, "League One Volleyball", None, ("Volleyball",)) == GAMES
     assert kind(fm, "FIS World Cup Alpine Skiing", None, ("Skiing",)) == EVENTS
 

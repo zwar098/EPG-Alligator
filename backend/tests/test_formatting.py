@@ -165,7 +165,7 @@ def test_real_world_matchups_from_game_thumbs_check():
 
 
 def test_league_without_art_falls_back_to_the_source_icon():
-    d = {"title": "Live: PREM Rugby", "sub_title": "Harlequins v Leicester Tigers",
+    d = {"title": "Live: Premiership Women's Rugby", "sub_title": "Harlequins v Leicester Tigers",
          "icon": "http://src/poster.jpg", "categories": ["Sports"]}
     assert fmt(art="http://thumbs:3000").format(d, T0, T0 + 7200)["icon"] == "http://src/poster.jpg"
 
@@ -201,7 +201,8 @@ def test_more_leagues_from_real_listings():
     assert league("The Hundred Highlights", "Men's: MI London v Trent Rockets", ("Cricket",)) == "the100m"
     assert league("TNT Sports Cricket Reload", "Australia v England: 5th T20", ("Cricket",)) == "country"  # flags
     # Rugby is not claimed by football look-alikes
-    assert league("Live: PREM Rugby", "Saracens v Northampton Saints", ("Rugby union",)) == ""
+    assert league("Live: PREM Rugby", "Saracens v Northampton Saints", ("Rugby union",)) == "prem"
+    assert league("Live: Premiership Women's Rugby", "Saracens v Harlequins", ("Rugby union",)) == ""
     assert league("Guinness Six Nations", "France v Ireland") == "6n"
     assert league("Rugby World Cup 2027", "France v South Africa") == "rwc"
     assert league("Nations Championship 2026", "South Africa vs. France", ("Rugby",)) == "country"  # flags

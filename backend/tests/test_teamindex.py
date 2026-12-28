@@ -248,7 +248,7 @@ def test_flags_for_international_games(index):
     assert parsed("2026 Global Lacrosse Games", "Men's: Canada vs. United States") == ("country", "United States", "Canada")
     # Not both countries: no flags ("Kent" would come out as Kentucky).
     assert parsed("County Cricket", "Surrey v Kent")[0] == ""
-    assert parsed("Premiership Rugby - Sale Sharks vs. Exeter Chiefs")[0] == ""
+    assert parsed("Premiership Rugby - Sale Sharks vs. Exeter Chiefs")[0] == "prem"
     # "Georgia" is a college more often than a country.
     assert parsed("Women's College Volleyball", "Texas vs. Georgia")[0] == "ncaawvb"
 

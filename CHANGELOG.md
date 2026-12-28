@@ -11,6 +11,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - **ESPN lookups for rugby**: replays get the date the match was played, live matches are marked Live, and TBA teams are
   filled in. It covers the United Rugby Championship, Premiership Rugby, European Champions Cup and Challenge Cup, Six
   Nations, Top 14 and Super Rugby Pacific.
+- **ESPN lookups for five more leagues**: the PWHL, Big Bash League, World Baseball Classic, Saudi Pro League and women's
+  college soccer.
+- **Artwork for the World Juniors and Premiership Rugby**: the World Juniors show each country's flag, "Canada U20"
+  included, and Premiership Rugby its clubs' badges. The World Baseball Classic has its own artwork and name.
 
 ### Fixed
 

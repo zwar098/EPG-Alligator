@@ -390,7 +390,8 @@ class SportsSorter:
             return found[0] if found else None
 
         # "NBA Basketball"; a league without art or ESPN only with its sport ("League One Volleyball").
-        named_only = bool(info.league or info.league_name and _BROADCAST.search(d.get("title") or "")) and \
+        named_only = bool(info.league or info.league_name and not d.get("sub_title")
+                          and _BROADCAST.search(d.get("title") or "")) and \
             is_broadcast(d.get("title"))
         # A game (two sides, or a league's game with the teams not named) or else an event: which
         # replays type it goes to.

@@ -66,6 +66,11 @@ _GENERIC = {"united", "city", "town", "county", "rovers", "athletic", "wanderers
 # (Benetton). Each distinctive word of the name is tried on its own too.
 SPONSORED_NAMES = {"urc"}
 
+# Clubs it doesn't always find by their present name, taking them for Bath, the first on its list:
+# their other names, tried next.
+THEIR_NAMES = {"prem": {"bristol bears": "Bristol Rugby", "bristol": "Bristol Rugby", "gloucester": "Gloucester Rugby",
+                        "newcastle red bulls": "Newcastle Falcons", "newcastle": "Newcastle Falcons"}}
+
 _lock = threading.Lock()
 _answers: dict[str, list] | None = None  # "league|name" (or "league|" for its picture) -> [answer, checked at]
 _base = ""
@@ -185,7 +190,7 @@ _STATE_SHORT = {
     "Virginia": "Va.", "Washington": "Wash.", "Wisconsin": "Wis.",
 }
 _DIRECTION_STATE = re.compile(rf"^((?:North|South|East|West|Central)(?:ern)?)\s+({'|'.join(_STATE_SHORT)})$", re.I)
-# Whose team list has the schools of a college sport ESPN keeps none for (women's soccer): the longest.
+# Whose team list has the schools of a college sport the app has no ESPN list for (men's soccer): the longest.
 _ALL_COLLEGES = "basketball/mens-college-basketball"
 
 
@@ -230,7 +235,9 @@ def _names(team: str, league: str) -> list[str]:
     full = teamindex.full_name(team)
     if full and not (league in CUPS or league in CUPS.values() or league in teamindex.leagues_for(team)):
         full = None
-    names = [team, full, _ST.sub("State", team)]
+    if league == "country":
+        team = countries.senior(team)  # "Canada U20"
+    names = [team, THEIR_NAMES.get(league, {}).get(team.lower()), full, _ST.sub("State", team)]
     if league in SPONSORED_NAMES and len(words := team.split()) > 1:
         names += [w for w in words if len(w) >= 4 and w.isalpha() and w.lower() not in _GENERIC]
     try:

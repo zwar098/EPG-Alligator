@@ -58,6 +58,7 @@ Target = tuple[str, tuple[tuple[str, str], ...]]
 # Rugby union: ESPN numbers its competitions.
 _PREM, _URC, _SIX, _CHAMPIONS, _CHALLENGE, _TOP14, _SUPER = (
     f"rugby/{n}" for n in (267979, 270557, 180659, 271937, 272073, 270559, 242041))
+_WBC = "baseball/world-baseball-classic"
 RUGBY_NAMES = {_PREM: "Premiership Rugby", _URC: "United Rugby Championship", _SIX: "Six Nations",
                _CHAMPIONS: "European Rugby Champions Cup", _CHALLENGE: "European Rugby Challenge Cup",
                _TOP14: "Top 14", _SUPER: "Super Rugby Pacific"}
@@ -116,6 +117,12 @@ _BY_CODE: dict[str, list[Target]] = {
     "spfl": [("soccer/sco.1", ())],
     "worldcup": [("soccer/fifa.world", ())],
     "cfl": [("football/cfl", ())],
+    "pwhl": [("hockey/pwhl", ())],
+    "bbl": [("cricket/8044", ())],
+    "wbc": [(_WBC, ())],
+    "ksa.1": [("soccer/ksa.1", ())],
+    "ncaaws": [("soccer/usa.ncaa.w.1", ())],
+    "prem": [(_PREM, ())],
     "urc": [(_URC, ())],
     "6n": [(_SIX, ())],
     "aus.1": [("soccer/aus.1", ())],
@@ -143,8 +150,15 @@ _EFL_TARGETS: list[Target] = [("soccer/eng.2", ()), ("soccer/eng.3", ()), ("socc
 
 
 def home_first(path: str) -> bool:
-    """Whether listings of the sport name the home side first ("Rangers v Celtic" is at Ibrox)."""
-    return path.startswith(("soccer/", "rugby/"))
+    """Whether listings of the sport name the home side first ("Rangers v Celtic" is at Ibrox). Not
+    US colleges' ("Virginia vs. North Carolina", at neither's)."""
+    return path.startswith(("soccer/", "rugby/", "cricket/")) and ".ncaa." not in path
+
+
+def by_season(path: str) -> bool:
+    """Whether ESPN has no team schedules for the sport, only whole years (`season_games`). The World
+    Baseball Classic's schedules lack its semifinals and final."""
+    return path.startswith(("rugby/", "cricket/")) or path == _WBC
 
 
 def targets_for(text: str, league_code: str | None) -> list[Target]:
@@ -689,9 +703,10 @@ def schedule(path: str, team_id: str, season: int | None = None, postseason: boo
     return _cached(("schedule", path, team_id, season, part.get("seasontype", False)), keep, load)
 
 
-def rugby_season(path: str, season: int) -> list[Event] | None:
-    """A rugby competition's matches from July of `season` to the next June. ESPN has no team
-    schedules for rugby, but its scoreboard gives a whole calendar year at once."""
+def season_games(path: str, season: int) -> list[Event] | None:
+    """A rugby or cricket competition's matches from July of `season` to the next June, or the World
+    Baseball Classic's in that year. ESPN has no
+    team schedules for them, but its scoreboard gives a whole calendar year at once."""
     def year(y: int):
         def load():
             payload = get_json(f"{BASE}/{path}/scoreboard", {"dates": str(y), "limit": 500})
@@ -700,6 +715,8 @@ def rugby_season(path: str, season: int) -> list[Event] | None:
         keep = PAST_SEASON_CACHE_SECONDS if y < datetime.now().year else SCHEDULE_CACHE_SECONDS
         return _cached(("year", path, y), keep, load)
 
+    if path == _WBC:
+        return year(season)
     years = [year(y) for y in (season, season + 1)]
     if all(got is None for got in years):
         return None

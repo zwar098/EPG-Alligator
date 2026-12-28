@@ -259,12 +259,15 @@ def test_colleges_game_thumbs_names_otherwise(monkeypatch):
     assert thumbs._names("Western Oregon", "epl") == ["Western Oregon"]
     assert [thumbs.ncaa_short_name(n) for n in ("Oregon", "Oregon State", "North Carolina", "central washington")] == \
         [None, None, None, "central Wash."]
-    # ESPN has no list of women's soccer teams: the school's full name comes from basketball's.
+    # The school's full name comes from ESPN's list of the sport, or from basketball's for one without.
     unc = Team(display="North Carolina Tar Heels", location="North Carolina", short="North Carolina", nickname="Tar Heels")
     monkeypatch.setattr(thumbs, "college_full_name", college_full_name)
-    monkeypatch.setattr(espn, "teams", lambda path: [unc] if path == "basketball/mens-college-basketball" else None)
+    monkeypatch.setattr(espn, "teams", lambda path: [unc] if path in (
+        "basketball/mens-college-basketball", "soccer/usa.ncaa.w.1") else None)
     answers(ncaaws__North_Carolina="wrong", ncaaws__North_Carolina_Tar_Heels="ok", ncaaws__Virginia="ok", ncaaws__="ok")
     assert thumbs.art_path("ncaaws", "Virginia", "North Carolina") == "ncaaws/Virginia/North%20Carolina%20Tar%20Heels"
+    thumbs._college.clear()
+    assert college_full_name("North Carolina", "ncaas") == "North Carolina Tar Heels"
     thumbs._college.clear()
 
 
@@ -291,3 +294,13 @@ def test_a_team_without_a_logo_is_missing():
         assert thumbs._ask(client, "https://t", "aus.w.1|Central Coast Mariners") == "missing"
         assert thumbs._ask(client, "https://t", "aus.1|Central Coast Mariners") == "ok"
         assert thumbs._ask(client, "https://t", "aus.1|Perth Glory") == "wrong"
+
+
+def test_names_only_game_thumbs_uses():
+    # It takes a Premiership club it doesn't know for Bath.
+    answers(prem__="ok", prem__Bristol_Bears="wrong", prem__Bristol_Rugby="ok", prem__Gloucester="wrong", prem__Gloucester_Rugby="ok",
+            country__Canada="ok", country__Latvia="ok")
+    assert thumbs.art_path("prem", "Gloucester", "Bristol Bears") == "prem/Gloucester%20Rugby/Bristol%20Rugby"
+    assert thumbs.art_path("country", "Canada U20", "Latvia U20") == "country/Canada/Latvia"
+    assert thumbs.same_team("Philadephia Phillies", {"fullName": "Philadelphia Phillies"})
+    assert not thumbs.same_team("Manchester United", {"fullName": "Newcastle United"})

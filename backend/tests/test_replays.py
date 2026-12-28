@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from app.formatting.sports import parse_sports as parse
 from app.sportsdata import espn, replays
 
 
@@ -204,6 +205,29 @@ def test_an_older_rugby_match_is_found_without_a_team_schedule(rugby):
     assert out["original_air_date"] == "2026-10-03"
     out, _ = check("United Rugby Championship 2025/26", "Glasgow Warriors v Edinburgh", "2026-12-20T01:00")
     assert out["original_air_date"] == "2026-05-09"  # the season's spring half
+
+
+def test_leagues_espn_covers():
+    def path(title, sub, cats):
+        info = parse(title, sub, cats)
+        return [p for p, _ in espn.targets_for(" | ".join((title, sub, *cats)), info.league)]
+    assert path("PWHL Hockey", "New York Sirens at Seattle Torrent", ["Hockey"]) == ["hockey/pwhl"]
+    assert path("Live: Big Bash", "Hobart Hurricanes v Melbourne Stars", ["Cricket"]) == ["cricket/8044"]
+    assert path("Women's Big Bash", "Hobart Hurricanes v Melbourne Stars", ["Cricket"]) == []
+    assert path("2026 World Baseball Classic", "Final: Venezuela vs. United States", ["Baseball"]) == ["baseball/world-baseball-classic"]
+    assert path("Saudi League Soccer", "Al Nassr vs. Al Hilal", ["Soccer"]) == ["soccer/ksa.1"]
+    assert path("Women's College Soccer", "Virginia vs. North Carolina", ["Soccer"]) == ["soccer/usa.ncaa.w.1"]
+    assert espn.home_first("cricket/8044") and not espn.home_first("soccer/usa.ncaa.w.1")
+
+
+def test_a_world_baseball_classic_final(rugby, monkeypatch):
+    # Not in the teams' schedules, only among the year's games.
+    def get_json(url, params=None):
+        assert url.endswith("world-baseball-classic/scoreboard")
+        return {"events": [game("w1", "2026-03-18T00:00Z", "United States", "Venezuela")] if params["dates"] in ("2026", "20260317") else []}
+    monkeypatch.setattr(espn, "get_json", get_json)
+    out, _ = check("2026 World Baseball Classic", "Final: Venezuela vs. United States", "2027-01-02T06:00")
+    assert out["original_air_date"] == "2026-03-17"
 
 
 def test_the_rugby_home_side_comes_first(rugby):

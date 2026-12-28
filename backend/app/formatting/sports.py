@@ -46,7 +46,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("the100m", "The Hundred", r"\bThe Hundred\b"),
     ("ipl", "Indian Premier League", r"\bIPL\b|Indian Premier League"),
     ("", "Women's Big Bash League", r"Women'?s Big Bash|\bWBBL\b|\bBig Bash\b.*\bWomen'?s\b"),
-    ("bbl", "Big Bash League", r"\bBig Bash\b|\bBBL\b"),
+    ("bbl", "Big Bash League", r"(?<!Nashville's )\bBig Bash\b|\bBBL\b"),
     ("psl", "Pakistan Super League", r"Pakistan Super League|\bPSL\b"),
     ("sa20", "SA20", r"\bSA20\b"),
     ("cpl", "Caribbean Premier League", r"Caribbean Premier League|\bCPL\b"),
@@ -56,7 +56,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("", "Cricket", r"\bcricket\b|\b(?:IL)?T20\b|\bODI\b"),
     # Rugby, ahead of "Premier League" and "World Cup" look-alikes.
     ("", "Premiership Women's Rugby", r"Premiership Women'?s Rugby"),
-    ("", "Premiership Rugby", r"Premiership Rugby|\bPREM Rugby\b|Gallagher Premiership"),
+    ("prem", "Premiership Rugby", r"Premiership Rugby|\bPREM Rugby\b|Gallagher Premiership"),
     ("", "Women's Six Nations", r"Women'?s Six Nations|Six Nations\b.*\bWomen'?s\b"),
     ("6n", "Six Nations", r"\bSix Nations\b|\b6 Nations\b"),
     ("", "Rugby League World Cup", r"Rugby League World Cup"),
@@ -86,6 +86,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("nfl", "NFL", r"\bNFL\b"),
     ("ufl", "UFL", r"\bUFL\b"),
     ("cfl", "CFL", r"\bCFL\b|Canadian Football"),
+    ("wbc", "World Baseball Classic", r"\bWorld Baseball Classic\b"),
     # The World Series, but not Little League's or college's. (The match is empty, so "World Series"
     # isn't taken for the league's name.)
     ("mlb", "MLB", r"\bMLB\b|Major League Baseball|^(?!.*\b(?:college|little league|youth|NCAA|softball)\b)"
@@ -207,7 +208,7 @@ TOURNAMENTS: dict[str, str | dict[str, str]] = {
         "CONCACAF W Championship", "Copa América Femenina", "Copa América", "Women's Africa Cup of Nations",
         "AFC Women's Asian Cup", "Women's Olympic Football Tournament", "Men's Olympic Football Tournament",
         "SheBelieves Cup", "HerLENS Cup", "Arnold Clark Cup", "Finalissima", "Tournoi de France", "Pinatar Cup",
-        "United Cup", "IIHF World Junior Championship")},
+        "United Cup", "IIHF World Junior Championship", "World Baseball Classic")},
 }
 # Named with the year after, as UEFA does: "UEFA Euro 2028".
 _YEAR_AFTER = {"UEFA Euro", "UEFA Women's Euro"}
@@ -629,6 +630,8 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         if not info.league and all(countries.country(t) for t in teams):
             info.away_team, info.home_team = (countries.country(t) for t in teams)
             info.league, info.league_name = "country", info.league_name or "International"
+        elif not info.league and info.tournament and all(countries.country(countries.senior(t)) for t in teams):
+            info.league = "country"  # "Canada U20": Canada's flag, under the name the listing gives
     info.sport = sport_of(info.league, info.league_name, categories, title, sub_title)
     return info
 
@@ -796,7 +799,7 @@ _LEAGUE_SPORTS = {
     "Soccer": "mls aus.1 aus.w.1 ksa.1 ksa.super_cup ita.super_cup esp.super_cup usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
               "fifa.wworld.u17 fifa.world.u17 fifa.world.u20 fifa.cwc fifa.wwc worldcup championship league-one "
               "league-two engleaguecup engfa scup slcup sch sl1 sl2 spfl ncaas ncaaws",
-    "Rugby": "6n rwc urc",
+    "Rugby": "6n rwc urc prem",
     "Cricket": "the100w the100m ipl bbl psl sa20 cpl t20blast mlc",
     "MMA": "ufc pfl",
     "Boxing": "boxing",
@@ -808,12 +811,12 @@ _LEAGUE_SPORTS = {
 _SPORT_OF_LEAGUE = {code: sport for sport, codes in _LEAGUE_SPORTS.items() for code in codes.split()}
 # Leagues the table has no code for (or "country", whose sport its name says).
 _SPORT_OF_NAME = {
-    "Poker": "Poker", "Cricket": "Cricket", "Premiership Women's Rugby": "Rugby", "Premiership Rugby": "Rugby",
+    "Poker": "Poker", "Cricket": "Cricket", "Premiership Women's Rugby": "Rugby",
     "Women's Six Nations": "Rugby", "Women's Rugby World Cup": "Rugby", "Rugby Nations Championship": "Rugby",
     "Rugby League World Cup": "Rugby League", "TGL": "Golf", "EFL": "Soccer", "FIFA Youth World Cup": "Soccer",
     "International Friendly": "Soccer", "Women's International Friendly": "Soccer",
     "Women's Big Bash League": "Cricket", "League One Volleyball": "Volleyball",
-    "United Cup": "Tennis", "IIHF World Junior Championship": "Hockey",
+    "United Cup": "Tennis", "IIHF World Junior Championship": "Hockey", "World Baseball Classic": "Baseball",
 }
 # Sports named in categories, or failing those in the title: the first that fits wins.
 _SPORT_WORDS = [(re.compile(p, re.I), name) for p, name in [

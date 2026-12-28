@@ -1227,9 +1227,9 @@ doesn't mark live or give an earlier original air date:
    two-legged tie shown in the week before the second leg.
 
 Team schedules are fetched with the postseason (`seasontype=3`, which ESPN keeps apart) for all
-sports but soccer. ESPN has none for rugby union (the page fails), so `espn.rugby_season` reads the
+sports but soccer. ESPN has none for rugby union (the page fails), so `espn.season_games` reads the
 competition's scoreboard a calendar year at a time instead. Its competitions are found by name
-(`_BY_TEXT`) or by the codes `urc` and `6n`: Premiership Rugby, URC, Champions Cup, Challenge Cup,
+(`_BY_TEXT`) or by the codes `urc`, `6n` and `prem`: Premiership Rugby, URC, Champions Cup, Challenge Cup,
 Six Nations, Top 14 and Super Rugby Pacific, never the women's, youth or rugby league ones.
 `_RUGBY_CLUBS` gives clubs ESPN has under old names their present ones. Postponed and canceled games (ESPN keeps them beside the rescheduled game)
 count when deciding whether a game is on at the listing's time, but never as the game a replay

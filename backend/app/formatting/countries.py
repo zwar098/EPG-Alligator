@@ -8,6 +8,8 @@ Kentucky), so a game only gets flags when both sides are on this list.
 
 from __future__ import annotations
 
+import re
+
 COUNTRIES = {
     "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Argentina", "Armenia", "Australia", "Austria",
     "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin",
@@ -41,6 +43,14 @@ CRICKET_SHORT = {
     "ZIM": "Zimbabwe", "IRE": "Ireland", "SCO": "Scotland", "NED": "Netherlands", "NEP": "Nepal",
     "UAE": "United Arab Emirates", "USA": "United States", "NAM": "Namibia", "OMA": "Oman", "CAN": "Canada",
 }
+
+
+_YOUTH = re.compile(r"\s+U-?\d\d$", re.I)
+
+
+def senior(name: str) -> str:
+    """A youth team's country: "Canada U20" -> "Canada"."""
+    return _YOUTH.sub("", name.strip())
 
 
 def country(name: str | None) -> str | None:
