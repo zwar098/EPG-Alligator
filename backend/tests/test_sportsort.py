@@ -569,6 +569,12 @@ def test_other_sports_and_their_world_cups(title, sub, cats, name, sport):
     assert info.league_title_name() == ("FIFA World Cup" if sport == "Soccer" else None)  # the listing's title says more
 
 
+def test_last_winters_world_juniors_are_no_classic(fm):
+    jan = int(datetime(2027, 1, 3, 20, tzinfo=timezone.utc).timestamp())
+    assert kind(fm, "IIHF World Junior Championship", "Canada vs. Sweden", ("Sports", "Hockey"), jan,
+                previously_shown=True, original_air_date="2025-12-27") == GAME_REPLAYS
+
+
 def test_documentaries_and_recaps_are_shows(fm):
     rerun = {"previously_shown": True}
     assert kind(fm, "Keep Calm and Slalom", None, ("Sports", "Skiing", "Documentary"), **rerun) == SHOWS

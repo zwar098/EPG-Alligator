@@ -235,7 +235,7 @@ def _names(team: str, league: str) -> list[str]:
     full = teamindex.full_name(team)
     if full and not (league in CUPS or league in CUPS.values() or league in teamindex.leagues_for(team)):
         full = None
-    if league == "country":
+    if league in ("country", "iihf"):
         team = countries.senior(team)  # "Canada U20"
     names = [team, THEIR_NAMES.get(league, {}).get(team.lower()), full, _ST.sub("State", team)]
     if league in SPONSORED_NAMES and len(words := team.split()) > 1:

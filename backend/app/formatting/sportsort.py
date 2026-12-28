@@ -44,7 +44,7 @@ CLASSIC_SEASONS = 2  # a classic was played at least this many seasons ago: befo
 
 # Leagues whose season is a calendar year; everything else with a league runs from July to June.
 CALENDAR_LEAGUES = {"mlb", "milb", "mls", "usa.nwsl", "wnba", "cfl", "ufl", "ncaabb", "aus.w", "the100m", "the100w",
-                    "ipl", "psl", "cpl", "t20blast", "mlc", "ksa.1", "country", *TOURNAMENT_LEAGUES}
+                    "ipl", "psl", "cpl", "t20blast", "mlc", "ksa.1", "country", *TOURNAMENT_LEAGUES} - {"iihf"}  # the World Juniors: December 26 to January 5
 
 SHOW_WORDS = [
     "highlights", "hlts", "highlight", "review", "preview", "recap", "pregame", "pre-game", "pre game", "postgame",

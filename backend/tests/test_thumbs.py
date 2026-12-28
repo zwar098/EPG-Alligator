@@ -299,8 +299,9 @@ def test_a_team_without_a_logo_is_missing():
 def test_names_only_game_thumbs_uses():
     # It takes a Premiership club it doesn't know for Bath.
     answers(prem__="ok", prem__Bristol_Bears="wrong", prem__Bristol_Rugby="ok", prem__Gloucester="wrong", prem__Gloucester_Rugby="ok",
-            country__Canada="ok", country__Latvia="ok")
+            iihf__="ok", iihf__Canada="ok", iihf__Latvia="ok")
     assert thumbs.art_path("prem", "Gloucester", "Bristol Bears") == "prem/Gloucester%20Rugby/Bristol%20Rugby"
-    assert thumbs.art_path("country", "Canada U20", "Latvia U20") == "country/Canada/Latvia"
+    assert thumbs.art_path("iihf", "Canada U20", "Latvia U20") == "iihf/Canada/Latvia"
+    assert thumbs.art_path("iihf", None, None) == "iihf"  # "Quarterfinal: Teams TBA"
     assert thumbs.same_team("Philadephia Phillies", {"fullName": "Philadelphia Phillies"})
     assert not thumbs.same_team("Manchester United", {"fullName": "Newcastle United"})

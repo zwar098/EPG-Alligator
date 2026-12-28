@@ -112,7 +112,7 @@ def test_united_cup_and_world_juniors_are_known():
     juniors = {"title": "2027 IIHF World Junior Championship", "sub_title": "Latvia U20 vs. Czechia U20",
                "categories": ["Sports", "Sports event", "Hockey"]}
     title, v = titles(juniors)
-    assert title == juniors["title"] and v["sport"] == "Hockey" and v["home_team"] == "Latvia U20" and v["league"] == "country"
+    assert title == juniors["title"] and v["sport"] == "Hockey" and v["home_team"] == "Latvia U20" and v["league"] == "iihf" and v["sport"] == "Hockey"
     assert parse_sports("Sheffield United Cup Classics", None, ["Soccer"]).league_name is None
 
 

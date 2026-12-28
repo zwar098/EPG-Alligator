@@ -197,8 +197,8 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("boxing", "Boxing", r"\bBoxing\b"),
     # Not a club's cup tie ("Sheffield United Cup ..."): nothing, or only these words, before it.
     ("", "United Cup", r"(?:^|[^\w\s]\s*|\b(?:the|live|tennis|(?:19|20)\d\d)\s+)United Cup\b"),
-    ("", "IIHF World Junior Championship", r"\bIIHF (?:Ice Hockey )?World Juniors?(?: Championships?)?\b"
-                                           r"|\bWorld Junior (?:Ice )?Hockey Championships?\b|\bWorld Juniors\b(?=.*\bhockey\b)"),
+    ("iihf", "IIHF World Junior Championship", r"\bIIHF (?:Ice Hockey )?World Juniors?(?: Championships?)?\b"
+                                               r"|\bWorld Junior (?:Ice )?Hockey Championships?\b|\bWorld Juniors\b(?=.*\bhockey\b)"),
     ("atp", "ATP Tour", r"\bATP\b"),
     ("wta", "WTA Tour", r"\bWTA\b"),
     ("nll", "NLL", r"\bNLL\b"),
@@ -810,7 +810,7 @@ _LEAGUE_SPORTS = {
     "Basketball": "nba wnba nbag ncaam ncaaw",
     "Baseball": "mlb milb ncaabb",
     "Softball": "ncaasbw",
-    "Hockey": "nhl ahl pwhl ncaah ncaawh",
+    "Hockey": "nhl ahl pwhl iihf ncaah ncaawh",
     "Field Hockey": "ncaawfh",
     "Soccer": "mls aus.1 aus.w.1 ksa.1 ksa.super_cup ita.super_cup esp.super_cup usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
               "fifa.wworld.u17 fifa.world.u17 fifa.world.u20 fifa.cwc fifa.wwc worldcup championship league-one "

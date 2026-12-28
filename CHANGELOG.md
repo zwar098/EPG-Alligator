@@ -14,7 +14,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - **ESPN lookups for five more leagues**: the PWHL, Big Bash League, World Baseball Classic, Saudi Pro League and women's
   college soccer.
 - **Artwork for the World Juniors and Premiership Rugby**: the World Juniors show each country's flag, "Canada U20"
-  included, and Premiership Rugby its clubs' badges. The World Baseball Classic has its own artwork and name.
+  included, with the IIHF logo, and Premiership Rugby its clubs' badges. The World Baseball Classic has its own artwork and name.
 
 ### Changed
 
