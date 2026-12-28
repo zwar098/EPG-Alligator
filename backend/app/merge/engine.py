@@ -307,8 +307,9 @@ def _resolve(entry: _Entry, contributors: list[Prog], opts: MergeOptions) -> tup
         elif contributors[0].data.get(f):
             data[f], prov[f] = True, contributors[0].source_id
 
-    if not data.get("is_new") and any(c.data.get("previously_shown") for c in contributors):
-        data["previously_shown"] = True
+    repeat = next((c for c in contributors if c.data.get("previously_shown")), None)
+    if repeat and not data.get("is_new"):
+        data["previously_shown"], prov["previously_shown"] = True, repeat.source_id
     else:
         data.pop("previously_shown_date", None)
     if _TBA_HINT.search(f"{data.get('title') or ''} {data.get('sub_title') or ''}"):

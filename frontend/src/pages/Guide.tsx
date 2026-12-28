@@ -1,6 +1,6 @@
 import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GuideData, GuideProgramme, GuideSearch, LogoVia, ProgrammeDetail, api } from "../api";
-import { HistorySteps, SourcesSay } from "../components/ListingHistory";
+import { DetailsUsed, HistorySteps, SourcesSay } from "../components/ListingHistory";
 import LogoPicker, { LogoMark, logoVia } from "../components/LogoPicker";
 import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
@@ -320,19 +320,6 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
     api.get<ProgrammeDetail>(`/api/guide/programme/${id}`).then(setD, (e) => setError(e.message));
   }, [id]);
 
-  const render = (k: string, v: unknown) => {
-    if (typeof v === "boolean") return v ? "Yes" : "No";
-    if (Array.isArray(v)) return v.join(", ");
-    if (k === "icon" && typeof v === "string") return <img className="poster" src={v} alt="" />;
-    if (k === "credits" && v && typeof v === "object")
-      return Object.entries(v as Record<string, string[]>).map(([role, names]) => (
-        <div key={role}>
-          <span className="muted">{role}:</span> {names.join(", ")}
-        </div>
-      ));
-    return String(v);
-  };
-
   if (fixing) return <FixListing id={id} rule={fixing.rule} onBack={() => setFixing(null)} onClose={onClose} />;
   return (
     <Modal title={(d?.data.title as string) ?? "Listing"} onClose={onClose} wide>
@@ -372,29 +359,7 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
             <p className="muted small">How this listing was made shows here after the next guide build.</p>
           )}
           <SourcesSay versions={d.versions} start={d.start} stop={d.stop} />
-          <details className="history-more">
-            <summary>Every detail before formatting, and where it came from</summary>
-            <table className="table compact">
-              <thead>
-                <tr>
-                  <th>Field</th>
-                  <th>Value</th>
-                  <th>From</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(d.data)
-                  .filter(([, v]) => v !== null && v !== "" && v !== false)
-                  .map(([k, v]) => (
-                    <tr key={k}>
-                      <td className="muted nowrap">{FIELD_LABELS[k] ?? k}</td>
-                      <td>{render(k, v)}</td>
-                      <td className="muted small nowrap">{d.provenance[k] ?? (k === "categories" || k === "keywords" ? "combined" : "")}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </details>
+          <DetailsUsed d={d} labels={FIELD_LABELS} />
         </div>
       )}
     </Modal>

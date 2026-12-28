@@ -390,6 +390,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             history.record(mp.steps, "same_event", mp.data, data, **{
                 "from": [[everything[j][0].id, everything[j][1].start] for j in givers[:3]]})
             mp.data = fix(ch, mp, data) if fixer else data
+            mp.provenance = {**mp.provenance, "sub_title": "guess:same event on another channel"}
 
     if tba or replays or college:
         progress.update(stage="Checking games with ESPN", done=None, total=None, unit="")
