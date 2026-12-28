@@ -23,7 +23,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   best source.
 - **Settings** is regrouped and reworded, with buttons at the top that jump to each section. Everything about Dispatcharr is in one
   section, and logos have their own. Some settings moved to the page they affect:
-  - Soccer or football (was Sport naming), Matchups and Ranks: the Formats page, under Format settings. The
+  - Soccer or football (was Sport naming), Matchups and College team ranks (was Ranks): the Formats page, under Format settings. The
     preview shows them before you save.
   - Game-thumbs address: the same box.
   - Sources to download at once: the Sources page.

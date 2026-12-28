@@ -1249,7 +1249,7 @@ build, so a wrong call is fixed with a rule, not a per-airing override.
 **College rankings** (`sportsdata/ranks.py`, the build's "Looking up college rankings" stage)
 give `{away_rank}` / `{home_rank}` (bare numbers), `{left_rank}` / `{right_rank}` (the same, by
 where the artwork shows the team: `#{left_rank}@tl,#{right_rank}@tr`), `{away_team_ranked}` / `{home_team_ranked}`
-("#7 Wake Forest", or "No. 7 Wake Forest" with Formats › Format settings › Ranks) and `{matchup_ranked}` (the
+("#7 Wake Forest", or "No. 7 Wake Forest" with Formats › Format settings › College team ranks) and `{matchup_ranked}` (the
 matchup in the chosen matchup style with ranked names). An unranked team's rank is empty and its
 ranked name is its plain name. Each sport's ranks come from one poll, never mixed, so two teams
 never share a rank (`espn.choose_poll`, from `{path}/rankings`, cached 6 hours): football the

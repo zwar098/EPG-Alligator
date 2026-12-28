@@ -441,7 +441,7 @@ function NameStyles({ styles, saved, addressOk, set }: { styles: FormatStyles; s
         >
           <select value={styles.matchup_style} onChange={(e) => set({ matchup_style: e.target.value as FormatStyles["matchup_style"] })}>{options(MATCHUPS)}</select>
         </Field>
-        <Field label="Ranks" hint="For college teams in {matchup_ranked}, {away_team_ranked} and {home_team_ranked}. {away_rank} and {home_rank} are just the number.">
+        <Field label="College team ranks" hint="For {matchup_ranked}, {away_team_ranked} and {home_team_ranked}.">
           <select value={styles.rank_style} onChange={(e) => set({ rank_style: e.target.value as FormatStyles["rank_style"] })}>{options(RANKS)}</select>
         </Field>
       </div>
