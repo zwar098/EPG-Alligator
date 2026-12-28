@@ -15,7 +15,7 @@ from .. import auth
 from ..db import get_session
 from ..formatting.sports import LEAGUES
 from ..models import OutputChannel, OutputProgramme
-from ..sportsdata.espn import _BY_CODE, _BY_TEXT
+from ..sportsdata.espn import _BY_CODE, _BY_TEXT, RUGBY_NAMES
 
 router = APIRouter(prefix="/api/espn", dependencies=[Depends(auth.require_user)])
 
@@ -46,7 +46,7 @@ _GAME_SPORTS = {"football", "basketball", "baseball", "hockey", "soccer"}
 def _league_names() -> dict[str, str]:
     """ESPN league path -> a readable name ("football/college-football" -> "College Football")."""
     by_code = {code: name for code, name, _ in LEAGUES if code}
-    out: dict[str, str] = {}
+    out: dict[str, str] = dict(RUGBY_NAMES)
     for code, targets in _BY_CODE.items():
         for path, _ in targets:
             if code in by_code:

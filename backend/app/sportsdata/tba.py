@@ -152,12 +152,12 @@ def known_side(segment: str) -> tuple[str | None, str | None]:
     return known, "home" if first else "away"
 
 
-def apply_matchup(d: dict, spot: tuple[str, str, str], home: str, away: str, soccer: bool) -> dict:
+def apply_matchup(d: dict, spot: tuple[str, str, str], home: str, away: str, home_first: bool) -> dict:
     """`d` with the TBA matchup replaced by the teams, in the listing's own style: "Away at Home",
-    or "Home vs. Away" when the listing says vs (or doesn't say, for soccer)."""
+    or "Home vs. Away" when the listing says vs (or doesn't say, for soccer and rugby)."""
     fld, prefix, segment = spot
     _known, connector = _known_team(segment)
-    style = connector or ("vs" if soccer else "at")
+    style = connector or ("vs" if home_first else "at")
     matchup = f"{home} vs. {away}" if style.startswith("v") else f"{away} at {home}"
     return {**d, fld: prefix + matchup}
 
@@ -201,8 +201,8 @@ def teams_from_sources(d: dict, alts: list[dict]) -> tuple[dict, str, int] | Non
     home, away, source = next(iter(found.values()))
     league = detect_league(" | ".join(x for x in (d.get("title"), d.get("sub_title"), *(d.get("categories") or [])) if x))
     targets = espn.targets_for(" ".join(x for x in (d.get("title"), d.get("sub_title")) if x), league[0] if league else None)
-    soccer = bool(targets) and targets[0][0].startswith("soccer/")
-    return apply_matchup(d, spot, home, away, soccer), spot[0], source
+    home_first = bool(targets) and espn.home_first(targets[0][0])
+    return apply_matchup(d, spot, home, away, home_first), spot[0], source
 
 
 class TbaFiller:
@@ -264,7 +264,7 @@ class TbaFiller:
             return None
 
         home, away = event.home.label(event.path), event.away.label(event.path)
-        out = apply_matchup(d, spot, home, away, event.soccer)
+        out = apply_matchup(d, spot, home, away, espn.home_first(event.path))
         out["_espn"] = {"id": event.id, "league": event.path, "home": home, "away": away, "note": event.note,
                         "start": event.start, "soccer": event.soccer, **espn.game_ranks(event),
                         "original": {k: d.get(k) for k in ("title", "sub_title")}}

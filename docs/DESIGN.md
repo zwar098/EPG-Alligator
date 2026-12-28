@@ -1208,7 +1208,7 @@ doesn't mark live or give an earlier original air date:
 3. Otherwise it's a replay of their most recent meeting (confirmed times only): from the last
    7 days of scoreboards, then the team's current season, then the season before (not when the
    listing names the season under way, "EFL 26/27" in December 2026: then only a meeting since
-   1 July counts). For soccer only a meeting at the home side the listing names first counts
+   1 July counts). For soccer and rugby only a meeting at the home side the listing names first counts
    ("Sheff Weds v Sheff Utd" is at Hillsborough); when the recent meetings were all at the other
    ground it's an older game, left alone (`other_ground` on the ESPN page). "Game 1" or
    "Game 2" picks that game of a doubleheader on the day of their latest meeting; a higher number
@@ -1220,7 +1220,11 @@ doesn't mark live or give an earlier original air date:
    two-legged tie shown in the week before the second leg.
 
 Team schedules are fetched with the postseason (`seasontype=3`, which ESPN keeps apart) for all
-sports but soccer. Postponed and canceled games (ESPN keeps them beside the rescheduled game)
+sports but soccer. ESPN has none for rugby union (the page fails), so `espn.rugby_season` reads the
+competition's scoreboard a calendar year at a time instead. Its competitions are found by name
+(`_BY_TEXT`) or by the codes `urc` and `6n`: Premiership Rugby, URC, Champions Cup, Challenge Cup,
+Six Nations, Top 14 and Super Rugby Pacific, never the women's, youth or rugby league ones.
+`_RUGBY_CLUBS` gives clubs ESPN has under old names their present ones. Postponed and canceled games (ESPN keeps them beside the rescheduled game)
 count when deciding whether a game is on at the listing's time, but never as the game a replay
 shows.
 

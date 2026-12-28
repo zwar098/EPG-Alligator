@@ -55,13 +55,29 @@ USER_AGENTS = ("epgagg/" + config.UA_VERSION, "curl/8.7.1")
 # Leagues to look up, by listing text first (more specific than the art league), then by the
 # league code the sports parser found. A target is (ESPN path, extra query parameters).
 Target = tuple[str, tuple[tuple[str, str], ...]]
+# Rugby union: ESPN numbers its competitions.
+_PREM, _URC, _SIX, _CHAMPIONS, _CHALLENGE, _TOP14, _SUPER = (
+    f"rugby/{n}" for n in (267979, 270557, 180659, 271937, 272073, 270559, 242041))
+RUGBY_NAMES = {_PREM: "Premiership Rugby", _URC: "United Rugby Championship", _SIX: "Six Nations",
+               _CHAMPIONS: "European Rugby Champions Cup", _CHALLENGE: "European Rugby Challenge Cup",
+               _TOP14: "Top 14", _SUPER: "Super Rugby Pacific"}
 _BY_TEXT: list[tuple[re.Pattern, list[Target]]] = [
     (re.compile(r"women'?s\b.*\bU-?17 World Cup|U-?17 Women'?s World Cup", re.I), [("soccer/fifa.wworld.u17", ())]),
     (re.compile(r"U-?17 World Cup", re.I), [("soccer/fifa.world.u17", ())]),
     (re.compile(r"CONCACAF W(?:omen'?s)? Championship", re.I), [("soccer/concacaf.womens.championship", ())]),
     (re.compile(r"Club World Cup", re.I), [("soccer/fifa.cwc", ())]),
     (re.compile(r"Conference League", re.I), [("soccer/uefa.europa.conf", ())]),
+    (re.compile(r"Premiership Rugby|\bPREM Rugby\b|Gallagher Prem", re.I), [(_PREM, ())]),
+    (re.compile(r"(?:European|Investec|Heineken|EPCR) (?:Rugby )?Champions Cup|\brugby\b.*\bChampions Cup\b|"
+                r"\bChampions Cup\b.*\brugby\b", re.I), [(_CHAMPIONS, ())]),
+    (re.compile(r"(?:European|EPCR) (?:Rugby )?Challenge Cup|\brugby union\b.*\bChallenge Cup\b|"
+                r"\bChallenge Cup\b.*\brugby union\b", re.I), [(_CHALLENGE, ())]),
+    (re.compile(r"\bTop 14\b", re.I), [(_TOP14, ())]),
+    (re.compile(r"\bSuper Rugby\b(?! (?:Americas|Aupiki|Women|W\b|AU\b|Aotearoa|Trans))", re.I), [(_SUPER, ())]),
 ]
+# These are the men's competitions; women's and youth ones share their names, and rugby league has a
+# Challenge Cup of its own.
+_OTHER_RUGBY = re.compile(r"\bwomen|\bU-?(?:18|19|20|21)\b|\bunder[- ]?(?:18|19|20|21)|\brugby league\b", re.I)
 # College scoreboards only list a featured subset unless asked for a division.
 _FBS, _FCS = (("groups", "80"),), (("groups", "81"),)
 _D1 = (("groups", "50"),)
@@ -100,6 +116,8 @@ _BY_CODE: dict[str, list[Target]] = {
     "spfl": [("soccer/sco.1", ())],
     "worldcup": [("soccer/fifa.world", ())],
     "cfl": [("football/cfl", ())],
+    "urc": [(_URC, ())],
+    "6n": [(_SIX, ())],
     "aus.1": [("soccer/aus.1", ())],
     "aus.w.1": [("soccer/aus.w.1", ())],
     "fifa.world.u17": [("soccer/fifa.world.u17", ())],
@@ -124,7 +142,19 @@ _EFL = re.compile(r"\bEFL\b(?!\s*(?:Cup|Trophy))", re.I)
 _EFL_TARGETS: list[Target] = [("soccer/eng.2", ()), ("soccer/eng.3", ()), ("soccer/eng.4", ()), ("soccer/eng.1", ())]
 
 
+def home_first(path: str) -> bool:
+    """Whether listings of the sport name the home side first ("Rangers v Celtic" is at Ibrox)."""
+    return path.startswith(("soccer/", "rugby/"))
+
+
 def targets_for(text: str, league_code: str | None) -> list[Target]:
+    targets = _targets_for(text, league_code)
+    if targets and targets[0][0].startswith("rugby/") and _OTHER_RUGBY.search(text):
+        return []
+    return targets
+
+
+def _targets_for(text: str, league_code: str | None) -> list[Target]:
     for rx, targets in _BY_TEXT:
         if rx.search(text):
             return targets
@@ -321,6 +351,18 @@ def _rank(value) -> int | None:
     return n if 1 <= n <= 50 else None
 
 
+# Rugby clubs ESPN still calls by an old name, or by one listings don't use.
+_RUGBY_CLUBS = {"Bristol Rugby": "Bristol Bears", "Newcastle Falcons": "Newcastle Red Bulls", "Cardiff Blues": "Cardiff",
+                "Benetton Treviso": "Benetton", "Zebre": "Zebre Parma", "Stade Toulousain": "Toulouse",
+                "New South Wales Waratahs": "Waratahs", "Queensland Reds": "Reds"}
+
+
+def _rugby_team(team: Team) -> Team:
+    """A club under its present name; ESPN's still matches too (older listings use it)."""
+    now = _RUGBY_CLUBS.get(team.display)
+    return dataclasses.replace(team, display=now, short=team.display) if now else team
+
+
 def _team(competitor: dict) -> Team:
     t = competitor.get("team") or {}
     display = _clean(t.get("displayName") or t.get("name"))
@@ -347,6 +389,8 @@ def parse_events(payload: dict, path: str) -> list[Event]:
             sides = {c.get("homeAway"): _team(c) for c in comp.get("competitors") or []}
             if "home" not in sides or "away" not in sides:
                 continue
+            if path.startswith("rugby/"):
+                sides = {where: _rugby_team(t) for where, t in sides.items()}
             start = int(datetime.fromisoformat(e["date"].replace("Z", "+00:00")).timestamp())
         except (KeyError, IndexError, TypeError, ValueError):
             continue
@@ -642,6 +686,24 @@ def schedule(path: str, team_id: str, season: int | None = None, postseason: boo
 
     keep = PAST_SEASON_CACHE_SECONDS if season and season < datetime.now().year - 1 else SCHEDULE_CACHE_SECONDS
     return _cached(("schedule", path, team_id, season, part.get("seasontype", False)), keep, load)
+
+
+def rugby_season(path: str, season: int) -> list[Event] | None:
+    """A rugby competition's matches from July of `season` to the next June. ESPN has no team
+    schedules for rugby, but its scoreboard gives a whole calendar year at once."""
+    def year(y: int):
+        def load():
+            payload = get_json(f"{BASE}/{path}/scoreboard", {"dates": str(y), "limit": 500})
+            return parse_events(payload, path) if payload is not None else None
+
+        keep = PAST_SEASON_CACHE_SECONDS if y < datetime.now().year else SCHEDULE_CACHE_SECONDS
+        return _cached(("year", path, y), keep, load)
+
+    years = [year(y) for y in (season, season + 1)]
+    if all(got is None for got in years):
+        return None
+    begin, end = (datetime(y, 7, 1, tzinfo=DAY_TZ).timestamp() for y in (season, season + 1))
+    return [e for got in years for e in got or [] if begin <= e.start < end]
 
 
 def fetch_days(jobs: set[tuple[str, tuple[tuple[str, str], ...], str]]) -> None:

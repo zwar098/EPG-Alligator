@@ -6,6 +6,12 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- **ESPN lookups for rugby**: replays get the date the match was played, live matches are marked Live, and TBA teams are
+  filled in. It covers the United Rugby Championship, Premiership Rugby, European Champions Cup and Challenge Cup, Six
+  Nations, Top 14 and Super Rugby Pacific.
+
 ### Fixed
 
 - Recent replays are no longer taken for Classics because a source calls them "Classic sport event", which some give to any

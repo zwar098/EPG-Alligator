@@ -138,10 +138,10 @@ def venue_named(desc: str | None, venue: str, teams: tuple[str, str]) -> bool:
 
 
 def _season_param_kind(path: str) -> str:
-    """How ESPN numbers a league's seasons: soccer by the year it starts ("2024" is 2024-25),
-    basketball and hockey by the year it ends ("2027" is 2026-27), the rest by calendar year."""
+    """How ESPN numbers a league's seasons: soccer by the year it starts ("2024" is 2024-25; rugby
+    is asked for the same way, `espn.rugby_season`), basketball and hockey by the year it ends ("2027" is 2026-27), the rest by calendar year."""
     sport = path.split("/", 1)[0]
-    return "start" if sport == "soccer" else "end" if sport in ("basketball", "hockey") else "calendar"
+    return "start" if sport in ("soccer", "rugby") else "end" if sport in ("basketball", "hockey") else "calendar"
 
 
 def _earlier_seasons(path: str, when: datetime) -> list[int]:
@@ -357,16 +357,16 @@ class ReplayFinder:
             self.last_reason = "in_progress"
             return None  # the game may still be on: joined in progress, not a replay
 
-        # Soccer listings name the home side first ("Sheff Weds v Sheff Utd" is at Hillsborough), so
+        # Soccer and rugby listings name the home side first ("Sheff Weds v Sheff Utd" is at Hillsborough), so
         # only a meeting at that ground counts. When their recent meetings were all at the other
         # one, it's an older game: left alone.
-        soccer = targets[0][0].startswith("soccer/")
+        home_first = espn.home_first(targets[0][0])
         other_ground = False
 
         def played(events):
             nonlocal other_ground
             found = [e for e in events if e.start <= cutoff and e.time_valid and not e.called_off and e.has(away, home)]
-            if soccer and found:
+            if home_first and found:
                 here = [e for e in found if e.home.is_named(home)]
                 other_ground = other_ground or not here
                 return here
@@ -374,7 +374,7 @@ class ReplayFinder:
 
         meetings = played(self._scoreboards(targets, self._days_before(start)) or [])
         if not meetings:
-            meetings = played(self._schedule_meetings(targets, away, home, None))
+            meetings = played(self._schedule_meetings(targets, away, home, None, start))
         since = this_season_named(text, datetime.fromtimestamp(start, espn.DAY_TZ))
         if since:
             meetings = [e for e in meetings if e.start >= since.timestamp()]  # not last season's
@@ -389,7 +389,7 @@ class ReplayFinder:
         if number:
             if number > 2 or len(self._same_day(meetings, latest)) < 2:
                 # Not a doubleheader: a playoff game, perhaps from weeks ago, so add the season's games.
-                pool = {e.id: e for e in meetings + played(self._schedule_meetings(targets, away, home, None))}
+                pool = {e.id: e for e in meetings + played(self._schedule_meetings(targets, away, home, None, start))}
                 meetings = list(pool.values())
             latest = numbered(meetings, number, self._same_day) or latest
         if not d.get("previously_shown") and self._preview(targets, away, home, start, stop, latest):
@@ -467,11 +467,22 @@ class ReplayFinder:
         return events if reached else None
 
     @staticmethod
-    def _schedule_meetings(targets, away: str, home: str, season: int | None) -> list[espn.Event]:
+    def _schedule_meetings(targets, away: str, home: str, season: int | None, now: int | None = None) -> list[espn.Event]:
         """The two teams' games in one ESPN season (None = the current one), playoffs included,
         from either team's schedule: one team's may be missing a cup tie the other's has. Teams
-        not in the competition's own list are looked for in other leagues' lists."""
+        not in the competition's own list are looked for in other leagues' lists. Rugby has no
+        team schedules, so the whole competition's season is read (the current one as of `now`)."""
         for path in dict.fromkeys(p for p, _ in targets):
+            if path.startswith("rugby/"):
+                if season is None:
+                    when = datetime.fromtimestamp(now or datetime.now().timestamp(), espn.DAY_TZ)
+                    year = when.year if when.month >= 7 else when.year - 1
+                else:
+                    year = season
+                meetings = [e for e in espn.rugby_season(path, year) or [] if e.has(away, home)]
+                if meetings:
+                    return meetings
+                continue
             # Soccer has no separate postseason: its cups and playoffs are competitions of their own.
             parts = (False,) if path.startswith("soccer/") else (False, True)
             for find in (espn.find_team, espn.find_team_anywhere):

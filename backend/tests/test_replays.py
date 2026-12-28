@@ -158,6 +158,75 @@ def test_live_game_flagged_repeat_by_the_source_loses_the_flag(espn_data):
     assert fields == ["is_live", "is_new", "previously_shown"]
 
 
+# Rugby has no team schedules at ESPN: a competition's whole calendar year comes at once.
+URC, PREM = "rugby/270557", "rugby/267979"
+RUGBY_YEARS = {
+    (URC, "2025"): [game("r0", "2025-12-27T15:00Z", "Edinburgh", "Glasgow Warriors")],
+    (URC, "2026"): [game("r1", "2026-05-09T15:00Z", "Glasgow Warriors", "Edinburgh"),
+                    game("r2", "2026-12-19T13:30Z", "Zebre", "Benetton Treviso"),
+                    game("r3", "2026-12-27T13:30Z", "Benetton Treviso", "Zebre"),
+                    game("r4", "2026-12-27T15:00Z", "Edinburgh", "Glasgow Warriors")],
+    (PREM, "2026"): [game("r5", "2026-10-03T14:00Z", "Bristol Rugby", "Newcastle Falcons")],
+}
+
+
+@pytest.fixture
+def rugby(monkeypatch):
+    def get_json(url, params=None):
+        path, day = "/".join(url.split("/")[-3:-1]), params["dates"]
+        assert url.endswith("/scoreboard")  # never a team's schedule: ESPN's rugby ones fail
+        events = [e for (p, _), es in RUGBY_YEARS.items() if p == path for e in es]
+        return {"events": [e for e in events if e["date"].replace("-", "").startswith(day)]}
+
+    monkeypatch.setattr(espn, "get_json", get_json)
+    monkeypatch.setattr(espn, "save_cache", lambda: None)
+    espn.clear_cache()
+    yield
+    espn.clear_cache()
+
+
+def test_a_rugby_replay_gets_the_day_it_was_played(rugby):
+    # Sportsnet World gives the showing's own day as the air date.
+    out, _ = check("United Rugby Championship", "Edinburgh vs. Glasgow Warriors", "2026-12-29T01:00",
+                   previously_shown=True, original_air_date="2026-12-28")
+    assert out["original_air_date"] == "2026-12-27" and out["_espn_replay"]["id"] == "r4"
+
+
+def test_a_rugby_match_on_now_is_live(rugby):
+    out, _ = check("United Rugby Championship", "Edinburgh vs. Glasgow Warriors", "2026-12-27T14:55")
+    assert out["is_live"] and out["_espn_live"]["id"] == "r4"
+
+
+def test_an_older_rugby_match_is_found_without_a_team_schedule(rugby):
+    out, _ = check("PREM Rugby", "Bristol Bears v Newcastle Red Bulls", "2026-12-29T01:00")
+    assert out["original_air_date"] == "2026-10-03"
+    out, _ = check("Premiership Rugby", "Bristol Rugby v Newcastle Falcons", "2026-12-29T01:00")  # their old names
+    assert out["original_air_date"] == "2026-10-03"
+    out, _ = check("United Rugby Championship 2025/26", "Glasgow Warriors v Edinburgh", "2026-12-20T01:00")
+    assert out["original_air_date"] == "2026-05-09"  # the season's spring half
+
+
+def test_the_rugby_home_side_comes_first(rugby):
+    out, _ = check("United Rugby Championship", "Zebre Parma vs. Benetton", "2026-12-29T01:00")
+    assert out["original_air_date"] == "2026-12-19"  # not the later one, at Benetton
+    out, _ = check("United Rugby Championship", "Benetton vs. Zebre Parma", "2026-12-29T01:00")
+    assert out["original_air_date"] == "2026-12-27"
+
+
+@pytest.mark.parametrize("text, code, path", [
+    ("PREM Rugby", None, "rugby/267979"), ("Gallagher Premiership", None, "rugby/267979"),
+    ("Gallagher Premiership Rugby", None, "rugby/267979"), ("Premiership Women's Rugby", None, None),
+    ("United Rugby Championship", "urc", "rugby/270557"), ("Six Nations", "6n", "rugby/180659"),
+    ("U20 Six Nations", "6n", None), ("Investec Champions Cup", None, "rugby/271937"),
+    ("CONCACAF Champions Cup | Soccer", None, None), ("Champions Cup | Sports | Rugby", None, "rugby/271937"),
+    ("Challenge Cup | Rugby union", None, "rugby/272073"), ("Challenge Cup | Rugby League", None, None),
+    ("Top 14", None, "rugby/270559"), ("Super Rugby Pacific", None, "rugby/242041"), ("Super Rugby Aupiki", None, None),
+])
+def test_which_rugby_competition(text, code, path):
+    got = espn.targets_for(text, code)
+    assert (got[0][0] if got else None) == path
+
+
 def live_title(title, **flags):
     return replays.live_in_title({"title": title, "categories": ["Sports"], **flags}, "2026-12-09")
 
