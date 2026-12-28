@@ -142,6 +142,14 @@ def full_name(name: str) -> str | None:
     return next(iter(names)) if len(names) == 1 else None
 
 
+def full_names_in(name: str, league: str | None, sport: str | None) -> set[str]:
+    """The full name of every team called this in the league, or in its sport's leagues for a cup or
+    a league not indexed. Empty when unknown, or when neither is."""
+    if _index is None:
+        _load()
+    return _match(name, _codes(league, sport) or [])
+
+
 def _codes(league: str | None, sport: str | None) -> list[str] | None:
     """The leagues to look in: the listing's own, else every league of its sport; None for all."""
     if league in LEAGUES:

@@ -11,7 +11,8 @@ majority  Programmes that most sources agree on (same time slot, similar title)
           no majority, it falls back to the priority procedure.
 
 "Matching" means: overlap of at least `min_overlap` of the shorter programme AND
-titles at least `title_similarity` alike (a missing title matches anything).
+titles at least `title_similarity` alike (a missing title matches anything), AND, when the
+caller can tell, not certainly different games (`apart`: "College Football" is many games).
 
 A slot that ends up with no categories notes those of another source's programme in the same
 slot whatever its title, if their times line up (`ALIGNED`), as `_aligned`: sources name the
@@ -26,6 +27,7 @@ from __future__ import annotations
 import bisect
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz
@@ -33,6 +35,9 @@ from rapidfuzz import fuzz
 # A "Teams TBA" listing: the other sources' wording is kept with it (`_alts`), since one of them may
 # already name the teams (see sportsdata/tba.py, teams_from_sources).
 _TBA_HINT = re.compile(r"\bTB[ADC]\b|\bto be (?:announced|determined|confirmed)\b", re.I)
+
+# Whether two listings with matching titles are certainly of different things.
+Apart = Callable[[dict, dict], bool]
 
 SCALAR_FIELDS = [
     "title", "sub_title", "season", "episode", "part", "xmltv_ns", "onscreen", "dd_progid",
@@ -312,7 +317,7 @@ def _resolve(entry: _Entry, contributors: list[Prog], opts: MergeOptions) -> tup
         data["previously_shown"], prov["previously_shown"] = True, repeat.source_id
     else:
         data.pop("previously_shown_date", None)
-    if _TBA_HINT.search(f"{data.get('title') or ''} {data.get('sub_title') or ''}"):
+    if _is_tba(data):
         alts = [{"title": c.data.get("title"), "sub_title": c.data.get("sub_title"), "source": c.source_id}
                 for c in contributors if c.source_id != prov.get("title")]
         if alts:
@@ -337,21 +342,32 @@ def _aligned_categories(entry: _Entry, contributors: list[Prog], indexed: list[_
     return None
 
 
-def _contributors(entry: _Entry, indexed: list[_SortedProgs], opts: MergeOptions) -> list[Prog]:
-    """The entry's base programme plus the best matching programme from each other source."""
+def _never(a: dict, b: dict) -> bool:
+    return False
+
+
+def _is_tba(d: dict) -> bool:
+    return bool(_TBA_HINT.search(f"{d.get('title') or ''} {d.get('sub_title') or ''}"))
+
+
+def _contributors(entry: _Entry, indexed: list[_SortedProgs], opts: MergeOptions, apart: Apart) -> list[Prog]:
+    """The entry's base programme plus the best matching programme from each other source, none of
+    them of a different game than a better source's. (Not for a "Teams TBA" listing: whether the
+    others agree on its teams decides if they're used.)"""
     if entry.members:
         found = list(entry.members)
     else:
         found = [entry.base]
     have = {p.source_id for p in found}
-    title = entry.base.data.get("title")
+    title, tba = entry.base.data.get("title"), _is_tba(entry.base.data)
     for idx in indexed:
         if idx.source_id in have:
             continue
         best, best_ov = None, 0.0
         for p in idx.overlapping(entry.start, entry.stop):
             ov = overlap_ratio(entry.start, entry.stop, p.start, p.stop)
-            if ov >= opts.min_overlap and ov > best_ov and titles_match(title, p.data.get("title"), opts.title_similarity):
+            if ov >= opts.min_overlap and ov > best_ov and titles_match(title, p.data.get("title"), opts.title_similarity) \
+                    and (tba or not any(apart(q.data, p.data) for q in found)):
                 best, best_ov = p, ov
         if best is not None:
             found.append(best)
@@ -363,7 +379,7 @@ def _contributors(entry: _Entry, indexed: list[_SortedProgs], opts: MergeOptions
 # ---------------------------------------------------------------- modes
 
 
-def _majority_timeline(indexed: list[_SortedProgs], opts: MergeOptions) -> _Timeline:
+def _majority_timeline(indexed: list[_SortedProgs], opts: MergeOptions, apart: Apart) -> _Timeline:
     clusters: list[list[Prog]] = []
     reps: list[tuple[int, int]] = []  # (rep start, cluster index), kept sorted
     max_dur = max((idx.max_dur for idx in indexed), default=0)
@@ -380,7 +396,7 @@ def _majority_timeline(indexed: list[_SortedProgs], opts: MergeOptions) -> _Time
                 ov = overlap_ratio(rep.start, rep.stop, p.start, p.stop)
                 if ov >= opts.min_overlap and ov > best_ov and titles_match(
                     rep.data.get("title"), p.data.get("title"), opts.title_similarity
-                ):
+                ) and not any(apart(m.data, p.data) for m in clusters[ci]):
                     best, best_ov = ci, ov
             if best is None:
                 clusters.append([p])
@@ -415,14 +431,14 @@ def _majority_timeline(indexed: list[_SortedProgs], opts: MergeOptions) -> _Time
     return timeline
 
 
-def merge_channel(sources: list[list[Prog]], opts: MergeOptions) -> list[Merged]:
+def merge_channel(sources: list[list[Prog]], opts: MergeOptions, apart: Apart = _never) -> list[Merged]:
     """`sources` is one programme list per source, in rank order (best first)."""
     indexed = [_SortedProgs(clean_source(progs)) for progs in sources if progs]
     if not indexed:
         return []
 
     if opts.mode == "majority" and len(indexed) >= 2:
-        timeline = _majority_timeline(indexed, opts)
+        timeline = _majority_timeline(indexed, opts, apart)
         fill_method = "fallback"
     else:
         timeline = _Timeline()
@@ -435,7 +451,7 @@ def merge_channel(sources: list[list[Prog]], opts: MergeOptions) -> list[Merged]
 
     out: list[Merged] = []
     for entry in timeline.entries:
-        contributors = _contributors(entry, indexed, opts)
+        contributors = _contributors(entry, indexed, opts, apart)
         data, prov = _resolve(entry, contributors, opts)
         if not data.get("categories") and (aligned := _aligned_categories(entry, contributors, indexed)):
             data["_aligned"] = {"categories": aligned[0], "source": aligned[1]}

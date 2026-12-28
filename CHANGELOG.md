@@ -58,6 +58,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - Matchup artwork for more college games: College of Charleston, smaller schools such as Western Oregon, and sports ESPN
   keeps no team list for, such as women's soccer.
 - "Past hours to keep" set to 0 kept 6 hours.
+- When sources list different games at the same time under the same title ("College Football"), a listing no longer takes the
+  other game's date, description or flags.
 - An episode that aired live is no longer New again once that airing is more than a few hours old: builds now look back up to
   48 hours when deciding New, Live and Repeat. "Hours to look back" on the Rules page works past "Past hours to keep" too.
 - Copy URL on the Dashboard did nothing unless the app was opened over https or on localhost.

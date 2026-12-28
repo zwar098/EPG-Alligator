@@ -38,6 +38,7 @@ from .sportsdata.college import CollegeFinder
 from .sportsdata.encores import EncoreFiller
 from .sportsdata.ranks import Ranker
 from .sportsdata.notes import NoteFinder
+from .sportsdata.othergame import other_game
 from .sportsdata.replays import ReplayFinder, as_live, dated_before, live_in_title
 from .sportsdata.tba import TbaFiller, teams_from_sources
 
@@ -325,7 +326,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                     )
                 per_source = [p for i, p in enumerate(per_source) if i not in outliers]
 
-            merged = merge_channel(per_source, opts)
+            merged = merge_channel(per_source, opts, other_game)
             for mp in merged:
                 mp.steps.extend(unused)
                 for rule, source_id, cut in mp.cleaned:

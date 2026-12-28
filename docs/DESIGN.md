@@ -185,7 +185,9 @@ build. Queued one-off jobs (`build-soon`, `reload-sources`) can be started early
 
 Two programmes **match** when they overlap by at least `min_overlap` of the shorter
 one, and their normalized titles score at least `title_similarity` (a missing title
-matches anything).
+matches anything). Two games under one title ("College Football") don't match when their teams are
+certainly different (`sportsdata/othergame.py`): sources spell a game many ways, so only names the
+team index knows as different teams count.
 
 **Priority mode**
 1. The top source's programmes form the timeline. Overlaps inside one source are trimmed first.
