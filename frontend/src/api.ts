@@ -454,8 +454,10 @@ export type GuideSearch = {
 /** One step in how a listing was made (backend/app/history.py). */
 export type HistoryStep = {
   rule: string;
-  title: string;
-  text: string;
+  label: string; // what it's about: "Replay"
+  name: string; // the rule's, as on the Rules page
+  text: string; // what it did
+  note: string; // why, or where from; may be empty
   changes: { field: string; before: unknown; after: unknown }[];
   setting: { label: string; to: string } | null;
   skippable: boolean; // a fix can keep the rule off this show

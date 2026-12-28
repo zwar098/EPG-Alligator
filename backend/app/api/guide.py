@@ -132,7 +132,7 @@ def programme(programme_id: int, s: Session = Depends(get_session)):
     if "_steps" in p.data:
         told = history.History(p.data, sources=names, types=type_names, tz=values.get("timezone"),
                                channels=dict(s.execute(select(OutputChannel.id, OutputChannel.name)).all()),
-                               espn_reasons=ESPN_REASONS)
+                               espn_reasons=ESPN_REASONS, start=p.start)
     return {
         "history": [{**x, "skippable": x["rule"] in rulebook.OFF} for x in told.steps()] if told else None,
         "checked": told.checked() if told else [],

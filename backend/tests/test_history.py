@@ -149,10 +149,13 @@ def test_history_in_words():
     order = [s["rule"] for s in h.steps()]
     assert order[0] == "merged" and order.index("espn_replay") < order.index("sorted") < order.index("sponsors")
     assert "left_out" not in order
-    assert got["merged"]["text"] == "Boston set the time and title, as this channel's best source. US added the description."
-    assert got["espn_replay"]["text"] == "This replays the James Madison Dukes and Pittsburgh Panthers game of Dec 26 at 2:00 PM."
-    assert got["sorted"]["title"] == "Sorted as Game Replays"
-    assert got["sponsors"]["text"] == "“Wasabi”." and got["sponsors"]["setting"]["to"] == "/rules#sponsors"
+    assert got["merged"]["text"] == "Boston" and got["merged"]["note"] == "US added the description."
+    assert got["espn_replay"]["text"] == "Replay of the Dec 26, 2:00 PM game, found by ESPN"
+    assert (got["sorted"]["label"], got["sorted"]["text"]) == ("Content type", "Game Replays")
+    assert "two sides" not in got["sorted"]["note"]  # the teams are in their own step
+    h.start = 1830000000  # it airs in another year: the game's is said
+    assert "Dec 26, 2026, 2:00 PM" in {s["rule"]: s for s in h.steps()}["espn_replay"]["text"]
+    assert got["sponsors"]["text"] == "Removed “Wasabi”" and got["sponsors"]["setting"]["to"] == "/rules#sponsors"
     assert h.checked()[0].startswith("Odd was left out") and "12%" in h.checked()[0]
     assert h.checked()[1] == "ESPN, for the teams: ESPN has no game"
 
@@ -160,5 +163,5 @@ def test_history_in_words():
 def test_every_rule_can_be_put_into_words():
     for rule in history.RULES:
         h = History({"_steps": [{"r": rule, "h": ["season"]}], "_out": {}}, sources={}, channels={}, types={})
-        assert all(s["title"] and s["text"] for s in h.steps() if s["rule"] != "read_game")
+        assert all(s["label"] and s["text"] for s in h.steps())
         assert history.RULES[rule].setting is None or history.RULES[rule].setting in history.SETTINGS

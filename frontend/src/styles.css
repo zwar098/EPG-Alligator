@@ -446,9 +446,15 @@ textarea { resize: vertical; }
 .rule-titles ul { margin: 4px 0; }
 
 /* How a listing was made, in the programme details */
-.history { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
-.history li::marker { color: var(--muted); }
-.step-change { margin-top: 2px; overflow-wrap: anywhere; }
+.history { margin: 4px 0 0; padding: 0; list-style: none; }
+.history li { display: grid; grid-template-columns: 130px minmax(0, 1fr) 26px; gap: 4px 14px; padding: 9px 0; border-top: 1px solid var(--line); }
+.history li:first-child { border-top: 0; }
+.step-body { overflow-wrap: anywhere; }
+@media (max-width: 760px) { /* the step's name above what it did */
+  .history li { grid-template-columns: minmax(0, 1fr) 26px; }
+  .history .step-body { grid-row: 2; grid-column: 1 / -1; }
+}
+.step-change { margin-top: 2px; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
 .step-pic { height: 44px; max-width: 110px; object-fit: contain; vertical-align: middle; border-radius: 3px; background: var(--panel-2); }
 .history-more summary { cursor: pointer; }
 .history-more .table { margin-top: 8px; }

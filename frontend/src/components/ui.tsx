@@ -219,18 +219,21 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export type MenuItem = { label: string; hint?: string; onClick: () => void };
 
-/** A button with a ▾ beside it that opens more choices ("Refresh" ▾ "Force full refresh"). The menu
- * is fixed to the window, so a scrolling table doesn't cut it off. */
-export function SplitButton({ label, onClick, items, disabled, small, primary }: {
-  label: ReactNode; onClick: () => void; items: MenuItem[]; disabled?: boolean; small?: boolean; primary?: boolean;
-}) {
-  const [at, setAt] = useState<{ top: number; left?: number; right?: number } | null>(null);
+type MenuAt = { top?: number; bottom?: number; left?: number; right?: number };
+
+/** Where an open menu is (null: closed). A click elsewhere, Escape, scrolling and resizing close it. */
+function useMenu() {
+  const [at, setAt] = useState<MenuAt | null>(null);
   const wrap = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!at) return;
     const close = () => setAt(null);
     const outside = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) close(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const key = (e: KeyboardEvent) => { 
+      if (e.key !== "Escape") return;
+      e.stopPropagation(); // closes the menu, not the window it's in
+      close();
+    };
     document.addEventListener("mousedown", outside);
     document.addEventListener("keydown", key);
     window.addEventListener("scroll", close, true);
@@ -242,6 +245,46 @@ export function SplitButton({ label, onClick, items, disabled, small, primary }:
       window.removeEventListener("resize", close);
     };
   }, [at]);
+  return { at, setAt, wrap };
+}
+
+function MenuList({ at, items, close }: { at: MenuAt; items: MenuItem[]; close: () => void }) {
+  return (
+    <div className="menu" role="menu" style={at}>
+      {items.map((item) => (
+        <button key={item.label} className="menu-item" role="menuitem" onClick={() => (close(), item.onClick())}>
+          <span>{item.label}</span>
+          {item.hint && <span className="muted small">{item.hint}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A "⋯" button for a row's choices. Its menu ends at the button's right edge, above it where there's no room below. */
+export function DotsMenu({ label, items }: { label: string; items: MenuItem[] }) {
+  const { at, setAt, wrap } = useMenu();
+  const toggle = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (at) return setAt(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    const right = document.documentElement.clientWidth - r.right;
+    const room = r.bottom + 12 + items.length * 36 <= window.innerHeight;
+    setAt(room ? { top: r.bottom + 4, right } : { bottom: window.innerHeight - r.top + 4, right });
+  };
+  return (
+    <span ref={wrap}>
+      <button type="button" className="icon-btn" onClick={toggle} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!at}>⋯</button>
+      {at && <MenuList at={at} items={items} close={() => setAt(null)} />}
+    </span>
+  );
+}
+
+/** A button with a ▾ beside it that opens more choices ("Refresh" ▾ "Force full refresh"). The menu
+ * is fixed to the window, so a scrolling table doesn't cut it off. */
+export function SplitButton({ label, onClick, items, disabled, small, primary }: {
+  label: ReactNode; onClick: () => void; items: MenuItem[]; disabled?: boolean; small?: boolean; primary?: boolean;
+}) {
+  const { at, setAt, wrap } = useMenu();
   const cls = `btn${small ? " small" : ""}${primary ? " primary" : ""}`;
   const toggle = (e: ReactMouseEvent<HTMLButtonElement>) => {
     if (at) return setAt(null);
@@ -255,16 +298,7 @@ export function SplitButton({ label, onClick, items, disabled, small, primary }:
       <button className={cls} disabled={disabled} onClick={onClick}>{label}</button>
       <button className={`${cls} split-caret`} disabled={disabled} onClick={toggle} aria-label="More choices"
         aria-haspopup="menu" aria-expanded={!!at}>▾</button>
-      {at && (
-        <div className="menu" role="menu" style={at}>
-          {items.map((item) => (
-            <button key={item.label} className="menu-item" role="menuitem" onClick={() => (setAt(null), item.onClick())}>
-              <span>{item.label}</span>
-              {item.hint && <span className="muted small">{item.hint}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      {at && <MenuList at={at} items={items} close={() => setAt(null)} />}
     </span>
   );
 }

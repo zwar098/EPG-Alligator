@@ -8,6 +8,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
+- **How this listing was made** is easier to read: each step is a row with a short name, what happened, and one "⋯"
+  menu for its links.
 - **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,
   and each airing of a game shows its full title.
 - **Clearer wording** across the app: shorter descriptions, box titles that say what was counted (the ESPN page's

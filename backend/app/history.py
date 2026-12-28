@@ -13,6 +13,7 @@ A stored step: {"r": rule, "c": {field: [before, after]}, "x": {details}, "h": [
 from __future__ import annotations
 
 import difflib
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -94,6 +95,40 @@ RULES: dict[str, Rule] = {
     "old_film": Rule("Premiere removed: an older film", "Only recent films keep a source's Premiere.", "rules"),
     "premiere_replaces_new": Rule("New removed: Premiere replaces New",
                                   "A listing marked Premiere isn't also marked New.", "rules"),
+}
+
+# What a listing's step is about, in a word or two: the page's left column.
+LABELS = {
+    "merged": "Source", "desc_tags": "Description", "desc_matchup": "Subtitle", "tba_sources": "Teams",
+    "same_event": "Teams", "fixed": "Your fix", "college_league": "League", "espn_teams": "Teams", "espn_encore": "Teams",
+    "espn_live": "Live", "espn_replay": "Replay", "espn_joined": "Live", "live_title": "Live",
+    "guess_slot": "Category", "guess_title": "Category", "guess_known": "Category", "guess_sports_channel": "Category",
+    "guess_sports_title": "Category", "guess_news_title": "Category", "guess_ad": "Category",
+    "tmdb_split": "Title", "tmdb_fill": "TMDB", "previous_showing": "Air date", "same_episode": "Episode details",
+    "aired_live": "New", "desc_dated": "Repeat", "first_aired": "Repeat", "live_news": "Live", "simulcast": "New or Live",
+    "dated_game": "Repeat", "aired_earlier": "Repeat", "classic": "Repeat", "ranks": "Rankings",
+    "sorted": "Content type", "read_game": "League and teams", "event_note": "Event note", "template": "Format",
+    "sponsors": "Sponsors", "art": "Artwork", "format_category": "Categories", "hidden": "Left out",
+    "live_replaces_new": "New", "old_film": "Premiere", "premiere_replaces_new": "New",
+    "left_out": "Source", "stale": "Source",
+}
+
+# Steps that always say the same: what it did, and why. Beside their label ("New", "Removed: …").
+SAID = {
+    "live_replaces_new": ("Removed: Live replaces New", ""),
+    "premiere_replaces_new": ("Removed: Premiere replaces New", ""),
+    "live_news": ("Added: it's a new newscast", ""),
+    "live_title": ("Added: the title starts with “Live”", ""),
+    "espn_joined": ("Added: the game is already under way", "ESPN has it in progress, and the source calls the listing New."),
+    "desc_dated": ("Added: the description says when it's from", ""),
+    "classic": ("Added: a game from a past season", ""),
+    "guess_title": ("Taken from the same title elsewhere in the guide", ""),
+    "guess_known": ("Taken from the well-known shows list", ""),
+    "guess_sports_channel": ("Sports, as it's on a sports channel", "Nearly everything else on this channel is sport."),
+    "guess_sports_title": ("Sports, by a word in the title", ""),
+    "guess_news_title": ("News, by a word in the title", ""),
+    "guess_ad": ("Paid programming", "Another airing of this title is paid programming."),
+    "tmdb_split": ("Split into show and episode", "The title held both."),
 }
 
 NOTES = {"left_out", "stale"}  # shown under "Also checked": they say what wasn't used
@@ -225,10 +260,11 @@ class History:
     """Puts one listing's stored steps into words."""
 
     def __init__(self, data: dict, *, sources: dict[int, str], channels: dict[int, str], types: dict[str, str],
-                 tz: str | None = None, espn_reasons: dict[str, dict[str, str]] | None = None):
+                 tz: str | None = None, espn_reasons: dict[str, dict[str, str]] | None = None, start: int | None = None):
         self.d = data
         self.sources, self.channels, self.types = sources, channels, types
         self.reasons = espn_reasons or {}
+        self.start = start  # when it airs: a date in another year says its year
         self.out = data.get("_out") or {}
         self.type = types.get(self.out.get("_type"), self.out.get("_type") or "")
         try:
@@ -241,11 +277,12 @@ class History:
     def source(self, sid) -> str:
         return self.sources.get(sid, f"source {sid} (removed)")
 
-    def when(self, ts: int | None) -> str:
+    def when(self, ts: int | None, before_time: str = " at ") -> str:
         if not ts:
             return "an unknown time"
         t = datetime.fromtimestamp(ts, self.tz)
-        return f"{t:%b} {t.day} at {t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
+        year = f", {t.year}" if self.start and datetime.fromtimestamp(self.start, self.tz).year != t.year else ""
+        return f"{t:%b} {t.day}{year}{before_time}{t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
 
     @staticmethod
     def day(text: str | None) -> str:
@@ -267,7 +304,8 @@ class History:
     # -------------------------------------------------------------- steps
 
     def steps(self) -> list[dict]:
-        """The steps in order, each {"rule", "title", "text", "changes", "setting", "tried"}."""
+        """The steps in order, each {"rule", "label", "name", "text", "note", "changes",
+        "setting", "tried"}: "text" is what it did, "note" why or where from."""
         stored = [s for s in self.d.get("_steps") or [] if shown(s) and s["r"] not in NOTES]
         first = next((i for i, s in enumerate(stored) if s["r"] in _FORMATTING), len(stored))
         chosen = {"r": "sorted"}
@@ -294,14 +332,15 @@ class History:
 
     def _step(self, s: dict) -> dict:
         rule, x, c = RULES[s["r"]], s.get("x") or {}, s.get("c") or {}
-        title, text = rule.name, rule.about
-        if words := getattr(self, f"_{s['r']}", None):
-            title, text = words(x, c)
+        text, note = rule.name, rule.about
+        if s["r"] in SAID:
+            text, note = SAID[s["r"]]
         elif s["r"] == "hidden":
-            title = f"Left out by the {self.type} format"
-            text = f"Not in the guide: {_join([_FIELDS.get(f, f) for f in s['h'] if f not in QUIET])}."
+            text, note = self._hidden(x, c, s["h"])
+        elif words := getattr(self, f"_{s['r']}", None):
+            text, note = words(x, c)
         return {
-            "rule": s["r"], "title": title, "text": text, "changes": self._changes(c),
+            "rule": s["r"], "label": LABELS[s["r"]], "name": rule.name, "text": text, "note": note, "changes": self._changes(c),
             "setting": setting(s["r"]),
             "tried": x.get("tried") or [],
         }
@@ -316,171 +355,171 @@ class History:
                 before, after = shorten(before, after)
             elif isinstance(before, list) and isinstance(after, list) and (new := [v for v in after if v not in before]) \
                     and len(new) + len(before) == len(after):
-                before, after = None, [f"+ {v}" for v in new]  # only added to
+                before, after = None, new  # only added to
             out.append({"field": f, "before": before, "after": after})
         return out
 
-    # Each rule's own words: (title, sentence), from its details and changes.
+    # Each rule's own words: (what it did, why or where from), from its details and changes.
+    # Without them (or SAID), a step says its rule's name and what the rule does.
 
     def _merged(self, x, c):
         ids = self.d.get("_sources") or []
         if not ids:
             return RULES["merged"].name, RULES["merged"].about
         base, others = ids[0], ids[1:]
-        text = {
-            "gap": f"{self.source(base)} filled a gap the better sources left.",
-            "majority": "Most sources agreed on this show and its times.",
-            "fallback": f"No majority agreed, so {self.source(base)} was used, by priority.",
-        }.get(self.d.get("_method"), f"{self.source(base)} set the time and title, as this channel's best source.")
-        if not others:
-            return f"From {self.source(base)}", text + " No other source matched it."
+        said = {
+            "gap": ["Fills a gap the better sources left."],
+            "majority": ["Most sources agreed on this show and its times."],
+            "fallback": ["No majority agreed, so the best source decided."],
+        }.get(self.d.get("_method"), [])
         given: dict[int, list[str]] = {}
         for f, v in (self.d.get("_prov") or {}).items():
             if isinstance(v, int) and v in others and f not in QUIET:
                 given.setdefault(v, []).append(_FIELDS.get(f, f))
-        text += "".join(f" {self.source(i)} added the {_join(fs)}." for i, fs in given.items())
-        rest = [self.source(i) for i in others if i not in given]
-        if rest:
-            text += f" {_join(rest)} matched too."
-        return f"Merged from {len(ids)} sources", text
+        said += [f"{self.source(i)} added the {_join(fs)}." for i, fs in given.items()]
+        if rest := [self.source(i) for i in others if i not in given]:
+            said.append(f"{_join(rest)} matched too.")
+        return self.source(base), " ".join(said)
 
     def _fixed(self, x, c):
         said = []
         if tid := x.get("type"):
             said.append(f"Always sorted as {self.types.get(tid, tid)}.")
         said += [f"“{RULES[r].name}” isn't used on it." for r in x.get("skip") or [] if r in RULES]
-        return RULES["fixed"].name, " ".join(said) or RULES["fixed"].about
+        return " ".join(said) or RULES["fixed"].about, ""
 
     def _desc_tags(self, x, c):
-        return RULES["desc_tags"].name, f"{self.source(x.get('source'))}'s description ended with “{x.get('cut')}”: " \
-            "genres and a date go to their own fields where those were empty."
+        return "Genres and date moved to their own fields", \
+            f"{self.source(x.get('source'))}'s description ended with “{x.get('cut')}”."
 
     def _desc_matchup(self, x, c):
-        return RULES["desc_matchup"].name, \
-            f"{self.source(x.get('source'))}'s description started with “{x.get('cut')}”, which became the subtitle."
+        return RULES["desc_matchup"].name, f"{self.source(x.get('source'))}'s description started with “{x.get('cut')}”."
 
     def _tba_sources(self, x, c):
-        return f"Teams taken from {self.source(x.get('source'))}", "The best source says TBA; this one names the teams."
+        return f"Taken from {self.source(x.get('source'))}", "The best source says TBA."
 
     def _same_event(self, x, c):
-        return RULES["same_event"].name, f"The same event is on {self.airings(x.get('from'))}, which names the teams."
+        return "Taken from another channel", f"The same event is on {self.airings(x.get('from'))}, with its teams."
 
     def _college_league(self, x, c):
-        return RULES["college_league"].name, "The listing doesn't name its league. ESPN's schedule has these two teams playing."
+        return "Added by ESPN", "The listing doesn't name one, but ESPN's schedule has these two teams playing."
 
     def _espn_teams(self, x, c):
         g = self.d.get("_espn") or {}
-        return RULES["espn_teams"].name, f"{self.game('_espn')}, {self.when(g.get('start'))}, is the one game that " \
-            "fits the listing's league, time and network."
+        return f"{self.game('_espn')}, found by ESPN" if self.game("_espn") else RULES["espn_teams"].name, \
+            f"The one game that fits the listing's league, time and network. It starts {self.when(g.get('start'))}."
 
     def _espn_encore(self, x, c):
         g = self.d.get("_espn") or {}
-        return RULES["espn_encore"].name, f"This channel aired the same game on {self.when(g.get('encore_of'))}: " \
-            f"{self.game('_espn')}."
+        return self.game("_espn") or RULES["espn_encore"].name, \
+            f"This channel aired the same game on {self.when(g.get('encore_of'))}."
 
     def _espn_live(self, x, c):
         game = self.game("_espn_live") or self.game("_espn")
         g = self.d.get("_espn_live") or self.d.get("_espn") or {}
-        return RULES["espn_live"].name, f"ESPN has {game} starting {self.when(g.get('start'))}, when this is on." if game \
+        return "Added: ESPN has the game on", f"ESPN has {game} starting {self.when(g.get('start'))}, when this is on." if game \
             else RULES["espn_live"].about
 
     def _espn_replay(self, x, c):
-        game, g = self.game("_espn_replay"), self.d.get("_espn_replay") or {}
-        # A listing the source already calls a repeat can still get its date from ESPN.
-        title = RULES["espn_replay"].name if "previously_shown" in c else "Replay dated by ESPN"
-        if game:
-            return title, f"This replays the {game} game of {self.when(g.get('start'))}."
-        return title, "ESPN has no game between these teams at this time, so this is a replay."
+        g = self.d.get("_espn_replay") or {}
+        if self.game("_espn_replay") and g.get("start"):
+            return f"Replay of the {self.when(g['start'], ', ')} game, found by ESPN", ""
+        return "A replay, by ESPN's schedule", "ESPN has no game between these teams at this time."
 
     def _tmdb_fill(self, x, c):
         t = self.d.get("_tmdb") or {}
-        kind = "film" if t.get("media") == "movie" else "show"
-        return RULES["tmdb_fill"].name, f"Matched to the {kind} “{t.get('name')}” on TMDB."
+        return f"Matched to the {'movie' if t.get('media') == 'movie' else 'show'} “{t.get('name')}”", ""
 
     def _previous_showing(self, x, c):
-        text = "The date the source gives is an earlier showing's, not when the event took place."
-        return RULES["previous_showing"].name, f"{text} {self.day(x['played'])} is used instead." if x.get("played") \
-            else f"{text} No better date is known."
+        why = "The source's date is an earlier showing's, not when the event took place."
+        return (f"{self.day(x['played'])}, not the source's date", why) if x.get("played") \
+            else ("Source's date ignored", f"{why} No better date is known.")
 
     def _guess_slot(self, x, c):
-        return RULES["guess_slot"].name, f"{self.source(x.get('source'))} has these for the same time slot, under another title."
+        return f"Taken from {self.source(x.get('source'))}", "It has these for the same time slot, under another title."
 
     def _same_episode(self, x, c):
-        return RULES["same_episode"].name, f"The same episode, on {self.airings(x.get('from'))}, is listed with more details."
+        return "Copied from another airing", f"The same episode, on {self.airings(x.get('from'))}, has more details."
 
     def _aired_live(self, x, c):
-        return RULES["aired_live"].name, f"It was live on {self.airings(x.get('from'))}; this is a later airing."
+        return "Removed: a later airing of a live show", f"It was live on {self.airings(x.get('from'))}."
 
     def _simulcast(self, x, c):
-        return RULES["simulcast"].name, f"The same broadcast is on {self.airings(x.get('from'))}, which marks it."
+        return "Copied from another channel", f"The same broadcast is on {self.airings(x.get('from'))}."
 
     def _aired_earlier(self, x, c):
-        return RULES["aired_earlier"].name, f"The same teams were on {self.airings(x.get('from'))}."
+        return "Added: the game aired earlier", f"The same teams were on {self.airings(x.get('from'))}."
 
     def _first_aired(self, x, c):
-        return RULES["first_aired"].name, f"The episode first aired {self.day(x.get('aired'))}, and no source calls it New."
+        return f"Added: it first aired {self.day(x.get('aired'))}", "No source calls the episode New."
 
     def _dated_game(self, x, c):
-        return RULES["dated_game"].name, f"The source dates it {self.day(x.get('aired'))}, before this day."
+        return f"Added: the event was {self.day(x.get('aired'))}", "The source's date is before this day."
 
     def _ranks(self, x, c):
         ranks = _join([f"{n} is #{x[k]}" for k, n in (("away", x.get("away_name")), ("home", x.get("home_name")))
                        if x.get(k) and n])
-        where = "when the game was played" if x.get("from") == "game" else "in the current poll"
-        return RULES["ranks"].name, f"{ranks or 'A ranked team'} {where}, from ESPN."
+        return ranks or "A ranked team", \
+            f"From ESPN: {'the poll when the game was played' if x.get('from') == 'game' else 'the current poll'}."
 
     def _sorted(self, x, c):
-        why = self.out.get("_why")
-        return f"Sorted as {self.type}" if self.type else RULES["sorted"].name, \
-            f"Why: {why}." if why else RULES["sorted"].about
+        why = self.out.get("_why") or ""
+        if any(s.get("r") == "read_game" for s in self.d.get("_steps") or []):
+            why = re.sub(r"; two sides: .+$", ", with two teams", re.sub(r"^two sides: .+$", "two teams", why))  # named in that step
+        return self.type or RULES["sorted"].name, f"{why[:1].upper()}{why[1:]}." if why else RULES["sorted"].about
 
     def _read_game(self, x, c):
         league = x.get("league")
-        how = {"teams": ", the league both teams play in", "show": ", as this show's other listings say",
-               "added": ", a league you added"}.get(x.get("how"), "")
-        yours = f", your name for “{x['name']}”" if x.get("own") and x.get("name") else \
-            ", without its sport, as you chose" if x.get("plain") else ""
-        parts = [f"League: {league}{yours}{how}."] if league else []
-        if x.get("home") and x.get("away"):
-            parts.append(f"Home: {x['home']}. Away: {x['away']}.")
+        teams = f"{x['away']} (away) at {x['home']} (home)" if x.get("home") and x.get("away") else ""
+        said = [f"{teams}."] if teams and league else []
+        if league:
+            if x.get("own") and x.get("name"):
+                said.append(f"The league is your name for “{x['name']}”.")
+            elif x.get("plain"):
+                said.append("The league is shown without its sport, as you chose.")
+            if how := {"teams": "League worked out from the teams.", "show": "League worked out from this show's other listings.",
+                       "added": "A league you added."}.get(x.get("how")):
+                said.append(how)
         if x.get("renamed"):
-            parts.append(f"ESPN's shorter school name replaces {_join([f'“{n}”' for n in x['renamed']])}.")
-        return RULES["read_game"].name, " ".join(parts)
+            said.append(f"ESPN's shorter school name replaces {_join([f'“{n}”' for n in x['renamed']])}.")
+        return league or teams or RULES["read_game"].name, " ".join(said)
 
     def _event_note(self, x, c):
-        where = {"espn": "from ESPN", "listing": "from the listing"}.get(x.get("by")) or f"from {self.airings(x.get('from'))}"
-        text = f"“{x.get('note')}”, {where}."
-        if x.get("was"):
-            text += f" It was “{x['was']}” there."
-        return RULES["event_note"].name, text
+        where = {"espn": "From ESPN", "listing": "From the listing"}.get(x.get("by")) or f"From {self.airings(x.get('from'))}"
+        return f"“{x.get('note')}”", f"{where}, where it was “{x['was']}”." if x.get("was") else f"{where}."
 
     def _template(self, x, c):
-        return f"Written with the {self.type} format", RULES["template"].about
+        return f"Written with the {self.type} format", ""
 
     def _sponsors(self, x, c):
         words = dropped_words([(b, a or "") for b, a in c.values() if isinstance(b, str)])
-        return RULES["sponsors"].name, f"{_join([f'“{w}”' for w in words])}." if words else RULES["sponsors"].about
+        gone = _join([f"“{w}”" for w in words if " → " not in w])
+        said = [f"Removed {gone}"] if gone else []
+        said += [f"Changed “{w.replace(' → ', '” to “')}”" for w in words if " → " in w]
+        return "; ".join(said) or RULES["sponsors"].name, "" if said else RULES["sponsors"].about
 
     def _art(self, x, c):
-        text = {
-            "matchup": "A game-thumbs picture of the two teams.",
-            "league": "game-thumbs couldn't show both teams, so it's the league's picture.",
-            "own": f"From the {self.type} format's artwork address.",
-            "source": f"The {self.type} format's artwork had nothing for this listing, so the picture it had stays.",
-            "none": "No picture.",
-        }.get(x.get("as"), RULES["art"].about)
-        if x.get("as") == "league" and not x.get("teams"):
-            text = "No two teams to show, so it's the league's picture from game-thumbs."
+        text, why = {
+            "matchup": ("Picture of both teams from game-thumbs", ""),
+            "league": ("League picture from game-thumbs",
+                       "It couldn't show both teams." if x.get("teams") else "There are no two teams to show."),
+            "own": (f"From the {self.type} format's artwork address", ""),
+            "source": ("The picture it already had", f"The {self.type} format's artwork had nothing for this listing."),
+            "none": ("No picture", ""),
+        }.get(x.get("as"), (RULES["art"].name, RULES["art"].about))
         if x.get("as") == "matchup" and any(t[3] == "missing" for t in x.get("tried") or []):
-            text += " It doesn't know every name it was asked for."
-        return RULES["art"].name, text
+            why = "It doesn't know every name it was asked for."
+        return text, why
 
     def _format_category(self, x, c):
         before, after = c.get("categories") or [None, None]
-        if new := [v for v in after or [] if v not in (before or [])]:
-            if len(new) + len(before or []) == len(after):
-                return "Category added by the format", f"The {self.type} format always adds {_join([f'“{v}”' for v in new])}."
-        return RULES["format_category"].name, f"The {self.type} format leaves the sources' categories out."
+        if any(v not in (before or []) for v in after or []) and set(before or []) <= set(after or []):
+            return f"Added by the {self.type} format", ""
+        return f"Set by the {self.type} format", "It leaves the sources' categories out."
+
+    def _hidden(self, x, c, fields=()):
+        said = _join([_FIELDS.get(f, f) for f in fields if f not in QUIET])
+        return f"{said[:1].upper()}{said[1:]}" or RULES["hidden"].name, f"The {self.type} format leaves these out."
 
     def _old_film(self, x, c):
-        return RULES["old_film"].name, f"The film is from {x.get('year')}; only recent ones keep a source's Premiere."
+        return f"Removed: the movie is from {x.get('year')}", "Only recent ones keep a source's Premiere."
