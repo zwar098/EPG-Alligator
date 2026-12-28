@@ -41,7 +41,7 @@ export default function Sources() {
     <>
       <PageHeader
         title="Sources"
-        subtitle="XMLTV sources to combine. Drag rows to change the order, then save: channels follow it unless you've ordered their sources by hand."
+        subtitle="Your guide sources, best first. Drag to reorder, then save. Channels you ordered by hand keep their own order."
         actions={<>
           <SplitButton label="Refresh all sources" disabled={action.busy} onClick={() => act(() => api.post("/api/actions/refresh-all"))}
             items={[{ label: "Force full refresh of all", hint: "Download every source whole and read it, changed or not",

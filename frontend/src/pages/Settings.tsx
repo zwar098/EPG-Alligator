@@ -40,16 +40,16 @@ export default function Settings() {
             </p>
             <Field
               label="Sport naming ({sport} and {league_title} in Formats)"
-              hint="Where you watch uses the US names: “English Premier League Soccer”. Where the league plays uses the name in the league's own country: “English Premier League Football”, but still “MLS Soccer”. Competitions with no single home country (Champions League, World Cup) say Football. Only soccer reads differently. It also steers matchups set to one style per sport: leagues in the US and Canada go “Away at Home” (“LAFC at Galaxy”)."
+              hint="US names: “English Premier League Soccer”. Local names: “English Premier League Football”. Only affects soccer."
             >
               <select value={s.sport_naming} onChange={(e) => set({ sport_naming: e.target.value as SettingsData["sport_naming"] })}>
-                <option value="viewer">Where you watch (US)</option>
-                <option value="league">Where the league plays</option>
+                <option value="viewer">US names</option>
+                <option value="league">Local names</option>
               </select>
             </Field>
             <Field
               label="Matchups ({matchup} in Formats)"
-              hint="As the listing writes them keeps its order and word: “Lakers at Celtics”, “Arsenal v Chelsea”, “UConn vs. Illinois” (“@” becomes “at”). One style per sport puts the home side first with “v” for soccer, rugby and cricket, and “Away at Home” for everything else; with sport naming set to where the league plays, US and Canadian leagues (MLS) go “Away at Home” too."
+              hint="As the listing writes them: “Lakers at Celtics”, “Arsenal v Chelsea”. One style per sport: home team first with “v” for soccer, rugby and cricket, “Away at Home” for everything else. With Local names above, US and Canadian soccer leagues also use “Away at Home”."
             >
               <select value={s.matchup_style} onChange={(e) => set({ matchup_style: e.target.value as SettingsData["matchup_style"] })}>
                 <option value="listing">As the listing writes them</option>

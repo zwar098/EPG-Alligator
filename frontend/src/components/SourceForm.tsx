@@ -79,7 +79,7 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
           <Field label="Refresh every (hours)">
             <input type="number" min={0.25} step={0.25} value={d.refresh_hours} onChange={(e) => set("refresh_hours", Number(e.target.value))} />
           </Field>
-          <Field label="Treat as stale after (hours)" hint="Data older than this is only used when no fresher source has the channel.">
+          <Field label="Consider outdated after (hours)" hint="Data older than this is only used when no up-to-date source has the channel.">
             <input type="number" min={1} value={d.stale_after_hours} onChange={(e) => set("stale_after_hours", Number(e.target.value))} />
           </Field>
           <Field label="Time correction (minutes)" hint="Shift every time in this source; for feeds with wrong time zones.">

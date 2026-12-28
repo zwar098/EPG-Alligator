@@ -117,7 +117,7 @@ def _source_versions(s: Session, p: OutputProgramme, used: list[int]) -> dict:
 def programme(programme_id: int, s: Session = Depends(get_session)):
     p = s.get(OutputProgramme, programme_id)
     if p is None:
-        raise HTTPException(404, "Programme not found")
+        raise HTTPException(404, "Listing not found")
     names = dict(s.execute(select(Source.id, Source.name)).all())
     data = dict(p.data)
     prov = data.pop("_prov", {})

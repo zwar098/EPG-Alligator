@@ -287,7 +287,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             mappings = [m for m in ch.mappings if m.source_id in sources and sources[m.source_id].enabled]
             fresh = [m for m in mappings if not is_stale(sources[m.source_id])]
             if mappings and not fresh:
-                warnings.append(f"{ch.name}: every source is stale, using the last good data")
+                warnings.append(f"{ch.name}: every source is outdated, using the last good data")
             use = fresh or mappings
 
             per_source: list[list[Prog]] = []
@@ -328,7 +328,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             if not mappings:
                 warnings.append(f"{ch.name}: no source channel mapped")
             elif not merged:
-                warnings.append(f"{ch.name}: sources have no programmes in the guide window")
+                warnings.append(f"{ch.name}: sources have no listings in the guide window")
 
             # Its logo: the one picked on the Channels page, or its best-ranked source's (logos.py).
             logo = logos.for_channel(ch, enabled, icons, logo_prefs, base=logo_base)
@@ -675,7 +675,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
     if tba_filled:
         notes.append(f"{tba_filled} TBA game{'' if tba_filled == 1 else 's'} filled")
     if college and college.found:
-        notes.append(f"{college.found} college game{'' if college.found == 1 else 's'} recognised")
+        notes.append(f"{college.found} college league{'' if college.found == 1 else 's'} added")
     if replayed_games := marked["espn_replay"]:
         notes.append(f"{replayed_games} replay{'' if replayed_games == 1 else 's'} marked")
     live = (marked["espn_live"] + tba_live + joined_live) if replays else 0
@@ -731,7 +731,7 @@ def _build() -> int:
             run.channels = len(made.channels)
             run.programmes = len(made.programmes)
             run.warnings = warnings[:500]
-            run.message = f"{len(made.channels)} channels, {len(made.programmes)} programmes" + made.note
+            run.message = f"{len(made.channels)} channels, {len(made.programmes)} listings" + made.note
             run.stats = made.stats
             old = s.scalars(select(BuildRun.id).order_by(BuildRun.id.desc()).offset(50)).all()
             if old:
@@ -740,7 +740,7 @@ def _build() -> int:
         if made.encores:
             encore_memory.save(made.encores.recorded, window[0])
         log.info("Build %s finished: %d channels, %d programmes", run_id, len(made.channels), len(made.programmes))
-        progress.set_result(message=f"{len(made.channels):,} channels, {len(made.programmes):,} programmes{made.note}",
+        progress.set_result(message=f"{len(made.channels):,} channels, {len(made.programmes):,} listings{made.note}",
                             warnings=len(warnings))
     except Exception as exc:
         log.exception("Build failed")

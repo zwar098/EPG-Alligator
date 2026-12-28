@@ -107,7 +107,7 @@ export function SourcesSay({ versions, start, stop }: { versions: SourceVersions
               <td>
                 {r.source}
                 <div className="muted small">
-                  {r.used ? "Used" : r.state === "off" ? "Switched off" : r.state === "stale" ? "Stale" : r.title ? "Didn't match" : "Nothing listed"}
+                  {r.used ? "Used" : r.state === "off" ? "Switched off" : r.state === "stale" ? "Outdated" : r.title ? "Didn't match" : "Nothing listed"}
                 </div>
               </td>
               <td>

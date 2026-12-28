@@ -315,11 +315,11 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
         on_channels=channels_read if map_channels else None,
     )
     if not result.channels and result.programmes == 0:
-        raise ValueError("Source contains no channels or programmes")
+        raise ValueError("Source contains no channels or listings")
     now = int(time.time())
     cut_off = None  # what to say about a download that stopped partway
     if fetched is not None and (not result.complete or fetched.get("short")):
-        cut_off = (f"The download was cut off after {_size(candidate.stat().st_size)} (programmes for "
+        cut_off = (f"The download was cut off after {_size(candidate.stat().st_size)} (listings for "
                    f"{len(result.scheduled):,} of {len(result.channels):,} channels).")
         with session_scope() as s:
             src = s.get(Source, source_id)
@@ -375,7 +375,7 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
         "Source %s loaded: %d channels, %d programmes (%d kept)",
         source_id, len(result.channels), result.programmes, len(rows),
     )
-    progress.set_result(message=f"{len(result.channels):,} channels, {result.programmes:,} programmes read, "
+    progress.set_result(message=f"{len(result.channels):,} channels, {result.programmes:,} listings read, "
                                 f"{len(rows):,} kept")
     return result.late_channels and map_channels is not None
 

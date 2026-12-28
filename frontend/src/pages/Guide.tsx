@@ -335,7 +335,7 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
 
   if (fixing) return <FixListing id={id} rule={fixing.rule} onBack={() => setFixing(null)} onClose={onClose} />;
   return (
-    <Modal title={(d?.data.title as string) ?? "Programme"} onClose={onClose} wide>
+    <Modal title={(d?.data.title as string) ?? "Listing"} onClose={onClose} wide>
       <ErrorNote error={error} />
       {d && (
         <div className="stack">

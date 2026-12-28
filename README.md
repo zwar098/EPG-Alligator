@@ -7,7 +7,7 @@ Combine several XMLTV guide sources into one accurate guide for the
   majority it falls back to priority. Missing details such as episode numbers, subtitles,
   descriptions and posters are filled in from the other sources.
 - **Survives outages.** Every source keeps a last good copy. When one fails, the others cover
-  it, and its old data is used until it goes stale.
+  it, and its old data is used until it's outdated.
 - **Dispatcharr integration.** Pick channels from your Dispatcharr list. Matching source
   channels are found automatically, and you can override them. Optionally, the app adds itself
   as an EPG source in Dispatcharr and links each channel to its guide.

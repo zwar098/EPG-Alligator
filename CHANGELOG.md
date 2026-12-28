@@ -8,6 +8,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
+- **Clearer wording** across the app: shorter descriptions, box titles that say what was counted (the ESPN page's
+  "College games" is now "College leagues added"), and one word for each thing ("listing", "Rebuild guide",
+  "outdated"). Nothing about how the app works changed.
 - **More TMDB matches**, for titles the search used to miss: yearly specials ("New Year's Rockin' Eve 2027", "32nd
   Annual Critics Choice Awards"), shows TMDB files under another name ("The Great British Baking Show"), names with
   accents, and dubbed kids' shows ("Miraculous: Tales of Ladybug and Cat Noir"). Titles that already matched stay as

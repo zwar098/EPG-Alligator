@@ -18,7 +18,7 @@ const TEMPLATE_FIELDS: { key: TemplateKey; label: string; hint: string; multilin
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
-// The sports types: a sports programme is sorted among them, not matched type by type. The order is
+// The sports types: a sports listing is sorted among them, not matched type by type. The order is
 // on the Rules page ("sorted" in backend/app/rulebook.py). Their names are fixed.
 const GAMES = "sports";
 const CLASSICS = "sports_classics";
@@ -215,7 +215,7 @@ export default function Formats() {
     <>
       <PageHeader
         title="Formats"
-        subtitle="Each programme is put in the first content type whose rules match, then that type's templates decide what goes into the guide."
+        subtitle="Each listing gets a content type, and that type's templates decide how it looks in the guide."
         actions={
           <>
             {savedNote && <span className="muted small">Saved. The guide is rebuilding.</span>}
@@ -254,8 +254,8 @@ export default function Formats() {
         <aside className="panel type-list">
           <h3>Content types</h3>
           <p className="muted small">
-            Checked top to bottom; drag a row to change the order. The sports types move together: a sports programme is sorted among them.
-            Counts are programmes in the next two days.
+            Each listing goes to the first type that fits, top to bottom; drag a row to change the order. The sports types move together: a sports listing is sorted among them.
+            Counts are listings in the next two days.
           </p>
           <ol>
             {sortable.arrange(movable).map(({ item, index }) =>
@@ -322,7 +322,7 @@ export default function Formats() {
           <UpdatingNote what="this preview" />
           {preview.data && preview.data.samples.length === 0 && (
             <p className="muted">
-              {preview.data.scanned ? "No upcoming programmes fall into this type." : "No guide built yet. Add sources and channels, then come back."}
+              {preview.data.scanned ? "No upcoming listings fall into this type." : "No guide built yet. Add sources and channels, then come back."}
             </p>
           )}
           <div className="stack">
@@ -343,7 +343,7 @@ export default function Formats() {
                   </div>
                 </div>
                 <details className="small">
-                  <summary className="muted">Variables for this programme</summary>
+                  <summary className="muted">Variables for this listing</summary>
                   <div className="var-values">
                     {Object.entries(s.variables).map(([k, v]) => (
                       <div key={k}>
@@ -555,13 +555,13 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
         ) : (
           <>
             <Field
-              label={type.id === GAMES ? "Categories that make a programme sport" : "Category is one of"}
+              label={type.id === GAMES ? "Categories that make a listing sport" : "Category is one of"}
               hint={
                 type.id === GAMES
-                  ? "Comma separated, not case sensitive. A category here, or in any other sports type, makes a programme sport; it's then sorted. These don't make it a Game: two sides named do."
+                  ? "Comma separated, not case sensitive. A category here, or in any other sports type, makes a listing sport; it's then sorted. These don't make it a Game: two sides named do."
                   : isSports
-                    ? "Comma separated, not case sensitive. Also makes a programme sport."
-                    : "Comma separated, not case sensitive. Compared with each programme's categories."
+                    ? "Comma separated, not case sensitive. Also makes a listing sport."
+                    : "Comma separated, not case sensitive. Compared with each listing's categories."
               }
             >
               <input
@@ -591,7 +591,7 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
               </Field>
             )}
             {(!isSports || type.id === GAMES) && (
-              <Field label="Title matches (regular expression)" hint={isSports ? "Optional. Not case sensitive. Makes a programme sport; it's then sorted like the rest." : "Optional. Not case sensitive."}>
+              <Field label="Title matches (regular expression)" hint={isSports ? "Optional. Not case sensitive. Makes a listing sport; it's then sorted like the rest." : "Optional. Not case sensitive."}>
                 <input className="mono" value={type.rules.title_pattern ?? ""} onChange={(e) => update((t) => void (t.rules.title_pattern = e.target.value))} />
               </Field>
             )}
@@ -625,7 +625,7 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
         <div className="grid-2">{options.filter(([k]) => !FLAG_OPTIONS.includes(k)).map(toggle)}</div>
         <div className="muted small">Flags</div>
         <div className="grid-2">{FLAG_OPTIONS.filter((k) => k in meta.options).map((k) => toggle([k, meta.options[k]]))}</div>
-        <Field label="Always add this category" hint={<>Helps players like Plex, Emby and Jellyfin recognise the type. {type.extra_category ? <Badge tone="info">{type.extra_category}</Badge> : null}</>}>
+        <Field label="Always add this category" hint={<>Helps players like Plex, Emby and Jellyfin recognize the type. {type.extra_category ? <Badge tone="info">{type.extra_category}</Badge> : null}</>}>
           <input value={type.extra_category} onChange={(e) => update((t) => void (t.extra_category = e.target.value))} placeholder="None" />
         </Field>
       </div>

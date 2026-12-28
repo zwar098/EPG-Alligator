@@ -30,7 +30,7 @@ export default function Dashboard() {
         actions={
           <>
             <button className="btn primary" disabled={action.busy} onClick={() => act("/api/actions/build")}>
-              Build now
+              Rebuild guide
             </button>
           </>
         }
@@ -59,7 +59,7 @@ export default function Dashboard() {
             <>
               <span className="card-value">{last.programmes.toLocaleString()}</span>
               <span className="muted small">
-                programmes · {timeAgo(last.finished_at ?? last.started_at)}{" "}
+                listings · {timeAgo(last.finished_at ?? last.started_at)}{" "}
                 <BuildStatus status={last.status} quiet />
               </span>
             </>
@@ -72,7 +72,7 @@ export default function Dashboard() {
           <span className="card-value">
             {data.sources.filter((s) => s.enabled).length - down.length}/{data.sources.filter((s) => s.enabled).length}
           </span>
-          <span className="muted small">healthy · {data.merge_mode === "majority" ? "majority vote" : "priority order"}</span>
+          <span className="muted small">working</span>
         </div>
       </div>
 
@@ -135,8 +135,8 @@ function fmtDuration(seconds: number): string {
 }
 
 const STATS: { key: keyof NonNullable<Build["stats"]>; label: string; title: string }[] = [
-  { key: "tba", label: "TBA filled", title: "\"Teams TBA\" games ESPN filled in, encores included" },
-  { key: "college", label: "Leagues found", title: "College games whose listing didn't name the league, which ESPN found (basketball, football, hockey)" },
+  { key: "tba", label: "TBA filled", title: "\"Teams TBA\" games that now show their teams, repeats included" },
+  { key: "college", label: "Leagues added", title: "College listings that named the teams but not the league, so ESPN supplied it" },
   { key: "replays", label: "Replays marked", title: "Game replays ESPN marked" },
   { key: "tmdb", label: "TMDB", title: "Listings filled in from TMDB" },
 ];
@@ -163,7 +163,7 @@ function Builds({ builds }: { builds: Build[] }) {
                 <th>Status</th>
                 <th className="num">Duration</th>
                 <th className="num">Channels</th>
-                <th className="num">Programmes</th>
+                <th className="num">Listings</th>
                 {stats.map((c) => (
                   <th key={c.key} className="num" title={c.title}>{c.label}</th>
                 ))}

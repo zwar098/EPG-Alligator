@@ -129,7 +129,7 @@ export default function Rules() {
     <>
       <PageHeader
         title="Rules"
-        subtitle="Everything that can change a listing on its way into the guide, in the order it happens. Click a programme in the Guide to see which ones applied to it."
+        subtitle="Everything that can change a listing on its way into the guide, in the order it happens. Click a listing in the Guide to see which ones applied to it."
       />
       <ErrorNote error={data.error} />
       <UpdatingNote />
@@ -221,7 +221,7 @@ function YourFixes({ data, removed, onChange }: { data: RulesData; removed: stri
     <section className="panel" id="fixes">
       <h3>Your fixes</h3>
       <div className="rule-head muted small">
-        <span>Exceptions for one show. Add one with “Fix this listing” in a programme's details in the Guide.</span>
+        <span>Exceptions for one show. Add one with “Fix this listing” in a listing's details in the Guide.</span>
       </div>
       {data.fixes.length === 0 && <p className="muted small">None yet.</p>}
       <div className="rules">

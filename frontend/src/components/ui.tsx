@@ -134,8 +134,8 @@ export function SourceStatus({ status, stale, enabled }: { status: string; stale
   if (!enabled) return <Badge tone="muted">Disabled</Badge>;
   if (status === "fetching") return <Badge tone="info">Fetching</Badge>;
   if (status === "new") return <Badge tone="muted">Not fetched</Badge>;
-  if (status === "error") return <Badge tone="error">{stale ? "Down, stale" : "Down, using last copy"}</Badge>;
-  if (stale) return <Badge tone="warn">Stale</Badge>;
+  if (status === "error") return <Badge tone="error">{stale ? "Down, outdated" : "Down, using last copy"}</Badge>;
+  if (stale) return <Badge tone="warn">Outdated</Badge>;
   return <Badge tone="ok">Healthy</Badge>;
 }
 

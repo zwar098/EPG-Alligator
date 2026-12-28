@@ -50,10 +50,10 @@ export default function Tmdb() {
     <>
       <PageHeader
         title="TMDB"
-        subtitle="What each show and movie in the guide matched on The Movie Database. Fix a wrong match, or stop a title from matching; fixes are kept and apply on the next build."
+        subtitle="The TMDB match for each show and movie. Fix or block a wrong one; changes apply on the next build."
         actions={
           <button className="btn" disabled={build.busy} onClick={() => build.run(async () => (await api.post("/api/actions/build"), setBuilt(true), setChanged(false)))}>
-            Rebuild the guide now
+            Rebuild guide
           </button>
         }
       />

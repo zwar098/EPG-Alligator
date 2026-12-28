@@ -332,7 +332,7 @@ def dispatcharr_restore_guides():
 # ------------------------------------------------------------------ dashboard + actions
 
 
-_STAT_WORDS = {"tba": r"TBA games? filled", "college": r"college games? recognised",
+_STAT_WORDS = {"tba": r"TBA games? filled", "college": r"college (?:games? recognised|leagues? added)",
                "replays": r"replays? marked", "tmdb": r"filled from TMDB"}
 
 

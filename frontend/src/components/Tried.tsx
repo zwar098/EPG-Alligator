@@ -9,7 +9,7 @@ export const FIELD_LABELS: Record<string, string> = {
   original_air_date: "Original air date", year: "Year", categories: "Categories", keywords: "Keywords", icon: "Poster",
   rating: "Rating", star_rating: "Star rating", is_new: "New", is_live: "Live", is_premiere: "Premiere",
   previously_shown: "Repeat", previously_shown_date: "First shown", credits: "Credits", country: "Country",
-  language: "Language", onscreen: "Episode (as listed)", xmltv_ns: "Episode (xmltv_ns)", dd_progid: "Programme id",
+  language: "Language", onscreen: "Episode (as listed)", xmltv_ns: "Episode (xmltv_ns)", dd_progid: "Program ID",
   rating_system: "Rating system",
 };
 
@@ -59,7 +59,7 @@ export function Tried({ result, old, onClose }: { result: RuleTrial; old: boolea
         ))}
       </div>
       {shown && (
-        <Modal title={shown.title ?? "Programme"} onClose={() => setShown(null)} wide>
+        <Modal title={shown.title ?? "Listing"} onClose={() => setShown(null)} wide>
           <div className="stack">
             <p className="muted">{shown.channel} · {fmtDateTime(shown.start)} – {fmtTime(shown.stop)}</p>
             <table className="table compact">

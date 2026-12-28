@@ -227,8 +227,8 @@ def rule_keys(type_id: str) -> tuple[str, ...]:
 # The template variables, grouped as the Formats page lists them. The artwork ones are URLs, so
 # they're only for the Artwork URL: players show the title, subtitle and description as text.
 VARIABLE_GROUPS: list[tuple[str, dict[str, str]]] = [
-    ("The programme", {
-        "title": "Programme title", "sub_title": "Episode title / subtitle", "desc": "Description",
+    ("The listing", {
+        "title": "Title", "sub_title": "Episode title / subtitle", "desc": "Description",
         "category": "First category", "categories": "All categories, comma separated",
         "type": "Content type name, e.g. Movies", "age_rating": "Age rating, e.g. TV-14 or PG-13",
         "star_rating": "The sources' star rating", "tmdb_rating": "TMDB score out of 10, e.g. 8.4",
@@ -248,7 +248,7 @@ VARIABLE_GROUPS: list[tuple[str, dict[str, str]]] = [
     ("Sports", {
         "sport": "The sport, e.g. Football, Soccer, Tennis (Soccer or Football per Settings › Sport naming)",
         "league": "League code, e.g. nba", "league_name": "League name, e.g. NBA",
-        "league_title": "The league as a game's title: NFL Football, College Football, 2026 FIFA World Cup. Change a league's, or leave out its sport, on the Rules page (Sports details read)",
+        "league_title": "The league as a game's title: NFL Football, College Football, 2026 FIFA World Cup. Change a league's, or leave out its sport, on the Rules page (League and teams identified)",
         "away_team": "Away team", "home_team": "Home team",
         "matchup": "Both teams, as Settings says: by default as the listing writes them (“Lakers at Celtics”, “Arsenal v Chelsea”)",
         "matchup_ranked": "{matchup} with college poll ranks: “#7 Wake Forest vs. #6 Miami” (as Settings › Ranks writes them; the same as {matchup} when neither team is ranked)",

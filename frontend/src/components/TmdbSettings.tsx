@@ -92,7 +92,7 @@ export default function TmdbSettings({ s, set }: { s: Settings; set: (patch: Par
         checked={s.tmdb_prefer_details}
         onChange={(v) => set({ tmdb_prefer_details: v })}
         label="Use TMDB's details over the sources'"
-        hint="A matched episode's plot, title, season and episode numbers and first air date replace the sources' (a movie's plot and year too). The title, times and live or new flags stay the sources', except that a title holding both the show and the episode (“9-1-1 - Holy Mother of God”) is always split in two. When off, TMDB only fills what's empty."
+        hint="Replaces episode and movie details with TMDB's when there's a match. Off: TMDB only fills in what's missing."
       />
       <p className="muted small">
         Check and fix what each title matched on the <Link to="/tmdb">TMDB page</Link>. This product uses the TMDB API but is not endorsed or certified by TMDB.

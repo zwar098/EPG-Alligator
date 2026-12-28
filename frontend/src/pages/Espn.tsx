@@ -15,7 +15,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "replay", label: "Replays" },
   { value: "live", label: "Live" },
   { value: "college", label: "College" },
-  { value: "unchanged", label: "Checked, not changed" },
+  { value: "unchanged", label: "Not changed" },
 ];
 const PAGE = 150;
 
@@ -105,7 +105,7 @@ export default function Espn() {
     <>
       <PageHeader
         title="ESPN"
-        subtitle="What ESPN's schedules and results changed in the last guide build: games whose teams it filled in, replays it marked with the day the game was played, live games it marked, and college games it recognised. Click a listing for its details."
+        subtitle="What ESPN changed in the last guide build. Click a listing for details."
       />
       <ErrorNote error={data.error} />
       {status.data && !status.data.espn_enabled && (
@@ -118,29 +118,29 @@ export default function Espn() {
         <div className="card">
           <span className="card-label">Teams filled in</span>
           <span className="card-value">{count("teams")}</span>
-          <span className="muted small">{encores ? `${encores} of them encores of a game filled earlier` : '"Teams TBA" games ESPN placed'}</span>
+          <span className="muted small">games listed as “Teams TBA” that now show their teams{encores ? `, ${encores} of them repeats` : ""}</span>
         </div>
         <div className="card">
           <span className="card-label">Replays marked</span>
           <span className="card-value">{replays.length}</span>
           <span className="muted small">
-            {games} game{games === 1 ? "" : "s"}, {dated} airing{dated === 1 ? "" : "s"} with the day it was played
+            airings of {games} game{games === 1 ? "" : "s"} marked Repeat; {dated} also got the original game date
           </span>
         </div>
         <div className="card">
           <span className="card-label">Live games marked</span>
           <span className="card-value">{count("live")}</span>
-          <span className="muted small">games ESPN has on at the listing's time, filled-in ones included</span>
+          <span className="muted small">listings marked Live because ESPN shows the game on then</span>
         </div>
         <div className="card">
-          <span className="card-label">College games</span>
+          <span className="card-label">College leagues added</span>
           <span className="card-value">{count("college")}</span>
-          <span className="muted small">listings that didn't say their league</span>
+          <span className="muted small">listings that named the teams but not the league, so ESPN supplied it</span>
         </div>
         <div className="card">
-          <span className="card-label">Checked, not changed</span>
+          <span className="card-label">Not changed</span>
           <span className="card-value">{count("unchanged")}</span>
-          <span className="muted small">games ESPN checked and left as the source had them</span>
+          <span className="muted small">no change needed, or no clear match</span>
         </div>
       </div>
 

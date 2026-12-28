@@ -268,7 +268,7 @@ export function ActivityIndicator() {
       <>
         <span className="activity-title">{last.status === "ok" ? "Guide up to date" : "Last build failed"}</span>
         <span className="activity-sub">
-          {last.status === "ok" ? `${last.programmes.toLocaleString()} programmes · ${timeAgo(last.finished_at)}` : timeAgo(last.finished_at)}
+          {last.status === "ok" ? `${last.programmes.toLocaleString()} listings · ${timeAgo(last.finished_at)}` : timeAgo(last.finished_at)}
         </span>
       </>
     );

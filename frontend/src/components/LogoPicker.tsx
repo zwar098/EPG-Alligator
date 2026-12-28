@@ -316,7 +316,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         </div>
         {!data.has_address && (
           <p className="muted small">
-            An uploaded logo is linked from the guide through this app's address, which isn't set: set it in <Link to="/settings">Settings › Dispatcharr</Link>.
+            An uploaded logo is linked from the guide through this app's address, which isn't set: set it in <Link to="/settings">Settings › Output and auto-assign</Link>.
           </p>
         )}
       </section>

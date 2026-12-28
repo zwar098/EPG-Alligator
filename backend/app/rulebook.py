@@ -342,11 +342,11 @@ def explain(values: dict) -> dict[str, dict]:
         # ---- merging
         "merged": ([
             "Merge mode now: " + ("majority vote. At least two sources, and more than half of those covering the slot, must "
-                                  "agree on a programme; otherwise the best source decides." if majority else
+                                  "agree on what's on; otherwise the best source decides." if majority else
                                   "priority order. The channel's first source sets the schedule and the others fill its gaps."),
-            f"Two listings are the same programme when their titles are at least {values.get('title_similarity', 80)}% alike "
+            f"Two listings are the same show when their titles are at least {values.get('title_similarity', 80)}% alike "
             f"and they overlap by at least {_pct(float(values.get('min_overlap') or 0.5))} of the shorter one.",
-            "A gap is filled only if at least half of the programme fits in it, and at least "
+            "A gap is filled only if at least half of the listing fits in it, and at least "
             f"{values.get('min_gap_fill_minutes', 5)} minutes.",
             "Details the best source leaves empty come from the next source that has them. Categories are combined from all of them.",
         ],),
@@ -360,7 +360,7 @@ def explain(values: dict) -> dict[str, dict]:
             "Only when the listing has no subtitle, its title names no teams, and ESPN knows both teams.",
         ],),
         "fixed": ([
-            "Click a programme in the Guide, then “Fix this listing”: always sort the show as one type, or keep a rule off it.",
+            "Click a listing in the Guide, then “Fix this listing”: always sort the show as one type, or keep a rule off it.",
             "A fix is for every airing of the show, on every channel or one, and for a game can be for just those two teams.",
             "The whole title must match, apart from capitals and “!”: a fix for “Today” doesn't touch “Early Today”.",
             "When two fixes give a show different types, the one for fewer listings decides.",
@@ -373,8 +373,8 @@ def explain(values: dict) -> dict[str, dict]:
             "It usually means a wrong mapping or time correction. The Dashboard shows a warning too.",
         ],),
         "stale": ([
-            "Each source has its own “Treat as stale after” time on the Sources page.",
-            "If every source of a channel is stale, they're used anyway, with a warning.",
+            "Each source has its own “Consider outdated after” time on the Sources page.",
+            "If every source of a channel is outdated, they're used anyway, with a warning.",
         ],),
         "tba_sources": (["Every source that names the teams must name the same ones, and a team the listing already names must match."],),
         "same_event": ([
@@ -400,7 +400,7 @@ def explain(values: dict) -> dict[str, dict]:
         ],),
         "espn_live": ([
             "A game that started earlier than that but could still be on is left alone, unless the source calls the listing New: "
-            "see “Marked Live: the game is on now”.",
+            "see “Marked Live by ESPN: already under way”.",
             "The listing becomes Live and New, and a source's Repeat comes off.",
             "A “Teams TBA” game ESPN fills in is live too, unless the source dates it before that day.",
         ],),
@@ -410,7 +410,7 @@ def explain(values: dict) -> dict[str, dict]:
             f"The game shown is the teams' latest meeting: first in the last {replays.RECENT_DAYS} days, then earlier this "
             "season, then past seasons. A season, date, “Game 7” or venue in the listing picks a particular one.",
             "A game that started more recently could still be on, so its listing is left alone, unless the source calls it New: see "
-            "“Marked Live: the game is on now”.",
+            "“Marked Live by ESPN: already under way”.",
             f"Not when the listing is shorter than {_time(replays.GAME_SLOT)} and they play again within "
             f"{replays.UPCOMING_DAYS} days: that's probably a preview.",
             "Listings the source already marks Live, or gives an earlier air date, are left alone.",
@@ -461,7 +461,7 @@ def explain(values: dict) -> dict[str, dict]:
         # ---- flags
         "previous_showing": ([
             "Some sources date a rerun with the day of its last showing. A date is taken for that when it's the day of an "
-            "earlier, non-live showing of the same programme that doesn't give that date itself.",
+            "earlier, non-live showing of the same show or game that doesn't give that date itself.",
             "The earliest date another showing gives is used instead. This decides when a game was played, and whether it's a classic.",
         ],),
         "same_episode": ([

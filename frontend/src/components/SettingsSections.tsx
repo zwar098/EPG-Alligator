@@ -14,7 +14,7 @@ export function GuideSettings({ s, set, advanced }: Props) {
       <Field label="Days of guide data" hint="How far ahead the output reaches (1–21).">
         <input type="number" min={1} max={21} value={s.guide_days} onChange={(e) => set({ guide_days: Number(e.target.value) })} />
       </Field>
-      <Field label="Hours of past programmes to keep" hint="Lets players show what is already on.">
+      <Field label="Hours of past listings to keep" hint="Lets players show what is already on.">
         <input type="number" min={0} max={48} value={s.guide_past_hours} onChange={(e) => set({ guide_past_hours: Number(e.target.value) })} />
       </Field>
       <Field label="Sync Dispatcharr channels every (minutes)">
@@ -23,7 +23,7 @@ export function GuideSettings({ s, set, advanced }: Props) {
       {advanced && (
         <Field
           label="Sources to download at once"
-          hint="Used by Refresh all sources (1–10). Each download is still read and saved one at a time, so more mostly uses more bandwidth and temporary disk space."
+          hint="How many sources Refresh all sources downloads together (1–10). Higher uses more bandwidth and disk space."
         >
           <input type="number" min={1} max={10} value={s.max_parallel_downloads} onChange={(e) => set({ max_parallel_downloads: Number(e.target.value) })} />
         </Field>
@@ -32,7 +32,7 @@ export function GuideSettings({ s, set, advanced }: Props) {
     <RebuildSchedule s={s} set={set} />
     <Field
       label="Prefer logos for"
-      hint="Match your player's guide. Channels on Automatic get a logo that's easy to see there, and the version made for that background when there is one. Logos you picked stay as they are."
+      hint="Match your player's background. Affects channels set to Automatic; logos you picked don't change."
     >
       <select value={s.logo_background} onChange={(e) => set({ logo_background: e.target.value as Settings["logo_background"] })}>
         <option value="dark">Dark backgrounds</option>
@@ -43,25 +43,25 @@ export function GuideSettings({ s, set, advanced }: Props) {
       checked={s.logo_stations}
       onChange={(v) => set({ logo_stations: v })}
       label="Use local stations' own logos"
-      hint="Sources often give a local station its network's logo. With this on, a channel on Automatic with a call sign in its name, like “ABC - New York (WABC)”, gets the station's own (“ABC 7”): from tv-logos, a list on GitHub kept by its community, or from a source's logo that names the station. The network's logo is used when neither has one."
+      hint="Shows “ABC 7” instead of the ABC logo for channels with a call sign in the name, like “(WABC)”. Uses the network's logo if none is found."
     />
     <Toggle
       checked={s.logo_fill_iptv}
       onChange={(v) => set({ logo_fill_iptv: v })}
       label="Fill in missing logos from iptv-org"
-      hint="A channel none of whose sources has a logo gets iptv-org's (a free, public-domain list, downloaded once a day). Pick or upload logos on the Channels page."
+      hint="Uses iptv-org's logo (a free list, downloaded daily) when none of a channel's sources has one. Pick or upload logos on the Guide or Channels page."
     />
     <Toggle
       checked={s.logo_newest_gracenote}
       onChange={(v) => set({ logo_newest_gracenote: v })}
       label="Use the newest Gracenote logos"
-      hint="Sources often give an older version of a channel's Gracenote logo (tmsimg.com) after the channel's look has changed. With this on, channels on Automatic get the newest version Gracenote has. Logos you picked stay as they are."
+      hint="Replaces outdated Gracenote logos from your sources with the latest version. Logos you picked don't change."
     />
     <Toggle
       checked={s.logo_prefer_iptv}
       onChange={(v) => set({ logo_prefer_iptv: v })}
       label="Prefer iptv-org's logos"
-      hint="For channels on Automatic, iptv-org's logo comes before the sources' own, except Gracenote's. iptv-org's list is kept up to date by its community; the sources' other logos may be older."
+      hint="Uses iptv-org's logo before your sources' logos, except Gracenote ones."
     />
     </div>
   );
@@ -183,7 +183,7 @@ function RebuildSchedule({ s, set }: Props) {
         checked={s.skip_build_if_recent}
         onChange={(v) => set({ skip_build_if_recent: v })}
         label="Skip a scheduled build right after another"
-        hint="When a build finished in the last 15 minutes (after a source update, say) or is running, the scheduled one is skipped. Off: it always builds on schedule."
+        hint="Skips a scheduled build if one is running or finished in the last 15 minutes."
       />
     </div>
   );
@@ -200,7 +200,7 @@ export function MergeSettings({ s, set, advanced }: Props) {
           {
             value: "majority",
             label: "Majority vote",
-            hint: "Where most sources agree on a programme and its times, that wins. With no majority it falls back to priority order.",
+            hint: "Where most sources agree on a show and its times, that wins. With no majority it falls back to priority order.",
           },
         ]}
       />
@@ -225,10 +225,10 @@ export function MergeSettings({ s, set, advanced }: Props) {
       )}
       {advanced && (
         <div className="grid-2">
-          <Field label="Title similarity (0–100)" hint="How alike two titles must be to count as the same programme.">
+          <Field label="Title similarity (0–100)" hint="How alike two titles must be to count as the same show.">
             <input type="number" min={0} max={100} value={s.title_similarity} onChange={(e) => set({ title_similarity: Number(e.target.value) })} />
           </Field>
-          <Field label="Minimum time overlap (0–1)" hint="Share of the shorter programme that must overlap.">
+          <Field label="Minimum time overlap (0–1)" hint="Share of the shorter listing that must overlap.">
             <input type="number" min={0.1} max={1} step={0.05} value={s.min_overlap} onChange={(e) => set({ min_overlap: Number(e.target.value) })} />
           </Field>
           <Field label="Smallest gap to fill (minutes)">

@@ -6,7 +6,7 @@ import MatchSettings from "./MatchSettings";
 import { SortHandle, moved, useSortable } from "./Sortable";
 import { Badge, ErrorNote, plural, useAction, useApi, useDebounced } from "./ui";
 
-const MANUAL_TIP = "Mapped by hand: automatic mapping after source downloads skips this channel, and reordering sources keeps its order. Run Auto-Mapping can still add a source it's missing, at the end.";
+const MANUAL_TIP = "You set these sources by hand, so automatic updates leave them alone. Run Auto-Mapping can still add a missing source at the end.";
 
 export default function ChannelManager({ compact, autoSync }: { compact?: boolean; autoSync?: boolean }) {
   const [q, setQ] = useState("");
@@ -272,8 +272,7 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
         {channel.manual && (
           <div className="note row gap between">
             <span>
-              Mapped by hand: automatic mapping after source downloads skips this channel, and reordering sources keeps its order. Run Auto-Mapping can
-              still add a source it's missing, at the end.
+              You set these sources by hand, so automatic updates leave them alone. Run Auto-Mapping can still add a missing source at the end.
             </span>
             <button className="btn small" disabled={save.busy} onClick={automatic} title="Keep these sources, add any missing ones and put them in the source order; auto-mapping treats it like any other channel from now on">
               Back to automatic
