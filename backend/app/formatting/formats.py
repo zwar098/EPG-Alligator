@@ -19,7 +19,7 @@ from . import artwork, notetext, sportsort
 from .. import history
 from .lists import LeagueNames
 from .teamnames import TeamNames
-from .sports import SPORT_NAMINGS, SPORTS_CATEGORIES, desc_note, is_game, parse_sports
+from .sports import _COMBAT, SPORT_NAMINGS, SPORTS_CATEGORIES, desc_note, is_game, parse_sports
 from .sportsort import CLASSICS, EVENT_REPLAYS, EVENTS, GAME_REPLAYS, GAMES, SHOWS, SPORTS_TYPES, SportsSorter
 from ..sportsdata import espn, thumbs
 
@@ -551,6 +551,7 @@ class Formatter:
                 "how": "added" if info.league_added else "teams" if info.league_from_teams else
                        "show" if info.league_from_show else None,
                 "away": info.away_team, "home": info.home_team,
+                "fight": info.league in _COMBAT or None,  # competitors, not teams
                 "renamed": [n for n, now in zip(listed, (info.away_team, info.home_team)) if n != now],
             }
             values.update(info.as_vars(self.matchup_style, self.sport_naming))
@@ -718,6 +719,7 @@ class Formatter:
         teams = [values.get("away_team"), values.get("home_team")]
         history.record(
             steps, "art", {"icon": d.get("icon")}, {"icon": icon}, force=thumb, teams=[x for x in teams if x],
+            fight=(values.get("_read") or {}).get("fight"),
             tried=thumbs.tried(values.get("league"), *teams) if thumb else None, **{"as": shown})
 
     def format(self, d: dict, start: int, stop: int, steps: list | None = None) -> dict:

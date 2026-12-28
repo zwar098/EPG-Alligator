@@ -246,3 +246,35 @@ def test_answers_from_before_the_ncaa_check_are_asked_again(tmp_path, monkeypatc
     (tmp_path / "gamethumbs_check.json").write_text('{"base": "x", "answers": {"ncaaf|Texas-San Antonio": ["ok", 1]}}')
     monkeypatch.setattr(thumbs, "_answers", None)
     assert thumbs.team_answer("ncaaf", "Texas-San Antonio") is None
+
+
+def test_colleges_game_thumbs_names_otherwise(monkeypatch):
+    from app.sportsdata import espn
+
+    cougars = {"fullName": "Charleston Cougars", "name": "Charleston", "city": "Charleston"}
+    southern = {"fullName": "Charleston Southern Buccaneers", "name": "Charleston So", "city": "Charleston Southern"}
+    assert thumbs.same_team("College of Charleston", cougars) and not thumbs.same_team("College of Charleston", southern)
+    # A school ESPN's list lacks goes by NCAA.com's short name; any other name has none.
+    assert thumbs._names("Western Oregon", "ncaam") == ["Western Oregon", "Western Ore."]
+    assert thumbs._names("Western Oregon", "epl") == ["Western Oregon"]
+    assert [thumbs.ncaa_short_name(n) for n in ("Oregon", "Oregon State", "North Carolina", "central washington")] == \
+        [None, None, None, "central Wash."]
+    # ESPN has no list of women's soccer teams: the school's full name comes from basketball's.
+    unc = Team(display="North Carolina Tar Heels", location="North Carolina", short="North Carolina", nickname="Tar Heels")
+    monkeypatch.setattr(thumbs, "college_full_name", college_full_name)
+    monkeypatch.setattr(espn, "teams", lambda path: [unc] if path == "basketball/mens-college-basketball" else None)
+    answers(ncaaws__North_Carolina="wrong", ncaaws__North_Carolina_Tar_Heels="ok", ncaaws__Virginia="ok", ncaaws__="ok")
+    assert thumbs.art_path("ncaaws", "Virginia", "North Carolina") == "ncaaws/Virginia/North%20Carolina%20Tar%20Heels"
+    thumbs._college.clear()
+
+
+def test_right_answers_outlive_the_charleston_check(tmp_path, monkeypatch):
+    import time
+
+    from app import config
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    now = time.time()
+    (tmp_path / "gamethumbs_check.json").write_text(
+        f'{{"version": 3, "base": "x", "answers": {{"ncaam|Duke": ["ok", {now}], "ncaam|Charleston": ["wrong", {now}]}}}}')
+    monkeypatch.setattr(thumbs, "_answers", None)
+    assert thumbs.team_answer("ncaam", "Duke") == "ok" and thumbs.team_answer("ncaam", "Charleston") is None

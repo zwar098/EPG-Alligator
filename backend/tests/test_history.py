@@ -184,3 +184,12 @@ def test_artwork_says_which_team_it_lacks():
     assert told("league", ok, ["nfl", "B", "B", "wrong"]) == (
         "League artwork from game-thumbs", "The matchup would have shown the wrong team for B.")
     assert told("league", teams=())[1] == "There are no two teams to show."
+
+
+def test_a_fight_has_competitors():
+    read = {"league": "Boxing", "home": "Elif Turhan", "away": "Alycia Baumgardner", "fight": True}
+    art = {"as": "matchup", "fight": True, "teams": ["A", "B"], "tried": [["boxing", "A", "A", "missing"], ["boxing", "B", "B", "ok"]]}
+    h = History({"_steps": [{"r": "read_game", "x": read}, {"r": "art", "x": art}], "_out": {}}, sources={}, channels={}, types={})
+    got = {s["rule"]: s for s in h.steps()}
+    assert (got["read_game"]["label"], got["read_game"]["note"]) == ("Sport and competitors", "Elif Turhan vs. Alycia Baumgardner.")
+    assert got["art"]["text"].endswith("missing one competitor")

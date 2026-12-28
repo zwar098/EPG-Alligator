@@ -339,8 +339,9 @@ class History:
             text, note = self._hidden(x, c, s["h"])
         elif words := getattr(self, f"_{s['r']}", None):
             text, note = words(x, c)
+        label = "Sport and competitors" if s["r"] == "read_game" and x.get("fight") else LABELS[s["r"]]
         return {
-            "rule": s["r"], "label": LABELS[s["r"]], "name": rule.name, "text": text, "note": note, "changes": self._changes(c),
+            "rule": s["r"], "label": label, "name": rule.name, "text": text, "note": note, "changes": self._changes(c),
             "setting": setting(s["r"]),
             "tried": x.get("tried") or [],
         }
@@ -470,7 +471,8 @@ class History:
 
     def _read_game(self, x, c):
         league = x.get("league")
-        teams = f"{x['away']} (away) at {x['home']} (home)" if x.get("home") and x.get("away") else ""
+        teams = "" if not (x.get("home") and x.get("away")) else f"{x['home']} vs. {x['away']}" if x.get("fight") else \
+            f"{x['away']} (away) at {x['home']} (home)"
         said = [f"{teams}."] if teams and league else []
         if league:
             if x.get("own") and x.get("name"):
@@ -515,19 +517,19 @@ class History:
         return out
 
     def _art(self, x, c):
-        bad = self._art_problems(x.get("tried") or [])
-        matchup, league = ("Matchup artwork from game-thumbs", ""), "It couldn't show both teams."
+        bad, team = self._art_problems(x.get("tried") or []), "competitor" if x.get("fight") else "team"
+        matchup, league = ("Matchup artwork from game-thumbs", ""), f"It couldn't show both {team}s."
         if gone := bad.get("missing"):
             both = len(gone) > 1
-            matchup = (f"Matchup artwork from game-thumbs, missing {'both teams' if both else 'one team'}",
+            matchup = (f"Matchup artwork from game-thumbs, missing {f'both {team}s' if both else f'one {team}'}",
                        f"It has no picture for {_join(gone)}, so {'placeholders are' if both else 'a placeholder is'} shown.")
         elif bad.get("unasked"):
             matchup = (matchup[0], f"It hasn't answered yet whether it knows {_join(bad['unasked'])}.")
         if bad.get("wrong"):
-            league = f"The matchup would have shown the wrong team for {_join(bad['wrong'])}."
+            league = f"The matchup would have shown the wrong {team} for {_join(bad['wrong'])}."
         text, why = {
             "matchup": matchup,
-            "league": ("League artwork from game-thumbs", league if x.get("teams") else "There are no two teams to show."),
+            "league": ("League artwork from game-thumbs", league if x.get("teams") else f"There are no two {team}s to show."),
             "own": (f"From the {self.type} format's artwork address", ""),
             "source": ("The source's artwork", f"The {self.type} format's artwork had nothing for this listing."),
             "none": ("No artwork", ""),

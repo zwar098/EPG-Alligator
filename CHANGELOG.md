@@ -9,7 +9,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 ### Changed
 
 - **How this listing was made** is easier to read: each step is a row with a short name, what happened, and one "⋯"
-  menu for its links.
+  menu for its links. It also says when game-thumbs couldn't show both teams, and which one.
 - **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,
   and each airing of a game shows its full title.
 - **Clearer wording** across the app: shorter descriptions, box titles that say what was counted (the ESPN page's
@@ -19,6 +19,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   Annual Critics Choice Awards"), shows TMDB files under another name ("The Great British Baking Show"), names with
   accents, and dubbed kids' shows ("Miraculous: Tales of Ladybug and Cat Noir"). Titles that already matched stay as
   they were.
+
+### Fixed
+
+- Matchup artwork for more college games: College of Charleston, smaller schools such as Western Oregon, and sports ESPN
+  keeps no team list for, such as women's soccer.
 
 ## [0.6.0] - 2026-12-27
 

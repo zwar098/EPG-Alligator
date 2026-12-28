@@ -43,7 +43,8 @@ log = logging.getLogger(__name__)
 
 # 2-3: answers from game-thumbs' NCAA.com list are judged by the school it matched (`same_team`), so
 # older answers are asked again.
-CACHE_VERSION = 3
+# 4: "College of Charleston" is Charleston; right answers from 3 still hold.
+CACHE_VERSION = 4
 OK_SECONDS = 7 * 86400
 NOT_OK_SECONDS = 86400
 WORKERS = 6
@@ -74,9 +75,11 @@ def _load() -> None:
     global _answers, _base
     try:
         saved = json.loads(_path().read_text(encoding="utf-8"))
-        if saved.get("version") != CACHE_VERSION:
+        if saved.get("version") not in (3, CACHE_VERSION):
             raise ValueError("an older kind of answers")
         _answers, _base = saved.get("answers") or {}, saved.get("base") or ""
+        if saved["version"] == 3:
+            _answers = {k: v for k, v in _answers.items() if v[0] == "ok"}
     except FileNotFoundError:
         _answers = {}
     except Exception:  # noqa: BLE001 - a damaged file just means asking again
@@ -120,6 +123,9 @@ def league_answer(league: str) -> str | None:
     return _answer(f"{league}|")
 
 
+_COLLEGE_OF = re.compile(r"^(?:the\s+)?(?:college|university)\s+of\s+", re.I)
+
+
 def same_team(name: str, found: dict) -> bool:
     """Whether game-thumbs' answer is the team the listing means."""
     ours = espn.norm_name(name)
@@ -138,6 +144,10 @@ def same_team(name: str, found: dict) -> bool:
         return bool(slug) and all(any(same(w, s) for s in slug) for w in words) and             all(any(same(w, s) for w in words) for s in slug) and bool(set(slug) - _GENERIC)
     theirs = [espn.norm_name(found.get(k) or "") for k in ("fullName", "name", "shortDisplayName", "abbreviation")]
     if ours in theirs:
+        return True
+    # "College of Charleston" is Charleston, by exactly that name: not Charleston Southern.
+    if (school := _COLLEGE_OF.sub("", name)) != name and espn.norm_name(school) in \
+            {espn.norm_name(found.get(k) or "") for k in ("city", "name", "shortDisplayName")} - {""}:
         return True
     a, b = set(ours.split()), set(theirs[0].split())
     if b and (a <= b or b <= a) and (a & b) - _GENERIC:
@@ -160,6 +170,25 @@ _ST = re.compile(r"\bSt\.?$")
 _STATE = re.compile(r"\s+St(?:ate|\.)?$", re.I)
 
 
+# NCAA.com's short forms, which game-thumbs' list of the smaller schools goes by: "Western Ore."
+_STATE_SHORT = {
+    "Alabama": "Ala.", "Arizona": "Ariz.", "Arkansas": "Ark.", "Colorado": "Colo.", "Connecticut": "Conn.", "Florida": "Fla.",
+    "Georgia": "Ga.", "Illinois": "Ill.", "Indiana": "Ind.", "Kentucky": "Ky.", "Louisiana": "La.", "Massachusetts": "Mass.",
+    "Michigan": "Mich.", "Minnesota": "Minn.", "Mississippi": "Miss.", "Missouri": "Mo.", "Montana": "Mont.",
+    "Nebraska": "Neb.", "Oklahoma": "Okla.", "Oregon": "Ore.", "Pennsylvania": "Pa.", "Tennessee": "Tenn.",
+    "Virginia": "Va.", "Washington": "Wash.", "Wisconsin": "Wis.",
+}
+_DIRECTION_STATE = re.compile(rf"^((?:North|South|East|West|Central)(?:ern)?)\s+({'|'.join(_STATE_SHORT)})$", re.I)
+# Whose team list has the schools of a college sport ESPN keeps none for (women's soccer): the longest.
+_ALL_COLLEGES = "basketball/mens-college-basketball"
+
+
+def ncaa_short_name(team: str) -> str | None:
+    """"Western Oregon" -> "Western Ore."; None for any other kind of name."""
+    m = _DIRECTION_STATE.match(team.strip())
+    return f"{m[1]} {_STATE_SHORT[m[2].title()]}" if m else None
+
+
 _college: dict[tuple[str, str], str | None] = {}
 
 
@@ -171,7 +200,7 @@ def college_full_name(team: str, league: str) -> str | None:
     school listed with a "State" that ESPN leaves out ("Grambling State", "Austin Peay State") is
     looked for without it, but only when no team in ESPN's list fits the name with it: Kansas
     State is in the list, so it's never Kansas."""
-    path = espn.team_list_path(league) if league.startswith("ncaa") else None
+    path = (espn.team_list_path(league) or _ALL_COLLEGES) if league.startswith("ncaa") else None
     if not path:
         return None
     key = (path, espn.norm_name(team))
@@ -190,7 +219,7 @@ def _names(team: str, league: str) -> list[str]:
     """Names to try for a team in a league: the listing's, the team index's full name in a league
     the team plays in or a cup ("Man United" -> "Manchester United"; a college "Miami" isn't
     Inter Miami), "State" in full ("Ohio St" is no "Ohio Bobcats"), a college's full name from
-    ESPN ("Georgia Southern Eagles"), and in a league whose teams carry sponsors, each distinctive
+    ESPN ("Georgia Southern Eagles") or, for a school ESPN lacks, NCAA.com's short one, and in a league whose teams carry sponsors, each distinctive
     word of the name ("DHL Stormers" -> "Stormers")."""
     full = teamindex.full_name(team)
     if full and not (league in CUPS or league in CUPS.values() or league in teamindex.leagues_for(team)):
@@ -199,7 +228,7 @@ def _names(team: str, league: str) -> list[str]:
     if league in SPONSORED_NAMES and len(words := team.split()) > 1:
         names += [w for w in words if len(w) >= 4 and w.isalpha() and w.lower() not in _GENERIC]
     try:
-        names.append(college_full_name(team, league))
+        names.append(college_full_name(team, league) or (ncaa_short_name(team) if league.startswith("ncaa") else None))
     except Exception:  # noqa: BLE001 - a lookup that fails just isn't tried
         log.debug("ESPN college lookup failed for %r", team, exc_info=True)
     return list(dict.fromkeys(n for n in names if n))
