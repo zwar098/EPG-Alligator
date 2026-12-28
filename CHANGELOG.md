@@ -10,6 +10,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 - Recent replays are no longer taken for Classics because a source calls them "Classic sport event", which some give to any
   replay. Without a date, that category now needs a description of an old game too; otherwise the listing is a replay.
+- College replays and classics whose source gives the date they were played now get the ranks from that day. They were
+  left without ranks unless the game was in the last week.
 
 ## [0.7.0] - 2026-12-28
 

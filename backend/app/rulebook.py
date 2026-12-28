@@ -506,7 +506,8 @@ def explain(values: dict) -> dict[str, dict]:
         "ranks": ([
             "Football uses the Playoff rankings once they're out and the AP poll before. Basketball uses the AP poll; hockey, "
             "volleyball and lacrosse their only poll.",
-            "When ESPN matched the listing to its game, the ranks are the ones from that day. Otherwise it's the current poll, "
+            "When ESPN has the listing's game, the ranks are the ones from that day, for replays and classics too. "
+            "Otherwise it's the current poll, "
             f"for replays up to {ranks.RECENT_DAYS} days old.",
             f"A poll older than {espn.POLL_MAX_AGE_DAYS} days isn't used.",
             "They show only where a format uses them.",

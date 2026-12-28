@@ -1,5 +1,6 @@
 """Team ranks: one poll per sport, game-time ranks first, {*_rank} variables and empty badges."""
 
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -70,6 +71,7 @@ START = int(DAY.timestamp())
 def espn_teams(monkeypatch):
     found = {"Wake Forest": WAKE, "Miami": MIAMI}
     monkeypatch.setattr(espn, "find_team", lambda path, name: found.get(name))
+    monkeypatch.setattr(espn, "fetch_day", lambda path, params, day: [])
     polls = []
     monkeypatch.setattr(espn, "poll", lambda path: polls.append(path) or
                         [espn.Team(id="3", display="Wake Forest", rank=7), espn.Team(id="99", display="Ohio State", rank=1)])
@@ -110,6 +112,50 @@ def test_no_poll_for_classics_old_or_undated_replays(espn_teams):
     assert r.ranks(GAME, START, sportsort.GAME_REPLAYS) is None
     assert r.ranks({**GAME, "original_air_date": "2026-11-15"}, START, sportsort.CLASSICS) is None
     assert espn_teams == []
+
+
+def on_day(monkeypatch, day, *events):
+    asked = []
+    monkeypatch.setattr(espn, "fetch_day", lambda path, params, d: asked.append(d) or (list(events) if d == day else []))
+    return asked
+
+
+def event(eid, away, home, away_rank=None, home_rank=None, **kw):
+    return espn.Event(eid, "football/college-football", START, replace(home, rank=home_rank), replace(away, rank=away_rank),
+                      set(), **kw)
+
+
+@pytest.mark.parametrize("kind", [sportsort.GAME_REPLAYS, sportsort.CLASSICS])
+def test_a_replay_its_source_dates_gets_that_days_ranks(espn_teams, monkeypatch, kind):
+    # Marked a repeat with its air date by the source, so the build never looked for its game.
+    on_day(monkeypatch, "20261101", event("1", MIAMI, WAKE, 3, 1))
+    r = ranks.Ranker(timezone.utc)
+    got = r.ranks({**GAME, "original_air_date": "2026-11-01"}, START, kind)
+    assert got == {"away": 1, "home": 3, "from": "game"}  # turned round: ESPN has Wake Forest at home
+    assert espn_teams == [] and r.from_games == 1
+
+
+def test_a_dated_replay_with_neither_ranked_then_gets_none(espn_teams, monkeypatch):
+    on_day(monkeypatch, "20261115", event("1", WAKE, MIAMI))
+    assert ranks.Ranker(timezone.utc).ranks({**GAME, "original_air_date": "2026-11-15"}, START, sportsort.GAME_REPLAYS) is None
+    assert espn_teams == []
+
+
+def test_two_games_that_day_or_one_called_off_say_nothing(espn_teams, monkeypatch):
+    old = {**GAME, "original_air_date": "2026-11-01"}
+    on_day(monkeypatch, "20261101", event("1", WAKE, MIAMI, 3, 1), event("2", WAKE, MIAMI, 3, 1))
+    assert ranks.Ranker(timezone.utc).ranks(old, START, sportsort.GAME_REPLAYS) is None
+    on_day(monkeypatch, "20261101", event("1", WAKE, MIAMI, 3, 1, called_off=True))
+    assert ranks.Ranker(timezone.utc).ranks(old, START, sportsort.GAME_REPLAYS) is None
+
+
+def test_no_lookup_for_games_now_or_without_a_date(espn_teams, monkeypatch):
+    asked = on_day(monkeypatch, "20261101")
+    r = ranks.Ranker(timezone.utc)
+    r.ranks({**GAME, "original_air_date": "2026-11-01"}, START, sportsort.GAMES)
+    r.ranks(GAME, START, sportsort.GAME_REPLAYS)
+    r.ranks({**GAME, "original_air_date": "2026-11-20"}, START, sportsort.GAME_REPLAYS)  # the showing's own day
+    assert asked == []
 
 
 def test_pro_games_and_shows_get_none(espn_teams):

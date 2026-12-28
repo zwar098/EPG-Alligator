@@ -5,7 +5,8 @@ they're out, else AP; basketball AP; hockey, volleyball and lacrosse their only 
 teams never share a rank. For one game, both ranks come from the same place:
 
 1. ESPN's scoreboard, when the build matched the listing to its game (live, a replay, a filled-in
-   TBA): the ranks at the time of the game, under the same rule.
+   TBA): the ranks at the time of the game, under the same rule. A replay or classic whose source
+   already dates it was never looked up, so its game is found here, on that day's scoreboard.
 2. Otherwise the current poll, for games now and replays played within the last week. A classic,
    or an older replay ESPN couldn't match, gets none: this week's rank would be wrong for it.
 """
@@ -13,7 +14,7 @@ teams never share a rank. For one game, both ranks come from the same place:
 from __future__ import annotations
 
 import logging
-from datetime import tzinfo
+from datetime import date, tzinfo
 
 from ..formatting import sportsort
 from ..formatting.sports import parse_sports
@@ -48,6 +49,20 @@ class Ranker:
         self.tz = tz
         self.from_games = self.from_polls = 0
 
+    @staticmethod
+    def _on_day(d: dict, info, played: date, away_t: espn.Team | None, home_t: espn.Team | None) -> dict | None:
+        """ESPN's game between the listing's teams on the day it was played, if there's exactly one."""
+        ids = {away_t.id, home_t.id} if away_t and home_t else None
+        found = {}
+        for path, params in espn.targets_for(d.get("title") or "", info.league):
+            for e in espn.fetch_day(path, params, played.strftime("%Y%m%d")) or []:
+                if not e.called_off and (e.has(info.away_team, info.home_team) or {e.away.id, e.home.id} == ids):
+                    found[e.id] = e
+        if len(found) != 1:
+            return None
+        game = next(iter(found.values()))
+        return {"home": game.home.display, "away": game.away.display, **espn.game_ranks(game)}
+
     def ranks(self, d: dict, start: int, kind: str) -> dict | None:
         """{"away": 7, "home": None, "from": "game" | "poll"} for a college game with a ranked team."""
         if kind not in KINDS:
@@ -60,6 +75,12 @@ class Ranker:
 
         game = next((g for g in (d.get("_espn_live"), d.get("_espn_replay"), d.get("_espn"))
                      if isinstance(g, dict) and "home_rank" in g), None)
+        played = None
+        if not game and kind != sportsort.GAMES:
+            day = sportsort.showing_day(start, self.tz)
+            played, _ = sportsort.played_on(d, day)
+            if played:
+                game = self._on_day(d, info, played, away_t, home_t)
         if game:
             a, h = game.get("away_rank"), game.get("home_rank")
             if _swapped(game, info.away_team, info.home_team, away_t, home_t):
@@ -72,8 +93,6 @@ class Ranker:
         if kind == sportsort.CLASSICS:
             return None
         if kind == sportsort.GAME_REPLAYS:
-            day = sportsort.showing_day(start, self.tz)
-            played, _ = sportsort.played_on(d, day)
             if played is None or (day - played).days > RECENT_DAYS:
                 return None
         teams = espn.poll(path)

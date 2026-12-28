@@ -1272,7 +1272,9 @@ never used, and a poll older than 45 days counts as none (out of season). For on
 come from one place: ESPN's scoreboard when the build matched the listing to its game (live, a
 replay, a filled TBA game; the ranks at the time, `curatedRank`, which follows the same
 Playoff-then-AP rule), else the current poll for games now and replays played within 7 days.
-Classics, and older replays ESPN couldn't match, get none. Kept as `_ranks` on the listing; the
+A replay or classic whose source gives its date is never looked up by the replay finder, so its
+game is found here: the only one between its teams on that day's scoreboard. Classics, and older
+replays, that ESPN has no such game for get none. Kept as `_ranks` on the listing; the
 build log counts games ranked from ESPN's game and from the poll.
 
 ## TMDB (`backend/app/metadata/`)
