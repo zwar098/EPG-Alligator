@@ -101,6 +101,7 @@ _BY_CODE: dict[str, list[Target]] = {
     "worldcup": [("soccer/fifa.world", ())],
     "cfl": [("football/cfl", ())],
     "aus.1": [("soccer/aus.1", ())],
+    "aus.w.1": [("soccer/aus.w.1", ())],
     "fifa.world.u17": [("soccer/fifa.world.u17", ())],
     "fifa.wworld.u17": [("soccer/fifa.wworld.u17", ())],
     "fifa.world.u20": [("soccer/fifa.world.u20", ())],

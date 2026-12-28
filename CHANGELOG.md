@@ -6,6 +6,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- **A-League Women** is its own league, with its own schedule, artwork and name. Its games were taken for the men's
+  A-League, where most of the clubs have a team too.
+
 ### Changed
 
 - **How this listing was made** is easier to read: each step is a row with a short name, what happened, and one "⋯"

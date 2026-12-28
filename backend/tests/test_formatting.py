@@ -192,6 +192,9 @@ def test_more_leagues_from_real_listings():
     assert league("Eredivisie Soccer - Ajax vs. FC Utrecht") == "ned.1"
     assert league("Spanish Primera Division Soccer - Athletic Club vs. Real Madrid") == "laliga"
     assert league("NWSL: Gotham FC v Kansas City", "Semi-Final") == "usa.nwsl"
+    # The A-League's women play their own schedule, under the men's club names.
+    assert league("Live: A-League Women", "Canberra United v Melbourne Victory") == "aus.w.1"
+    assert league("A-League Men", "Melbourne Victory v Perth Glory") == "aus.1"
     assert league("Women's International Soccer Friendlies", "France vs. Morocco") == "country"
     assert league("Women's College Volleyball", "SEC Tournament, Championship: Georgia vs. Kentucky") == "ncaawvb"
     assert league("The Hundred Highlights", "Women's: MI London v Trent Rockets", ("Cricket",)) == "the100w"

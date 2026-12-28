@@ -23,7 +23,7 @@ _TAG = re.compile(r"^(?:1\. FC|AFC|FC|CF|SC|AC|AS|SV)\s+(?P<a>.+)$|^(?P<b>.+?)\s
 # FC (not Paris Saint-Germain), AC Milan (not Inter), New York City FC and San Diego FC.
 KEEP_TAG = {"afc wimbledon", "paris fc", "ac milan", "new york city fc", "san diego fc"}
 # Leagues where a club named for its city alone is known with its tag: Sydney FC, Toronto FC, FC Dallas.
-CITY_CLUB_LEAGUES = {"mls", "usa.nwsl", "aus.1"}
+CITY_CLUB_LEAGUES = {"mls", "usa.nwsl", "aus.1", "aus.w.1"}
 
 
 def club_name(full: str, leagues: list[str] = ()) -> str:

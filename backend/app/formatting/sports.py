@@ -107,7 +107,9 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("", "High School", r"\bhigh school\b"),
     ("", "TGL", r"\bW?TGL\b"),
     ("mls", "MLS", r"\bMLS\b|Major League Soccer"),
-    ("aus.1", "A-League", r"\bA-?League\b"),  # ESPN league id
+    # ESPN league ids. The women's first: most clubs play in both.
+    ("aus.w.1", "A-League Women", r"\bA-?League Women(?:'?s)?\b|\bWomen'?s A-?League\b"),
+    ("aus.1", "A-League", r"\bA-?League\b"),
     # Super cups before their leagues: Inter and Lazio both play in Serie A, but "Italian Super Cup
     # Soccer" isn't a Serie A game. ESPN league ids (no ESPN league for the Saudi one).
     ("ita.super_cup", "Italian Super Cup", r"Italian Super ?Cup|Supercoppa(?: Italiana)?"),
@@ -785,7 +787,7 @@ _LEAGUE_SPORTS = {
     "Softball": "ncaasbw",
     "Hockey": "nhl ahl pwhl ncaah ncaawh",
     "Field Hockey": "ncaawfh",
-    "Soccer": "mls aus.1 ksa.1 ksa.super_cup ita.super_cup esp.super_cup usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
+    "Soccer": "mls aus.1 aus.w.1 ksa.1 ksa.super_cup ita.super_cup esp.super_cup usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
               "fifa.wworld.u17 fifa.world.u17 fifa.world.u20 fifa.cwc fifa.wwc worldcup championship league-one "
               "league-two engleaguecup engfa scup slcup sch sl1 sl2 spfl ncaas ncaaws",
     "Rugby": "6n rwc urc",
