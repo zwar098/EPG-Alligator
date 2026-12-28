@@ -136,7 +136,7 @@ export default function ArtBuilder({
             checked={art.auto}
             onChange={(v) => setArt({ auto: v })}
             label="Automatic league and teams"
-            hint="Each name is checked with game-thumbs, as {thumb_path} is: the right team (else the teams' own league), or just the league's picture when the teams aren't known or would show the wrong team."
+            hint="Finds the right teams on game-thumbs, or uses the league's picture if it can't."
           />
           <div className={`grid-3 art-parts${art.auto ? " off" : ""}`}>
             <Field label="League">{partInput("league", "League", "{league}")}</Field>

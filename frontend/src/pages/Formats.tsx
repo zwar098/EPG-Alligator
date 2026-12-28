@@ -450,7 +450,7 @@ function NameStyles({ styles, saved, addressOk, set }: { styles: FormatStyles; s
       </p>
       <Field
         label="Game-thumbs address"
-        hint="Where matchup pictures come from. It goes into the guide as-is, so use an address your players can reach. Turn it on or off for each sports type under its Artwork."
+        hint="Where matchup pictures come from. Your players must be able to reach it."
       >
         <input value={styles.gamethumbs_base_url} spellCheck={false} onChange={(e) => set({ gamethumbs_base_url: e.target.value })} placeholder="http://192.168.1.10:3000" />
       </Field>
