@@ -15,7 +15,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 - **How this listing was made** is easier to read: each step is a row with a short name, what happened, and one "⋯"
   menu for its links. It also says when game-thumbs couldn't show both teams, and which one.
-- **What each source says** shows the best source in full, then only what the others say differently. **Details used**
+- **What each source says** shows the best source in full, then what the others say differently and which parts are the
+  same as which source's ("Same title, subtitle and times as …"). **Details used**
   (was "Every detail before formatting") puts the main ones first and says where one came from only when it isn't the
   best source.
 - **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,

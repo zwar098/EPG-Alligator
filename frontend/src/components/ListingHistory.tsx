@@ -76,8 +76,8 @@ export function HistorySteps({ steps, checked, labels, onSkip }: { steps: Histor
     ];
   };
   return (
-    <div>
-      <span className="sample-label">How this listing was made</span>
+    <details className="history-more" open>
+      <summary>How this listing was made</summary>
       <ol className="history">
         {steps.map((s, i) => (
           <li key={i}>
@@ -102,7 +102,7 @@ export function HistorySteps({ steps, checked, labels, onSkip }: { steps: Histor
           Also checked, no change: {checked.join(". ")}.
         </p>
       )}
-    </div>
+    </details>
   );
 }
 
@@ -112,29 +112,46 @@ const SAYS: [keyof SourceVersions["rows"][number], string][] = [
 
 type SourceRow = SourceVersions["rows"][number];
 
-/** What a source says that the best one (`base`) doesn't, or the whole listing when there's no base. */
-function RowSays({ row, base, times }: { row: SourceRow; base: SourceRow | null; times: string | null }) {
-  const named = !base || row.title !== base.title || (row.sub_title && row.sub_title !== base.sub_title);
-  // Some sources end theirs with the genres and date: only that ending is worth showing.
-  const ending = base?.desc && row.desc?.startsWith(base.desc) ? row.desc.slice(base.desc.length).trim() : "";
-  const described = row.desc && row.desc !== base?.desc && !ending;
+/** "title", "title and subtitle", "title, subtitle and times" */
+const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
+
+const timesOf = (r: SourceRow) => (r.start && r.stop ? `${fmtTime(r.start)} – ${fmtTime(r.stop)}` : null);
+const PARTS: [string, (r: SourceRow) => string | null][] = [
+  ["title", (r) => r.title], ["subtitle", (r) => r.sub_title], ["description", (r) => r.desc], ["times", timesOf],
+];
+
+/** A source below the best one (`above[0]`): the parts it has of its own, then which are the same as which source's. */
+function Compared({ row, above }: { row: SourceRow; above: SourceRow[] }) {
+  const best = above[0];
+  const same = new Map<string, string[]>(); // source -> the parts that are the same as its
+  const own: [string, string][] = [];
   const notes: string[] = [];
-  if (base) {
-    if (!named && base.sub_title && !row.sub_title) notes.push("No subtitle");
-    if (base.desc && !row.desc) notes.push("No description");
-    notes.push(...SAYS.filter(([k]) => base[k] && !row[k]).map(([, label]) => `Not marked ${label}`));
+  for (const [part, of] of PARTS) {
+    const value = of(row);
+    if (!value) {
+      if (of(best)) notes.push(`No ${part}`);
+      continue;
+    }
+    const twin = above.find((r) => of(r) === value);
+    // Some sources end their descriptions with the genres and date: only that ending is worth showing.
+    const start = twin || part !== "description" ? undefined : above.find((r) => r.desc && value.startsWith(r.desc));
+    const match = twin ?? start;
+    if (match) same.set(match.source, [...(same.get(match.source) ?? []), part]);
+    else own.push([part, value]);
+    if (start?.desc) notes.push(`Description also ends with “${value.slice(start.desc.length).trim()}”`);
   }
-  const extra = base ? SAYS.some(([k]) => row[k] && !base[k]) : false;
-  const same = base && !named && !described && !ending && notes.length === 0 && !extra;
-  if (ending) notes.unshift(`Same description, ending “${ending}”`);
-  else if (base && named && row.desc && !described) notes.unshift("Same description");
-  if (same) notes.push("Says the same");
-  if (times) notes.push(`Its times: ${times}`);
+  const unmarked = SAYS.filter(([k]) => best[k] && !row[k]).map(([, label]) => label);
+  if (unmarked.length) notes.push(`Not marked ${unmarked.join(" or ")}`);
   return (
     <>
-      {named && <div>{row.title}</div>}
-      {named && row.sub_title && <div>{row.sub_title}</div>}
-      {described && <div className="step-change">{row.desc}</div>}
+      {own.map(([part, value]) => (
+        <div key={part} className={part === "title" || part === "subtitle" ? undefined : "step-change"}>
+          <span className="muted">{part[0].toUpperCase() + part.slice(1)}:</span> {value}
+        </div>
+      ))}
+      {[...same].map(([source, parts]) => (
+        <div key={source} className="step-change">Same {listed(parts)} as {source}</div>
+      ))}
       {notes.length > 0 && <div className="step-change">{notes.join(" · ")}</div>}
     </>
   );
@@ -143,21 +160,18 @@ function RowSays({ row, base, times }: { row: SourceRow; base: SourceRow | null;
 export function SourcesSay({ versions, start, stop }: { versions: SourceVersions; start: number; stop: number }) {
   const { rows } = versions;
   if (rows.length === 0) return null;
-  // The others are told by how they differ from this one, unless they're another show altogether.
-  const base = rows.find((r) => r.title && r.used) ?? rows.find((r) => r.title) ?? null;
-  const unmatched = (r: SourceRow) => !r.used && !r.state;
+  const withListing = rows.filter((r) => r.title);
   return (
     <details className="history-more">
       <summary>What each source says</summary>
       <p className="muted small">
-        {rows.length > 1 ? "Best source first. The others show only what's different." : "As downloaded."}
+        {withListing.length > 1 ? "Best source first. The others are compared with the ones above them." : "As downloaded."}
         {versions.newer && " A source has updated since this guide was built, so this may be newer than what the build used."}
       </p>
       <ol className="history said">
         {rows.map((r, i) => {
-          const against = r === base || unmatched(r) ? null : base;
+          const above = rows.slice(0, i).filter((x) => x.title);
           const state = r.used ? null : r.state === "off" ? "Switched off" : r.state === "stale" ? "Outdated" : r.title ? "Didn't match" : null;
-          const times = r.start && r.stop && (r.start !== start || r.stop !== stop) ? `${fmtTime(r.start)} – ${fmtTime(r.stop)}` : null;
           return (
             <li key={i}>
               <div>
@@ -165,10 +179,21 @@ export function SourcesSay({ versions, start, stop }: { versions: SourceVersions
                 {state && <div className="muted small">{state}</div>}
               </div>
               <div className="step-body">
-                {r.title ? <RowSays row={r} base={against} times={times} /> : <div className="step-change">Nothing listed</div>}
+                {!r.title ? (
+                  <div className="step-change">Nothing listed</div>
+                ) : above.length > 0 ? (
+                  <Compared row={r} above={above} />
+                ) : (
+                  <>
+                    <div>{r.title}</div>
+                    {r.sub_title && <div>{r.sub_title}</div>}
+                    {r.desc && <div className="step-change">{r.desc}</div>}
+                    {(r.start !== start || r.stop !== stop) && <div className="step-change">Times: {timesOf(r)}</div>}
+                  </>
+                )}
               </div>
               <div className="row gap wrap top">
-                {SAYS.filter(([k]) => r[k] && !against?.[k]).map(([k, label]) => (
+                {SAYS.filter(([k]) => r[k]).map(([k, label]) => (
                   <Badge key={k} tone="muted">{label}</Badge>
                 ))}
               </div>
