@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api, Settings as SettingsData } from "../api";
 import { useActivity } from "../components/Activity";
@@ -6,13 +6,27 @@ import { BackupSection } from "../components/Backup";
 import { ConnectionSettings } from "../components/DispatcharrForm";
 import NotificationSettings from "../components/NotificationSettings";
 import TmdbSettings from "../components/TmdbSettings";
-import { AssignSettings, GuideSettings, LogoSettings, MergeSettings, settingsProblem } from "../components/SettingsSections";
-import { ErrorNote, Field, PageHeader, Toggle, UnsavedContext, timeAgo, useAction, useApi, useLeaveWarning, useUnsaved } from "../components/ui";
+import { AssignSettings, GuideSettings, LogoSettings, MergeSettings, settingsProblems } from "../components/SettingsSections";
+import { DirtyDot, ErrorNote, Field, PageHeader, SaveBar, Toggle, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
 
 const SECTIONS: [string, string][] = [
   ["dispatcharr", "Dispatcharr"], ["guide", "Guide"], ["merging", "Merging"], ["logos", "Logos"], ["tmdb", "TMDB"],
   ["notifications", "Notifications"], ["login", "Login"], ["backup", "Backup"],
 ];
+
+// The section each setting is in, for saying where the unsaved changes are.
+const sectionOf = (key: string) =>
+  /^(dispatcharr_|auto_assign_|public_base_url)/.test(key) ? "dispatcharr"
+  : /^(guide_|timezone|build_cron|skip_build)/.test(key) ? "guide"
+  : /^logo_/.test(key) ? "logos"
+  : /^tmdb_/.test(key) ? "tmdb"
+  : /^(alert_|notify_)/.test(key) ? "notifications"
+  : "merging";
+const REBUILDS = /^(logo_|public_base_url)/; // as the server (system.put_settings)
+
+// A setting as it's compared: a key typed and cleared again is as it was, and spaces around text don't count.
+const tidy = (v: unknown) => (typeof v === "string" ? v.trim() : v ?? "");
+const same = (a: unknown, b: unknown) => JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
 
 export default function Settings() {
   const settings = useApi<SettingsData>("/api/settings");
@@ -23,61 +37,79 @@ export default function Settings() {
   useEffect(() => {
     if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [loaded, hash, key]);
-  // The parts with edits not saved yet: one warning for all of them.
-  const [unsaved, setUnsaved] = useState<string[]>([]);
-  const report = useCallback((part: string, dirty: boolean) => setUnsaved((now) => (dirty === now.includes(part) ? now : dirty ? [...now, part] : now.filter((p) => p !== part))), []);
-  useLeaveWarning(unsaved.length > 0, "settings");
-  if (!settings.data) return <div className="muted">{settings.error ?? "Loading…"}</div>;
-  const all = { settings: settings.data, onSaved: settings.setData };
+  // Edits in every section wait here until Save. Login has its own button: a new password shouldn't
+  // go along with something else.
+  const [edits, setEdits] = useState<Partial<SettingsData>>({});
+  const [loginEdited, setLoginEdited] = useState(false);
+  const save = useAction();
+  const [done, setDone] = useState<string | null>(null);
+  const saved = settings.data;
+  const changed = Object.fromEntries(Object.entries(edits).filter(([k, v]) => !same(saved?.[k], v)).map(([k, v]) => [k, tidy(v)]));
+  const keys = Object.keys(changed);
+  const dirty = keys.length > 0;
+  useLeaveWarning(dirty || loginEdited, "settings");
+  if (!saved) return <div className="muted">{settings.error ?? "Loading…"}</div>;
+
+  const s = { ...saved, ...edits } as SettingsData;
+  const set = (p: Partial<SettingsData>) => setEdits((e) => ({ ...e, ...p }));
+  const problems = settingsProblems(s);
+  const edited = SECTIONS.filter(([id]) => keys.some((k) => sectionOf(k) === id));
+  const link = (id: string) => <Link to={`#${id}`}>{SECTIONS.find(([x]) => x === id)![1]}</Link>;
+  const onSave = () =>
+    save.run(async () => {
+      const now = await api.put<SettingsData>("/api/settings", changed);
+      settings.setData(now);
+      setEdits((e) => Object.fromEntries(Object.entries(e).filter(([k, v]) => v !== edits[k]))); // anything typed meanwhile stays
+      window.dispatchEvent(new Event("epgagg:status"));
+      const guide = edited.some(([id]) => ["guide", "merging", "tmdb"].includes(id));
+      setDone(keys.some((k) => REBUILDS.test(k)) ? "Saved. The guide is rebuilding." : guide ? "Saved. The guide uses it from its next rebuild." : "Saved.");
+    });
   return (
-    <UnsavedContext.Provider value={report}>
-      <PageHeader title="Settings" subtitle="Each section has its own Save button. Changes apply only after you press it." />
+    <>
+      <PageHeader title="Settings" subtitle="Connections, the guide, alerts, login and backups." />
       <nav className="settings-nav" aria-label="Sections">
         {SECTIONS.map(([id, title]) => (
-          <Link key={id} className="btn" to={`#${id}`}>{title}</Link>
+          <Link key={id} className="btn" to={`#${id}`}>
+            {title}
+            {problems.some((p) => p.section === id) ? (
+              <span className="dirty-dot problem" title="Has a problem to fix before saving" aria-label="Has a problem" />
+            ) : (
+              (id === "login" ? loginEdited : edited.some(([x]) => x === id)) && <DirtyDot />
+            )}
+          </Link>
         ))}
       </nav>
       <div className="stack-lg settings">
         <Section id="dispatcharr">
-          <DraftForm
-            part="dispatcharr"
-            {...all}
-            render={(s, set) => (
-              <>
-                <Part title="Connection" about="How this app reaches Dispatcharr.">
-                  <ConnectionSettings s={s} set={set} />
-                </Part>
-                <Part title="Channels and guide" about="What this app reads from Dispatcharr, and how the finished guide gets there.">
-                  <AssignSettings s={s} set={set} advanced />
-                  <AutoAssignNow settings={all.settings} reload={settings.reload} />
-                </Part>
-              </>
-            )}
-          />
+          <div className="stack">
+            <Part title="Connection" about="How this app reaches Dispatcharr.">
+              <ConnectionSettings s={s} set={set} />
+            </Part>
+            <Part title="Channels and guide" about="What this app reads from Dispatcharr, and how the finished guide gets there.">
+              <AssignSettings s={s} set={set} advanced />
+              <AutoAssignNow settings={saved} reload={settings.reload} />
+            </Part>
+          </div>
         </Section>
-        <Section id="guide">
-          <DraftForm part="guide" {...all} render={(s, set) => <GuideSettings s={s} set={set} />} />
-        </Section>
-        <Section id="merging">
-          <DraftForm part="merging" {...all} render={(s, set) => <MergeSettings s={s} set={set} advanced />} />
-        </Section>
-        <Section id="logos">
-          <DraftForm part="logos" {...all} render={(s, set) => <LogoSettings s={s} set={set} />} />
-        </Section>
-        <Section id="tmdb">
-          <DraftForm part="tmdb" {...all} render={(s, set) => <TmdbSettings s={s} set={set} />} />
-        </Section>
-        <Section id="notifications">
-          <NotificationSettings {...all} />
-        </Section>
-        <Section id="login">
-          <LoginSettings settings={settings.data} onSaved={settings.reload} />
-        </Section>
-        <Section id="backup">
-          <BackupSection />
-        </Section>
+        <Section id="guide"><GuideSettings s={s} set={set} /></Section>
+        <Section id="merging"><MergeSettings s={s} set={set} advanced /></Section>
+        <Section id="logos"><LogoSettings s={s} set={set} /></Section>
+        <Section id="tmdb"><TmdbSettings s={s} set={set} /></Section>
+        <Section id="notifications"><NotificationSettings s={s} set={set} settings={saved} onSaved={settings.setData} /></Section>
+        <Section id="login"><LoginSettings settings={saved} onSaved={settings.reload} onEdited={setLoginEdited} /></Section>
+        <Section id="backup"><BackupSection /></Section>
+        <SaveBar
+          dirty={dirty}
+          where={edited.map(([id]) => link(id))}
+          problem={problems.length > 0 && problems.map((p) => <div key={p.text}>{link(p.section)}: {p.text}</div>)}
+          save={save}
+          done={done}
+          onDone={() => setDone(null)}
+          onSave={onSave}
+          onDiscard={() => setEdits({})}
+        />
       </div>
-    </UnsavedContext.Provider>
+    </>
   );
 }
 
@@ -99,56 +131,6 @@ function Part({ title, about, children }: { title: string; about: string; childr
         <p className="muted small">{about}</p>
       </div>
       {children}
-    </div>
-  );
-}
-
-// A setting as it's compared: a key typed and cleared again is as it was, and spaces around text don't count.
-const tidy = (v: unknown) => (typeof v === "string" ? v.trim() : v ?? "");
-const same = (a: unknown, b: unknown) => JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
-
-function DraftForm({ part, settings, onSaved, render }: {
-  part: string;
-  settings: SettingsData;
-  onSaved: (s: SettingsData) => void;
-  render: (s: SettingsData, set: (p: Partial<SettingsData>) => void) => ReactNode;
-}) {
-  const [draft, setDraft] = useState(settings);
-  const [saved, setSaved] = useState(false);
-  const { busy, error, run } = useAction();
-  // Saving another section brings new settings: this one's own edits stay.
-  const before = useRef(settings);
-  useEffect(() => {
-    const old = before.current;
-    before.current = settings;
-    setDraft((d) => ({ ...settings, ...Object.fromEntries(Object.entries(d).filter(([k, v]) => !same(v, old[k]))) }));
-  }, [settings]);
-  const changed = Object.fromEntries(
-    Object.entries(draft)
-      .filter(([k, v]) => !k.startsWith("has_") && k !== "auto_assign_last" && k !== "auto_assign_previous" && !same(settings[k], v))
-      .map(([k, v]) => [k, tidy(v)]),
-  );
-  const dirty = Object.keys(changed).length > 0;
-  useUnsaved(part, dirty);
-  const save = () =>
-    run(async () => {
-      const now = await api.put<SettingsData>("/api/settings", changed);
-      setDraft(now); // as saved: a key goes blank again, an address may have been tidied
-      onSaved(now);
-      window.dispatchEvent(new Event("epgagg:status"));
-      setSaved(true);
-      window.setTimeout(() => setSaved(false), 2000);
-    });
-  return (
-    <div className="stack">
-      {render(draft, (p) => setDraft((d) => ({ ...d, ...p })))}
-      <ErrorNote error={error} />
-      <div className="row gap end">
-        {saved && <span className="muted small">Saved</span>}
-        <button className="btn primary" disabled={!dirty || busy || settingsProblem(draft) !== null} onClick={save}>
-          Save
-        </button>
-      </div>
     </div>
   );
 }
@@ -209,13 +191,14 @@ function AutoAssignNow({ settings, reload }: { settings: SettingsData; reload: (
   );
 }
 
-function LoginSettings({ settings, onSaved }: { settings: SettingsData; onSaved: () => void }) {
+function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData; onSaved: () => void; onEdited: (edited: boolean) => void }) {
   const [enabled, setEnabled] = useState(settings.auth_enabled);
   const [username, setUsername] = useState(settings.auth_username || "admin");
   const [password, setPassword] = useState("");
   const { busy, error, run } = useAction();
   const [done, setDone] = useState(false);
-  useUnsaved("login", enabled !== settings.auth_enabled || (enabled && (password !== "" || username !== (settings.auth_username || "admin"))));
+  const dirty = enabled !== settings.auth_enabled || (enabled && (password !== "" || username !== (settings.auth_username || "admin")));
+  useEffect(() => onEdited(dirty), [dirty]);
   const save = () =>
     run(async () => {
       await api.post("/api/auth/configure", { enabled, username, password });
@@ -239,8 +222,8 @@ function LoginSettings({ settings, onSaved }: { settings: SettingsData; onSaved:
       <ErrorNote error={error} />
       <div className="row gap end">
         {done && <span className="muted small">Saved</span>}
-        <button className="btn primary" disabled={busy} onClick={save}>
-          Save
+        <button className="btn primary" disabled={!dirty || busy} onClick={save}>
+          Save login
         </button>
       </div>
     </div>

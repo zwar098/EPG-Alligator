@@ -1,7 +1,7 @@
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FormatStyles, FormatType, Formats as FormatsData, FormatsResponse, PreviewResponse, api } from "../api";
-import { Badge, ErrorNote, Field, Modal, PageHeader, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { Badge, ErrorNote, Field, Modal, PageHeader, SaveBar, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { SortHandle, SortSpacer, moved, useSortable } from "../components/Sortable";
 import ArtBuilder, { ArtState } from "../components/ArtBuilder";
@@ -219,7 +219,6 @@ export default function Formats() {
       setDraft(clone(r.formats));
       setStyles(r.styles);
       setSavedNote(true);
-      window.setTimeout(() => setSavedNote(false), 2500);
     });
 
   return (
@@ -227,19 +226,8 @@ export default function Formats() {
       <PageHeader
         title="Formats"
         subtitle="Each listing gets a content type, and that type's templates decide how it looks in the guide."
-        actions={
-          <>
-            {savedNote && <span className="muted small">Saved. The guide is rebuilding.</span>}
-            {dirty && !savedNote && <span className="muted small">{problems.length || !addressOk ? "Fix the problems below to save" : "Unsaved changes"}</span>}
-            <button className="btn" onClick={() => setConfirmReset(true)}>Reset all</button>
-            <button className="btn" disabled={!dirty} onClick={() => (setDraft(clone(meta.formats)), setStyles(meta.styles))}>Discard changes</button>
-            <button className="btn primary" disabled={!dirty || save.busy || problems.length > 0 || !addressOk} onClick={submit}>
-              {save.busy ? "Saving…" : "Save"}
-            </button>
-          </>
-        }
+        actions={<button className="btn" onClick={() => setConfirmReset(true)}>Reset all</button>}
       />
-      <ErrorNote error={save.error} />
       {elsewhere.length > 0 && (
         <div className="note note-error">
           <div>{here.length ? "Other types also have problems to fix before saving:" : "Problems to fix in other types before saving:"}</div>
@@ -374,6 +362,24 @@ export default function Formats() {
         </section>
       </div>
       </VarCatalogContext.Provider>
+      <SaveBar
+        dirty={dirty}
+        note="Saving rebuilds the guide."
+        problem={(problems.length > 0 || !addressOk) && (
+          <>
+            Fix first:{" "}
+            {[...problemTypes].map((id) => problems.find((p) => p.type_id === id)!).map((p, i) => (
+              <Fragment key={p.type}>{i > 0 && ", "}<button className="link-btn" onClick={() => p.type_id && setActiveId(p.type_id)}>{p.type}</button></Fragment>
+            ))}
+            {!addressOk && <>{problems.length > 0 && ", "}<button className="link-btn" onClick={() => !isArt && setActiveId(GAMES)}>the game-thumbs address</button></>}
+          </>
+        )}
+        save={save}
+        done={savedNote ? "Saved. The guide is rebuilding." : null}
+        onDone={() => setSavedNote(false)}
+        onSave={submit}
+        onDiscard={() => { setDraft(clone(meta.formats)); setStyles(meta.styles); }}
+      />
 
       {confirmReset && (
         <Modal title="Reset all formats?" onClose={() => setConfirmReset(false)}>

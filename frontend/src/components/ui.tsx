@@ -1,4 +1,4 @@
-import { MouseEvent as ReactMouseEvent, ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 
@@ -70,17 +70,6 @@ export function useAction() {
 
 // Unsaved changes: closing or reloading the tab asks (the browser's own prompt), and so does
 // following a link elsewhere in the app.
-/** For a page of several forms: each says whether it has unsaved edits, and the page warns once. */
-export const UnsavedContext = createContext<(part: string, dirty: boolean) => void>(() => undefined);
-
-export function useUnsaved(part: string, dirty: boolean) {
-  const report = useContext(UnsavedContext);
-  useEffect(() => {
-    report(part, dirty);
-    return () => report(part, false);
-  }, [report, part, dirty]);
-}
-
 export function useLeaveWarning(dirty: boolean, what: string) {
   useEffect(() => {
     if (!dirty) return;
@@ -105,6 +94,69 @@ export function useLeaveWarning(dirty: boolean, what: string) {
       document.removeEventListener("click", onClick, true);
     };
   }, [dirty, what]);
+}
+
+/** Marks something with changes not saved yet. */
+export const DirtyDot = () => <span className="dirty-dot" title="Unsaved changes" aria-label="Unsaved changes" />;
+
+const SAVED_FOR = 8000; // how long "Saved" stays, in ms
+
+/** The one way pages save: a bar along the bottom, there while something isn't saved. `where`: what
+ *  changed, when the page has several parts. `problem`: what to fix first; it keeps Save off.
+ *  `done`: what to say once saved. `actions`: more buttons. `children`: shown above the buttons. */
+export function SaveBar({ dirty, where = [], note, problem, save, saving = save.busy, done, onDone, onSave, onDiscard, actions, children }: {
+  dirty: boolean;
+  where?: ReactNode[];
+  note?: ReactNode;
+  problem?: ReactNode;
+  save: ReturnType<typeof useAction>;
+  saving?: boolean;
+  done: string | null;
+  onDone: () => void;
+  onSave: () => void;
+  onDiscard: () => void;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  const close = useRef(onDone);
+  close.current = onDone;
+  useEffect(() => {
+    if (!done) return;
+    const t = window.setTimeout(() => close.current(), SAVED_FOR);
+    return () => window.clearTimeout(t);
+  }, [done]);
+  useEffect(() => {
+    if (dirty) close.current(); // a new change: "Saved" no longer holds
+  }, [dirty]);
+  if (!dirty && !save.error && !done) return null;
+  return (
+    <div className="save-bar" role="status">
+      <ErrorNote error={save.error} />
+      {children}
+      <div className="row gap wrap">
+        {dirty ? (
+          <>
+            <span className="grow">
+              Unsaved changes
+              {where.map((w, i) => (
+                <Fragment key={i}>{i === 0 ? " in " : i === where.length - 1 ? " and " : ", "}{w}</Fragment>
+              ))}
+              .{note && <> {note}</>}
+              {problem && <div className="warn-text small">{problem}</div>}
+            </span>
+            <button className="btn" disabled={save.busy} onClick={() => { save.setError(null); onDiscard(); }}>Discard</button>
+            {actions}
+            <button className="btn primary" disabled={save.busy || !!problem} onClick={onSave}>{saving ? "Saving…" : "Save"}</button>
+          </>
+        ) : (
+          <>
+            <span className="grow">{done}</span>
+            <button className="btn" onClick={() => { save.setError(null); onDone(); }}>Close</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------ formatting

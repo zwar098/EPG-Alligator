@@ -26,6 +26,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   - Game-thumbs address: the Formats page, under Artwork.
   - Sources to download at once: the Sources page.
   - Ignored channels: the Channels page.
+- **Saving works the same way on every page.** Settings, Formats, Rules, Sources and Channels keep your changes until
+  you press Save, in a bar along the bottom that says what changed, with Discard beside it. One Save covers the whole
+  page; on Channels that includes the sources of several channels at once. The login has its own Save.
 - **Artwork** in a listing's details opens bigger when you click it.
 - **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,
   and each airing of a game shows its full title.
@@ -40,8 +43,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 ### Fixed
 
 - The Formats page fits the screen on phones.
-- Saving one section of Settings no longer discards unsaved changes in the others, and leaving the page with unsaved
-  changes asks first.
+- Saving one section of Settings no longer discards unsaved changes in the others, and picking another channel no longer
+  discards changes to the last one's sources. Leaving Settings, Sources or Channels with unsaved changes asks first.
 - Replays of college football games were matched to last year's meeting once the bowls began, giving them the wrong date
   and rankings. The same would have happened to other US sports during their playoffs.
 - Matchup artwork for more college games: College of Charleston, smaller schools such as Western Oregon, and sports ESPN

@@ -1,29 +1,24 @@
 // How auto-mapping matches channels, and how alike names must be, with what another number would do.
 import { useState } from "react";
-import { MatchPreview, Settings, api } from "../api";
-import { ErrorNote, useAction, useApi, useDebounced } from "./ui";
+import { MatchPreview } from "../api";
+import { DirtyDot, ErrorNote, useApi, useDebounced } from "./ui";
 
 const DEFAULT = 88;
 const LISTED = 30;
 
-export default function MatchSettings() {
-  const settings = useApi<Settings>("/api/settings");
+/** The number typed, or null when it can't be used. */
+export function matchNumber(typed: string): number | null {
+  const n = Number(typed);
+  return typed.trim() !== "" && Number.isInteger(n) && n >= 50 && n <= 100 ? n : null;
+}
+
+/** `value`: as typed; the page saves it. Null until the settings are loaded. */
+export default function MatchSettings({ value, edited, onChange }: { value: string | null; edited: boolean; onChange: (typed: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState<string | null>(null); // null: as saved
-  const saved = settings.data?.auto_map_threshold;
-  const value = typed ?? String(saved ?? "");
-  const n = Number(value);
-  const ok = value.trim() !== "" && Number.isInteger(n) && n >= 50 && n <= 100;
-  const asked = useDebounced(ok ? n : null);
+  const n = matchNumber(value ?? "");
+  const ok = n !== null;
+  const asked = useDebounced(n);
   const { data: p, error, loading } = useApi<MatchPreview>(open && asked !== null ? `/api/channels/automap/preview?threshold=${asked}` : null);
-  const save = useAction();
-  const dirty = saved !== undefined && value !== String(saved);
-  const submit = () =>
-    save.run(async () => {
-      await api.put("/api/settings", { auto_map_threshold: n });
-      await settings.reload();
-      setTyped(null);
-    });
   const list = (rows: MatchPreview["added"]) => (
     <ul>
       {rows.slice(0, LISTED).map((r, i) => (
@@ -37,7 +32,7 @@ export default function MatchSettings() {
 
   return (
     <details className="match-settings small" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>How auto-mapping matches channels</summary>
+      <summary>How auto-mapping matches channels{edited && <DirtyDot />}</summary>
       <div className="stack-sm">
         <p>For each channel, every source is searched in this order, and the first that fits is used:</p>
         <ol>
@@ -49,18 +44,12 @@ export default function MatchSettings() {
         <div className="row gap wrap">
           <label className="row gap">
             How alike names must be
-            <input type="number" min={50} max={100} value={value} disabled={!settings.data} onChange={(e) => setTyped(e.target.value)} />%
+            <input type="number" min={50} max={100} value={value ?? ""} disabled={value === null} onChange={(e) => onChange(e.target.value)} />%
           </label>
-          {ok && n !== DEFAULT && <button className="link-btn small" onClick={() => setTyped(String(DEFAULT))}>Reset to {DEFAULT}</button>}
-          {dirty && (
-            <>
-              <button className="btn small" disabled={save.busy} onClick={() => setTyped(null)}>Discard</button>
-              <button className="btn small primary" disabled={save.busy || !ok} onClick={submit}>{save.busy ? "Saving…" : "Save"}</button>
-            </>
-          )}
+          {ok && n !== DEFAULT && <button className="link-btn small" onClick={() => onChange(String(DEFAULT))}>Reset to {DEFAULT}</button>}
         </div>
-        {!ok && settings.data && <p className="warn-text">Use a whole number from 50 to 100.</p>}
-        <ErrorNote error={save.error || settings.error || error} />
+        {!ok && value !== null && <p className="warn-text">Use a whole number from 50 to 100.</p>}
+        <ErrorNote error={error} />
         {ok && loading && <p className="muted">Working out what it would match…</p>}
         {ok && p && !loading && asked === n && (
           <>

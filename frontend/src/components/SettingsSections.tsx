@@ -121,14 +121,32 @@ export function cronProblem(expr: string): string | null {
 }
 
 /** What keeps these settings from being saved, if anything (Save is greyed out with it). */
-export function settingsProblem(s: Settings): string | null {
-  return (s.build_cron !== undefined ? cronProblem(s.build_cron) : null) ?? matchingProblem(s);
+/** What must be fixed before saving, each with the Settings section it's in. */
+export function settingsProblems(s: Settings): { section: string; text: string }[] {
+  const found: [string, string | null][] = [
+    ["guide", s.guide_days !== undefined && !between(s.guide_days, 1, 21) ? "Days ahead is from 1 to 21." : null],
+    ["guide", s.build_cron !== undefined ? cronProblem(s.build_cron) : null],
+    ["merging", matchingProblem(s)],
+    ["notifications", alertProblem(s)],
+  ];
+  return found.flatMap(([section, text]) => (text ? [{ section, text }] : []));
+}
+
+export const settingsProblem = (s: Settings): string | null => settingsProblems(s)[0]?.text ?? null;
+
+const between = (v: number, low: number, high: number) => v >= low && v <= high;
+
+const TWO_WEEKS = 24 * 14; // the most, as the server (system.ALERT_LIMITS)
+function alertProblem(s: Settings): string | null {
+  if (s.alert_down_hours !== undefined && !between(s.alert_down_hours, 0.25, TWO_WEEKS)) return `Alert after a source is down for: from 0.25 to ${TWO_WEEKS} hours.`;
+  if (s.alert_guide_left_hours !== undefined && !between(s.alert_guide_left_hours, 1, TWO_WEEKS)) return `Alert when guide data left is under: from 1 to ${TWO_WEEKS} hours.`;
+  if (s.alert_reminder_hours !== undefined && !between(s.alert_reminder_hours, 0, TWO_WEEKS)) return `Remind every: from 0 to ${TWO_WEEKS} hours.`;
+  return null;
 }
 
 function matchingProblem(s: Settings): string | null {
-  const from = (v: number, low: number, high: number) => v >= low && v <= high;
-  if (s.title_similarity !== undefined && !from(s.title_similarity, 1, 100)) return "How alike titles must be is from 1 to 100%.";
-  if (s.min_overlap !== undefined && !from(s.min_overlap, 0.01, 1)) return "How much times must overlap is from 1 to 100%.";
+  if (s.title_similarity !== undefined && !between(s.title_similarity, 1, 100)) return "How alike titles must be is from 1 to 100%.";
+  if (s.min_overlap !== undefined && !between(s.min_overlap, 0.01, 1)) return "How much times must overlap is from 1 to 100%.";
   return null;
 }
 

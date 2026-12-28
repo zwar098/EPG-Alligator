@@ -4,7 +4,9 @@ import DispatcharrImport from "../components/DispatcharrImport";
 import Outage from "../components/Outage";
 import SourceForm from "../components/SourceForm";
 import { SortHandle, moved, useSortable } from "../components/Sortable";
-import { ErrorNote, Modal, PageHeader, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, timeAgo, useAction, useApi } from "../components/ui";
+import { ErrorNote, Modal, PageHeader, SaveBar, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, plural, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
+
+const MOST_AT_ONCE = 10; // as the server (scheduler.PARALLEL_DOWNLOADS_LIMIT)
 
 export default function Sources() {
   const sources = useApi<Source[]>("/api/sources", 5000);
@@ -14,27 +16,42 @@ export default function Sources() {
   const fresh = useApi<{ sources: { id: number; name: string }[] }>("/api/sources/dispatcharr/new", 60000);
   const newOnes = fresh.data?.sources ?? [];
   const action = useAction();
-  // Dragging only rearranges the list here; Save stores the order and rebuilds the guide once.
+  // Edits wait here until Save. Dragging only rearranges the list; saving stores it and rebuilds once.
   const [order, setOrder] = useState<number[] | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  // How many sources "Refresh all sources" downloads together, as typed (null: as saved).
+  const settings = useApi<Settings>("/api/settings");
+  const [atOnce, setAtOnce] = useState<string | null>(null);
+  const save = useAction();
+  const [done, setDone] = useState<string | null>(null);
   const loaded = sources.data ?? [];
   const list = order
     ? [...order.flatMap((id) => loaded.filter((s) => s.id === id)), ...loaded.filter((s) => !order.includes(s.id))]
     : loaded;
   const unsaved = !!order && list.some((s, i) => s.id !== loaded[i]?.id);
 
+  const savedAtOnce = settings.data?.max_parallel_downloads;
+  const n = Number(atOnce);
+  const atOnceEdited = atOnce !== null && savedAtOnce !== undefined && atOnce.trim() !== String(savedAtOnce);
+  const atOnceOk = !atOnceEdited || (atOnce.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= MOST_AT_ONCE);
+  const dirty = unsaved || atOnceEdited;
+  useLeaveWarning(dirty, "source");
+
   const act = (fn: () => Promise<unknown>) => action.run(async () => (await fn(), sources.reload()));
-  const sortable = useSortable(list.length, (from, to) => {
-    setOrder(moved(list.map((s) => s.id), from, to));
-    setSaved(null);
-  });
-  const saveOrder = () =>
-    act(async () => {
-      const r = await api.post<{ reordered: number }>("/api/sources/reorder", { ids: list.map((s) => s.id) });
-      setOrder(null);
-      setSaved(
-        `Order saved. ${r.reordered ? `${r.reordered} channel(s) now follow it` : "No channel's sources changed order"}; the guide is being rebuilt.`,
-      );
+  const sortable = useSortable(list.length, (from, to) => setOrder(moved(list.map((s) => s.id), from, to)));
+  const submit = () =>
+    save.run(async () => {
+      let said = "Saved.";
+      if (atOnceEdited) {
+        settings.setData(await api.put<Settings>("/api/settings", { max_parallel_downloads: n }));
+        setAtOnce(null);
+      }
+      if (unsaved) {
+        const r = await api.post<{ reordered: number }>("/api/sources/reorder", { ids: list.map((s) => s.id) });
+        await sources.reload();
+        setOrder(null);
+        said = `Saved. ${r.reordered ? `${plural(r.reordered, "channel")} now ${r.reordered === 1 ? "follows" : "follow"} the new order` : "No channel's sources changed order"}; the guide is rebuilding.`;
+      }
+      setDone(said);
     });
 
   return (
@@ -51,16 +68,6 @@ export default function Sources() {
         </>}
       />
       <ErrorNote error={action.error || sources.error} />
-      {unsaved && (
-        <div className="note note-info row gap between">
-          <span>The new order isn't saved yet.</span>
-          <span className="nowrap">
-            <button className="btn small primary" disabled={action.busy} onClick={saveOrder}>Save order</button>{" "}
-            <button className="btn small" disabled={action.busy} onClick={() => setOrder(null)}>Discard</button>
-          </span>
-        </div>
-      )}
-      {saved && !unsaved && <div className="note note-ok">{saved}</div>}
       {newOnes.length > 0 && (
         <div className="note note-info row gap between">
           <span>
@@ -152,7 +159,26 @@ export default function Sources() {
           </tbody>
         </table>
       </div>
-      <DownloadsAtOnce />
+      {savedAtOnce !== undefined && (
+        <div className="row gap wrap small at-once">
+          <label className="row gap">
+            Sources to download at once
+            <input type="number" min={1} max={MOST_AT_ONCE} value={atOnce ?? String(savedAtOnce)} onChange={(e) => setAtOnce(e.target.value)} />
+          </label>
+          <span className="muted">Used by Refresh all sources. Higher uses more bandwidth and disk space.</span>
+        </div>
+      )}
+      <SaveBar
+        dirty={dirty}
+        where={[unsaved && "the source order", atOnceEdited && "downloads at once"].filter(Boolean)}
+        note={unsaved && "Saving rebuilds the guide."}
+        problem={!atOnceOk && `Sources to download at once must be a whole number from 1 to ${MOST_AT_ONCE}.`}
+        save={save}
+        done={done}
+        onDone={() => setDone(null)}
+        onSave={submit}
+        onDiscard={() => { setOrder(null); setAtOnce(null); }}
+      />
 
       {editing && (
         <Modal title={editing === "new" ? "Add source" : `Edit ${editing.name}`} onClose={() => setEditing(null)}>
@@ -176,43 +202,5 @@ export default function Sources() {
         </Modal>
       )}
     </>
-  );
-}
-
-const MOST_AT_ONCE = 10; // as the server (scheduler.PARALLEL_DOWNLOADS_LIMIT)
-
-/** How many sources "Refresh all sources" downloads together. */
-function DownloadsAtOnce() {
-  const settings = useApi<Settings>("/api/settings");
-  const [typed, setTyped] = useState<string | null>(null); // null: as saved
-  const save = useAction();
-  const saved = settings.data?.max_parallel_downloads;
-  if (saved === undefined) return null;
-  const value = typed ?? String(saved);
-  const n = Number(value);
-  const ok = value.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= MOST_AT_ONCE;
-  const submit = () =>
-    save.run(async () => {
-      settings.setData(await api.put<Settings>("/api/settings", { max_parallel_downloads: n }));
-      setTyped(null);
-    });
-  return (
-    <div className="stack-sm small at-once">
-      <div className="row gap wrap">
-        <label className="row gap">
-          Sources to download at once
-          <input type="number" min={1} max={MOST_AT_ONCE} value={value} onChange={(e) => setTyped(e.target.value)} />
-        </label>
-        <span className="muted">Used by Refresh all sources. Higher uses more bandwidth and disk space.</span>
-        {value !== String(saved) && (
-          <>
-            <button className="btn small" disabled={save.busy} onClick={() => setTyped(null)}>Discard</button>
-            <button className="btn small primary" disabled={save.busy || !ok} onClick={submit}>{save.busy ? "Saving…" : "Save"}</button>
-          </>
-        )}
-      </div>
-      {!ok && <span className="warn-text">Use a whole number from 1 to {MOST_AT_ONCE}.</span>}
-      <ErrorNote error={save.error} />
-    </div>
   );
 }

@@ -325,7 +325,7 @@ a source such as Teamarr on game days. Channels whose mappings were edited by ha
 left alone.
 
 A channel nobody has ordered by hand follows the source order. Dragging sources on the Sources page
-only rearranges the list there; **Save order** stores it (`POST /api/sources/reorder`), re-sorts
+only rearranges the list there; **Save** stores it (`POST /api/sources/reorder`), re-sorts
 the mappings of every such channel, and rebuilds the guide once (**Discard** drops the new order).
 The Channels page says why each source was matched or not (`automap.explain`, `GET /api/channels/{id}/why`).
 It's worked out when a channel is opened, with the functions that do the matching, so it covers old
@@ -335,6 +335,11 @@ it into words.
 
 Auto-mapping (the **Run Auto-Mapping** button, and the runs after refreshes and syncs) also puts
 those channels back in the source order, for mappings made before a reorder was saved.
+
+Every page saves the same way (`SaveBar` in `ui.tsx`): edits wait on the page, and a bar along the bottom
+says what changed, with **Discard** and one **Save**. Dialogs, the login and the setup wizard keep their
+own buttons. On the Channels page the edits can be to several channels' sources; each is saved on its own,
+and one that fails stays unsaved.
 
 Saving a channel in the mapping editor marks it as mapped by hand (`mapping_edited`). The Channels
 page shows those with a **Manual** badge and lists them alone with the "Mapped by hand" filter
@@ -892,7 +897,7 @@ until the next build, so going back to a type you've already viewed with the sam
 straight away.
 
 The Formats page edits one draft: the type order, and every type's rules, templates and
-artwork. One **Save** sends it all and the guide rebuilds once. **Discard changes** drops every
+artwork. One **Save** sends it all and the guide rebuilds once. **Discard** drops every
 unsaved edit. A dot marks each type with unsaved edits, and leaving the page (a link in the app,
 or closing or reloading the tab) with unsaved changes asks first.
 

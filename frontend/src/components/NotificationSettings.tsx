@@ -1,16 +1,30 @@
-import { useState } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { AlertsInfo, api, Settings } from "../api";
-import { ErrorNote, Field, timeAgo, useAction, useApi, useUnsaved } from "./ui";
+import { ErrorNote, Field, timeAgo, useAction, useApi } from "./ui";
 
 const APPRISE_DOCS = "https://github.com/caronc/apprise/wiki";
 
-/** Apprise URLs (write-only, like the API key), when to alert, and a test button. */
-export default function NotificationSettings({ settings, onSaved }: { settings: Settings; onSaved: (s: Settings) => void }) {
+/** Apprise URLs (write-only, like the API key), when to alert, and a test button. `s`: as edited; the
+ *  page saves it. `settings`: as saved. */
+export default function NotificationSettings({ s, set, settings, onSaved }: {
+  s: Settings;
+  set: (p: Partial<Settings>) => void;
+  settings: Settings;
+  onSaved: (s: Settings) => void;
+}) {
   const info = useApi<AlertsInfo>("/api/alerts");
-  const [urls, setUrls] = useState("");
-  const [down, setDown] = useState(String(settings.alert_down_hours));
-  const [guide, setGuide] = useState(String(settings.alert_guide_left_hours));
-  const [remind, setRemind] = useState(String(settings.alert_reminder_hours));
+  const urls = typeof s.notify_urls === "string" ? s.notify_urls : "";
+  // Saved, here or by another section: the list of services may be new.
+  const known = useRef(settings);
+  useEffect(() => {
+    if (known.current !== settings) info.reload();
+    known.current = settings;
+  }, [settings]);
+  // An emptied box isn't 0, which would turn reminders off.
+  const hours = (key: "alert_down_hours" | "alert_guide_left_hours" | "alert_reminder_hours") => ({
+    value: Number.isNaN(s[key]) ? "" : s[key],
+    onChange: (e: ChangeEvent<HTMLInputElement>) => set({ [key]: e.target.value === "" ? NaN : Number(e.target.value) }),
+  });
   const [note, setNote] = useState<string | null>(null);
   const action = useAction();
 
@@ -18,22 +32,6 @@ export default function NotificationSettings({ settings, onSaved }: { settings: 
     setNote(text);
     window.setTimeout(() => setNote(null), 4000);
   };
-  const dirty = urls.trim() !== "" || down !== String(settings.alert_down_hours) ||
-    guide !== String(settings.alert_guide_left_hours) || remind !== String(settings.alert_reminder_hours);
-
-  useUnsaved("notifications", dirty);
-
-  const save = () =>
-    action.run(async () => {
-      const body: Record<string, unknown> = {
-        alert_down_hours: Number(down), alert_guide_left_hours: Number(guide), alert_reminder_hours: Number(remind),
-      };
-      if (urls.trim()) body.notify_urls = urls;
-      onSaved(await api.put<Settings>("/api/settings", body));
-      setUrls("");
-      info.reload();
-      flash("Saved");
-    });
   const test = () =>
     action.run(async () => {
       const r = await api.post<{ services: string[] }>("/api/alerts/test", { notify_urls: urls.trim() || null });
@@ -65,18 +63,18 @@ export default function NotificationSettings({ settings, onSaved }: { settings: 
             : <>One per line, e.g. <code>discord://webhook_id/webhook_token</code> or <code>ntfy://ntfy.sh/your-topic</code>.</>
         }
       >
-        <textarea rows={2} value={urls} onChange={(e) => setUrls(e.target.value)} spellCheck={false} autoComplete="off"
+        <textarea rows={2} value={urls} onChange={(e) => set({ notify_urls: e.target.value })} spellCheck={false} autoComplete="off"
                   placeholder={settings.has_notify_urls ? "•••••••• (saved)" : "discord://webhook_id/webhook_token"} />
       </Field>
       <div className="grid-3">
         <Field label="Alert after a source is down for" hint="Hours. Failed downloads are retried after 15 min, 30 min, 1 h…">
-          <input type="number" min={0.25} step={0.25} value={down} onChange={(e) => setDown(e.target.value)} />
+          <input type="number" min={0.25} step={0.25} {...hours("alert_down_hours")} />
         </Field>
         <Field label="Alert when guide data left is under" hint="Hours, for the channels that rely on that source alone.">
-          <input type="number" min={1} step={1} value={guide} onChange={(e) => setGuide(e.target.value)} />
+          <input type="number" min={1} step={1} {...hours("alert_guide_left_hours")} />
         </Field>
         <Field label="Remind every" hint="Hours, until it works again or you acknowledge it. 0 = no reminders.">
-          <input type="number" min={0} step={1} value={remind} onChange={(e) => setRemind(e.target.value)} />
+          <input type="number" min={0} step={1} {...hours("alert_reminder_hours")} />
         </Field>
       </div>
       {last && (
@@ -85,15 +83,14 @@ export default function NotificationSettings({ settings, onSaved }: { settings: 
         </div>
       )}
       <ErrorNote error={action.error} />
-      <div className="row gap end">
-        {note && <span className="muted small">{note}</span>}
+      <div className="row gap wrap">
         {settings.has_notify_urls && (
           <button className="btn" disabled={action.busy} onClick={remove}>Remove URLs</button>
         )}
         <button className="btn" disabled={action.busy || !(urls.trim() || settings.has_notify_urls)} onClick={test}>
           Send test
         </button>
-        <button className="btn primary" disabled={action.busy || !dirty} onClick={save}>Save</button>
+        {note && <span className="muted small">{note}</span>}
       </div>
     </div>
   );

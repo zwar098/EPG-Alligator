@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api, Channel, IgnoredSummary, Mapping, MappingWhy, Source, SourceChannel } from "../api";
-import IgnoredChannels, { ignoredWhy } from "./IgnoredChannels";
+import { useEffect, useRef, useState } from "react";
+import { api, Channel, IgnoredSummary, Mapping, MappingWhy, Settings, Source, SourceChannel } from "../api";
+import IgnoredChannels, { IgnoreRules, ignoredWhy } from "./IgnoredChannels";
 import LogoPicker, { LogoThumb, logoHow } from "./LogoPicker";
-import MatchSettings from "./MatchSettings";
+import MatchSettings, { matchNumber } from "./MatchSettings";
 import { SortHandle, moved, useSortable } from "./Sortable";
-import { Badge, ErrorNote, plural, useAction, useApi, useDebounced } from "./ui";
+import { Badge, DirtyDot, ErrorNote, SaveBar, plural, useAction, useApi, useDebounced, useLeaveWarning } from "./ui";
 
 const MANUAL_TIP = "You set these sources by hand, so automatic updates leave them alone. Run Auto-Mapping can still add a missing source at the end.";
+
+const sourceKey = (list: Mapping[]) => JSON.stringify(list.map((m) => [m.source_id, m.xmltv_id]));
+type Edited = { name: string; items: Mapping[] };
 
 export default function ChannelManager({ compact, autoSync }: { compact?: boolean; autoSync?: boolean }) {
   const [q, setQ] = useState("");
@@ -39,6 +42,49 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
   const action = useAction();
   const [note, setNote] = useState<string | null>(null);
 
+  // Edits wait here until Save: the two settings boxes, and the sources of any number of channels.
+  const settings = useApi<Settings>(compact ? null : "/api/settings");
+  const [alike, setAlike] = useState<string | null>(null); // as typed; null: as saved
+  const [ignoring, setIgnoring] = useState<Partial<IgnoreRules>>({});
+  const [mapped, setMapped] = useState<Record<number, Edited>>({});
+  const save = useAction();
+  const [done, setDone] = useState<string | null>(null);
+  const st = settings.data;
+  const alikeEdited = !!st && alike !== null && alike.trim() !== String(st.auto_map_threshold);
+  const ignoreRules = st && { ignore_teamarr_created: st.ignore_teamarr_created, ignore_teamarr_guides: st.ignore_teamarr_guides, ...ignoring };
+  const ignoreEdited = !!st && !!ignoreRules && (ignoreRules.ignore_teamarr_created !== st.ignore_teamarr_created || ignoreRules.ignore_teamarr_guides !== st.ignore_teamarr_guides);
+  const mappedNames = Object.values(mapped).map((m) => m.name);
+  const dirty = alikeEdited || ignoreEdited || mappedNames.length > 0;
+  useLeaveWarning(dirty, "channel");
+  const setSources = (c: Channel, items: Mapping[] | null) =>
+    setMapped((old) => {
+      const { [c.id]: _, ...rest } = old;
+      return items && sourceKey(items) !== sourceKey(c.mappings) ? { ...rest, [c.id]: { name: c.name, items } } : rest;
+    });
+  const reloadAll = () => Promise.all([channels.reload(), groups.reload(), profiles.reload(), ignored.reload()]);
+  const submit = () =>
+    save.run(async () => {
+      if (alikeEdited || ignoreEdited) {
+        settings.setData(await api.put<Settings>("/api/settings", { ...(alikeEdited && { auto_map_threshold: matchNumber(alike!) }), ...(ignoreEdited && ignoreRules) }));
+        setAlike(null);
+        setIgnoring({});
+      }
+      const stored: Record<string, Edited> = {};
+      try {
+        for (const [id, m] of Object.entries(mapped)) {
+          await api.put(`/api/channels/${id}/mappings`, { mappings: m.items.map(({ source_id, xmltv_id }) => ({ source_id, xmltv_id })) }).catch((e: Error) => {
+            throw new Error(`${m.name}: ${e.message}`);
+          });
+          stored[id] = m;
+        }
+      } finally {
+        // The saved ones are dropped once the list has them; one that failed stays, to try again.
+        await reloadAll();
+        setMapped((old) => Object.fromEntries(Object.entries(old).filter(([id, m]) => stored[id] !== m)));
+      }
+      setDone(mappedNames.length ? "Saved. The guide is rebuilding." : alikeEdited && !ignoreEdited ? "Saved. The next auto-mapping uses it." : "Saved.");
+    });
+
   const list = channels.data ?? [];
   const active = list.find((c) => c.id === activeId) ?? null;
   const selectedCount = list.filter((c) => c.selected).length;
@@ -54,7 +100,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
     action.run(async () => {
       const r = await api.post<{ added: number; total: number }>("/api/dispatcharr/sync");
       setNote(`Synced ${r.total} channels from Dispatcharr (${r.added} new).`);
-      await Promise.all([channels.reload(), groups.reload(), profiles.reload(), ignored.reload()]);
+      await reloadAll();
     });
 
   // First visit with nothing synced yet: pull the channel list without making the user click.
@@ -128,15 +174,15 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
       </div>
       {!compact && (
         <>
-          <MatchSettings />
-          <IgnoredChannels summary={ignored.data} onSaved={() => void Promise.all([channels.reload(), groups.reload(), profiles.reload(), ignored.reload()])} />
+          <MatchSettings value={alike ?? (st ? String(st.auto_map_threshold) : null)} edited={alikeEdited} onChange={setAlike} />
+          <IgnoredChannels summary={ignored.data} rules={ignoreRules} edited={ignoreEdited} onChange={(p) => setIgnoring((d) => ({ ...d, ...p }))} />
         </>
       )}
       {note && <div className="note note-ok">{note}</div>}
       {compact && !!ignored.data?.count && (
         <div className="muted small">{ignoredWhy(ignored.data)}. You can change this later on the Channels page.</div>
       )}
-      <ErrorNote error={action.error || channels.error} />
+      <ErrorNote error={action.error || channels.error || settings.error} />
 
       <div className={`split ${compact ? "split-compact" : ""}`}>
         <div className="table-wrap">
@@ -163,7 +209,7 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
                       <LogoThumb logo={c.logo} />
                     </button>
                   </td>
-                  <td>{c.name}</td>
+                  <td>{c.name}{mapped[c.id] && <DirtyDot />}</td>
                   <td className="muted">{c.group}</td>
                   <td>
                     {c.manual && (
@@ -195,19 +241,41 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
         </div>
         <aside className="panel">
           {active ? (
-            <MappingEditor key={`${active.id}-${active.manual}`} channel={active} sources={sources.data ?? []} onSaved={channels.reload} onLogo={() => setLogoFor(active)} />
+            <MappingEditor key={active.id} channel={active} items={mapped[active.id]?.items ?? active.mappings} onItems={(items) => setSources(active, items)} sources={sources.data ?? []} onSaved={channels.reload} onLogo={() => setLogoFor(active)} />
           ) : (
             <p className="muted">Pick a channel to see and change which source channels feed it.</p>
           )}
         </aside>
       </div>
       {logoFor && <LogoPicker channel={logoFor} onClose={() => setLogoFor(null)} onSaved={channels.reload} />}
+      <SaveBar
+        dirty={dirty}
+        where={[
+          ...(alikeEdited ? ["auto-mapping"] : []),
+          ...(ignoreEdited ? ["ignored channels"] : []),
+          ...(mappedNames.length > 3 ? [`the sources of ${mappedNames.length} channels`] : mappedNames.map((name) => <strong>{name}</strong>)),
+        ]}
+        note={mappedNames.length > 0 && "Saving rebuilds the guide."}
+        problem={alikeEdited && matchNumber(alike!) === null && "How alike names must be is a whole number from 50 to 100."}
+        save={save}
+        done={done}
+        onDone={() => setDone(null)}
+        onSave={submit}
+        onDiscard={() => { setAlike(null); setIgnoring({}); setMapped({}); }}
+      />
     </div>
   );
 }
 
-function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel; sources: Source[]; onSaved: () => void; onLogo: () => void }) {
-  const [items, setItems] = useState<Mapping[]>(channel.mappings);
+/** `items`: the channel's sources as edited; the page keeps and saves them. `onItems(null)` undoes the edits. */
+function MappingEditor({ channel, items, onItems, sources, onSaved, onLogo }: {
+  channel: Channel;
+  items: Mapping[];
+  onItems: (items: Mapping[] | null) => void;
+  sources: Source[];
+  onSaved: () => Promise<void>;
+  onLogo: () => void;
+}) {
   const [sourceId, setSourceId] = useState<number | "">(sources[0]?.id ?? "");
   useEffect(() => {
     if (sourceId === "" && sources.length) setSourceId(sources[0].id);
@@ -217,10 +285,18 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
   const results = useApi<SourceChannel[]>(sourceId ? `/api/sources/${sourceId}/channels?q=${encodeURIComponent(dq)}&limit=15` : null);
   const why = useApi<MappingWhy[]>(`/api/channels/${channel.id}/why`);
   const save = useAction();
-  const dirty = useMemo(() => JSON.stringify(items.map((m) => [m.source_id, m.xmltv_id])) !== JSON.stringify(channel.mappings.map((m) => [m.source_id, m.xmltv_id])), [items, channel]);
+  const storedKey = sourceKey(channel.mappings);
+  const dirty = sourceKey(items) !== storedKey;
+  // Saved, or matched again: why each source is there may have changed.
+  const explained = useRef(`${storedKey}${channel.manual}`);
+  useEffect(() => {
+    const now = `${storedKey}${channel.manual}`;
+    if (explained.current !== now) why.reload();
+    explained.current = now;
+  }, [storedKey, channel.manual]);
   const sourceName = (id: number) => sources.find((s) => s.id === id)?.name ?? `Source ${id}`;
 
-  const sortable = useSortable(items.length, (from, to) => setItems((list) => moved(list, from, to)));
+  const sortable = useSortable(items.length, (from, to) => onItems(moved(items, from, to)));
 
   const reason = (m: Mapping) => (why.data ?? []).find((w) => w.source_id === m.source_id && w.xmltv_id === m.xmltv_id);
   const without = (why.data ?? []).filter((w) => !w.xmltv_id && !items.some((m) => m.source_id === w.source_id));
@@ -231,21 +307,15 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
     if (existing >= 0) {
       const next = [...items];
       next[existing] = m;
-      setItems(next);
-    } else setItems([...items, m]);
+      onItems(next);
+    } else onItems([...items, m]);
   };
 
   const automatic = () =>
     save.run(async () => {
       await api.post(`/api/channels/${channel.id}/automatic`);
-      onSaved();
-    });
-
-  const submit = () =>
-    save.run(async () => {
-      await api.put(`/api/channels/${channel.id}/mappings`, { mappings: items.map(({ source_id, xmltv_id }) => ({ source_id, xmltv_id })) });
-      onSaved();
-      why.reload();
+      await onSaved();
+      onItems(null);
     });
 
   return (
@@ -282,7 +352,10 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
       </div>
 
       <div>
-        <h4>Sources, best first</h4>
+        <div className="row gap between">
+          <h4>Sources, best first</h4>
+          {dirty && <button className="link-btn small" onClick={() => onItems(null)}>Undo changes</button>}
+        </div>
         <p className="muted small">The top source sets the schedule in priority mode; the others fill gaps and missing details. Drag to reorder.</p>
         {items.length === 0 && <p className="muted">No source channels mapped.</p>}
         <ol className="mapping-list">
@@ -304,7 +377,7 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
                   why.data && <div className="muted small">Your choice, not saved yet</div>
                 )}
               </div>
-              <button className="icon-btn" onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="Remove">×</button>
+              <button className="icon-btn" onClick={() => onItems(items.filter((_, j) => j !== i))} aria-label="Remove">×</button>
             </li>
           ))}
         </ol>
@@ -322,7 +395,7 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
                       <span className="grow">
                         {c.names[0] ?? c.xmltv_id} <code>{c.xmltv_id}</code>
                       </span>
-                      <button className="btn small" title="Adds it to the sources above; Save mapping keeps it" onClick={() => add(c)}>
+                      <button className="btn small" title="Adds it to the sources above; Save keeps it" onClick={() => add(c)}>
                         {w.candidates.length > 1 ? "Use this one" : "Use it anyway"}
                       </button>
                     </div>
@@ -363,14 +436,6 @@ function MappingEditor({ channel, sources, onSaved, onLogo }: { channel: Channel
       </div>
 
       <ErrorNote error={save.error} />
-      <div className="row gap end">
-        <button className="btn" disabled={!dirty} onClick={() => setItems(channel.mappings)}>
-          Reset
-        </button>
-        <button className="btn primary" disabled={!dirty || save.busy} onClick={submit}>
-          {save.busy ? "Saving…" : "Save mapping"}
-        </button>
-      </div>
     </div>
   );
 }

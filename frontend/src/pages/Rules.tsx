@@ -6,7 +6,7 @@ import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixWords, takeListLine } from "../components/FixListing";
 import { LeagueTable, Suggestions, sameLeague } from "../components/LeagueTable";
 import { Tried } from "../components/Tried";
-import { ErrorNote, PageHeader, fmtDateTime, plural, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { ErrorNote, PageHeader, SaveBar, fmtDateTime, plural, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
 
 type Filter = "all" | "change" | "off";
@@ -173,27 +173,19 @@ export default function Rules() {
         ))}
         {loaded && shown.length === 0 && <p className="muted">No rules match.</p>}
       </div>
-      {(dirty || save.error || savedNote) && (
-        <div className="save-bar" role="status">
-          <ErrorNote error={save.error} />
-          {dirty && tried && <Tried result={tried.result} old={tried.draft !== draft} onClose={() => setTried(null)} />}
-          <div className="row gap wrap">
-            {dirty ? (
-              <>
-                <span className="grow">{trying ? "Working out what would change. This takes some seconds…" : "Unsaved changes. Saving rebuilds the guide."}</span>
-                <button className="btn" disabled={save.busy} onClick={() => { setDraft({}); setTried(null); save.setError(null); }}>Discard</button>
-                <button className="btn" disabled={save.busy} title="See what these changes would do to the guide, without saving them" onClick={onTry}>{trying ? "Trying…" : tried ? "Try again" : "Try it"}</button>
-                <button className="btn primary" disabled={save.busy} onClick={onSave}>{save.busy && !trying ? "Saving…" : "Save"}</button>
-              </>
-            ) : (
-              <>
-                <span className="grow">Saved. The guide is rebuilding with your changes; the counts here follow.</span>
-                <button className="btn" onClick={() => { setSavedNote(false); save.setError(null); }}>Close</button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <SaveBar
+        dirty={dirty}
+        note={trying ? "Working out what would change. This takes some seconds…" : "Saving rebuilds the guide."}
+        save={save}
+        saving={save.busy && !trying}
+        done={savedNote ? "Saved. The guide is rebuilding with your changes; the counts here follow." : null}
+        onDone={() => setSavedNote(false)}
+        onSave={onSave}
+        onDiscard={() => { setDraft({}); setTried(null); }}
+        actions={<button className="btn" disabled={save.busy} title="See what these changes would do to the guide, without saving them" onClick={onTry}>{trying ? "Trying…" : tried ? "Try again" : "Try it"}</button>}
+      >
+        {dirty && tried && <Tried result={tried.result} old={tried.draft !== draft} onClose={() => setTried(null)} />}
+      </SaveBar>
       {detail !== null && <ProgrammeModal id={detail} onClose={() => { setDetail(null); data.reload(); }} />}
     </>
   );
