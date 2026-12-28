@@ -27,6 +27,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Fixed
 
+- Replays of college football games were matched to last year's meeting once the bowls began, giving them the wrong date
+  and rankings. The same would have happened to other US sports during their playoffs.
 - Matchup artwork for more college games: College of Charleston, smaller schools such as Western Oregon, and sports ESPN
   keeps no team list for, such as women's soccer.
 - A team game-thumbs has no logo for gets its badge from another league it plays in, where there is one, instead of a gray

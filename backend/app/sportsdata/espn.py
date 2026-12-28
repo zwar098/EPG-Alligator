@@ -624,10 +624,14 @@ def find_team_anywhere(path: str, name: str) -> Team | None:
 
 def schedule(path: str, team_id: str, season: int | None = None, postseason: bool = False) -> list[Event] | None:
     """A team's games for a season (ESPN's current one when `season` is None): the regular season,
-    or with `postseason` the playoffs, which ESPN keeps apart. For soccer this is its results;
+    or with `postseason` the playoffs, which ESPN keeps apart. The regular season is asked for by
+    its number: without one ESPN gives the part under way, only the bowls from December on, which
+    hid that fall's games. Soccer has no such parts (asking gets nothing), and this is its results;
     for other sports the whole season, played or not."""
+    part = {"seasontype": 3} if postseason else {} if path.startswith("soccer/") else {"seasontype": 2}
+
     def load():
-        params = {**({"season": season} if season else {}), **({"seasontype": 3} if postseason else {})}
+        params = {**({"season": season} if season else {}), **part}
         payload = get_json(f"{BASE}/{path}/teams/{team_id}/schedule", params or None)
         if payload is None:
             return None
@@ -637,7 +641,7 @@ def schedule(path: str, team_id: str, season: int | None = None, postseason: boo
         return events
 
     keep = PAST_SEASON_CACHE_SECONDS if season and season < datetime.now().year - 1 else SCHEDULE_CACHE_SECONDS
-    return _cached(("schedule", path, team_id, season, postseason), keep, load)
+    return _cached(("schedule", path, team_id, season, part.get("seasontype", False)), keep, load)
 
 
 def fetch_days(jobs: set[tuple[str, tuple[tuple[str, str], ...], str]]) -> None:

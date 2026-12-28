@@ -569,3 +569,16 @@ def test_as_live_for_filled_in_games():
     assert replays.dated_before({"original_air_date": "2026-12-01"}, "2026-12-09")
     assert not replays.dated_before({"original_air_date": "2026-12-09"}, "2026-12-09")
     assert not replays.dated_before({}, "2026-12-09")
+
+
+def test_the_regular_season_is_asked_for_by_its_number(monkeypatch):
+    """During the bowls, ESPN's own choice is only the bowls: Georgia's December SEC Championship against
+    Texas was missing, and its replay got the date and ranks of the year before's meeting."""
+    asked = []
+    monkeypatch.setattr(espn, "get_json", lambda url, params=None: asked.append(params or {}) or {"events": []})
+    monkeypatch.setattr(espn, "_cached", lambda key, keep, load: load())
+    espn.schedule("football/college-football", "61")
+    espn.schedule("football/college-football", "61", 2025, True)
+    espn.schedule("soccer/eng.1", "359")
+    espn.schedule("soccer/eng.1", "359", 2025)
+    assert asked == [{"seasontype": 2}, {"season": 2025, "seasontype": 3}, {}, {"season": 2025}]
