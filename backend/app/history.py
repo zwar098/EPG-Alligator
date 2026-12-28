@@ -498,17 +498,40 @@ class History:
         said += [f"Changed “{w.replace(' → ', '” to “')}”" for w in words if " → " in w]
         return "; ".join(said) or RULES["sponsors"].name, "" if said else RULES["sponsors"].about
 
+    @staticmethod
+    def _art_problems(tried: list) -> dict[str, list[str]]:
+        """The teams game-thumbs couldn't show: {"missing" | "wrong" | "unasked": [teams]}. Empty when one
+        league has both; otherwise it's the listing's own league that counts, as in `thumbs.pick`."""
+        leagues: dict[str, dict[str, set]] = {}
+        for league, team, _, answer in tried:
+            leagues.setdefault(league, {}).setdefault(team, set()).add(answer)
+        if not leagues or any(all("ok" in a for a in teams.values()) for teams in leagues.values()):
+            return {}
+        out: dict[str, list[str]] = {}
+        for team, answers in next(iter(leagues.values())).items():
+            if "ok" not in answers:
+                kind = "unasked" if None in answers else "missing" if "missing" in answers else "wrong"
+                out.setdefault(kind, []).append(team)
+        return out
+
     def _art(self, x, c):
+        bad = self._art_problems(x.get("tried") or [])
+        matchup, league = ("Matchup artwork from game-thumbs", ""), "It couldn't show both teams."
+        if gone := bad.get("missing"):
+            both = len(gone) > 1
+            matchup = (f"Matchup artwork from game-thumbs, missing {'both teams' if both else 'one team'}",
+                       f"It has no picture for {_join(gone)}, so {'placeholders are' if both else 'a placeholder is'} shown.")
+        elif bad.get("unasked"):
+            matchup = (matchup[0], f"It hasn't answered yet whether it knows {_join(bad['unasked'])}.")
+        if bad.get("wrong"):
+            league = f"The matchup would have shown the wrong team for {_join(bad['wrong'])}."
         text, why = {
-            "matchup": ("Picture of both teams from game-thumbs", ""),
-            "league": ("League picture from game-thumbs",
-                       "It couldn't show both teams." if x.get("teams") else "There are no two teams to show."),
+            "matchup": matchup,
+            "league": ("League artwork from game-thumbs", league if x.get("teams") else "There are no two teams to show."),
             "own": (f"From the {self.type} format's artwork address", ""),
-            "source": ("The picture it already had", f"The {self.type} format's artwork had nothing for this listing."),
-            "none": ("No picture", ""),
+            "source": ("The source's artwork", f"The {self.type} format's artwork had nothing for this listing."),
+            "none": ("No artwork", ""),
         }.get(x.get("as"), (RULES["art"].name, RULES["art"].about))
-        if x.get("as") == "matchup" and any(t[3] == "missing" for t in x.get("tried") or []):
-            why = "It doesn't know every name it was asked for."
         return text, why
 
     def _format_category(self, x, c):

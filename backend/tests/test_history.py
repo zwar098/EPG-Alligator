@@ -165,3 +165,22 @@ def test_every_rule_can_be_put_into_words():
         h = History({"_steps": [{"r": rule, "h": ["season"]}], "_out": {}}, sources={}, channels={}, types={})
         assert all(s["label"] and s["text"] for s in h.steps())
         assert history.RULES[rule].setting is None or history.RULES[rule].setting in history.SETTINGS
+
+
+def test_artwork_says_which_team_it_lacks():
+    def told(shown, *tried, teams=("A", "B")):
+        return History({}, sources={}, channels={}, types={})._art({"as": shown, "teams": list(teams), "tried": list(tried)}, {})
+
+    ok, plain = ["nfl", "A", "A", "ok"], ("Matchup artwork from game-thumbs", "")
+    assert told("matchup") == plain  # its own names worked
+    assert told("matchup", ["nfl", "A", "A", "wrong"], ["nfl", "A", "A Bison", "ok"], ["nfl", "B", "B", "ok"]) == plain
+    # Another league has both teams.
+    assert told("matchup", ok, ["nfl", "B", "B", "missing"], ["ufl", "A", "A", "ok"], ["ufl", "B", "B", "ok"]) == plain
+    text, why = told("matchup", ok, ["nfl", "B", "B", "missing"])
+    assert text.endswith("missing one team") and why == "It has no picture for B, so a placeholder is shown."
+    text, why = told("matchup", ["nfl", "A", "A", "missing"], ["nfl", "B", "B", "missing"])
+    assert text.endswith("missing both teams") and "A and B, so placeholders are" in why
+    assert "hasn't answered yet" in told("matchup", ok, ["nfl", "B", "B", None])[1]
+    assert told("league", ok, ["nfl", "B", "B", "wrong"]) == (
+        "League artwork from game-thumbs", "The matchup would have shown the wrong team for B.")
+    assert told("league", teams=())[1] == "There are no two teams to show."
