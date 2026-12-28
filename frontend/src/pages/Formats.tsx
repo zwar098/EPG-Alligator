@@ -415,7 +415,7 @@ const SPORT_NAMES: Record<FormatStyles["sport_naming"], string> = { viewer: "US 
 const MATCHUPS: Record<FormatStyles["matchup_style"], string> = { listing: "As the listing writes them", sport: "One style per sport" };
 const RANKS: Record<FormatStyles["rank_style"], string> = { hash: "#7 Wake Forest", no: "No. 7 Wake Forest" };
 
-/** How some variables read, and where game-thumbs is, for every type: closed, it says what's chosen. */
+/** How some variables read, and where game-thumbs is, for every type. */
 function NameStyles({ styles, saved, addressOk, set }: { styles: FormatStyles; saved: FormatStyles; addressOk: boolean; set: (p: Partial<FormatStyles>) => void }) {
   const { hash } = useLocation();
   const edited = (["sport_naming", "matchup_style", "rank_style", "gamethumbs_base_url"] as const).some((k) => styles[k] !== saved[k]);
@@ -423,11 +423,8 @@ function NameStyles({ styles, saved, addressOk, set }: { styles: FormatStyles; s
   return (
     <details className="panel name-styles" id="names" open={hash === "#names" || undefined}>
       <summary>
-        <h3>Names, matchups and game-thumbs</h3>
+        <h3>Format settings</h3>
         {edited && <span className="dirty-dot" title="Unsaved changes" aria-label="Unsaved changes" />}
-        <span className="muted small">
-          {styles.sport_naming === "viewer" ? "Soccer, US names" : "Soccer, local names"} · {MATCHUPS[styles.matchup_style]} · {RANKS[styles.rank_style]} · {styles.gamethumbs_base_url.trim() ? "game-thumbs address set" : "no game-thumbs address"}
-        </span>
       </summary>
       <p className="muted small">These apply to every content type. The preview shows your choices before you save.</p>
       <div className="grid-3">

@@ -753,14 +753,14 @@ Variables, listed under these headers on the Formats page (`VARIABLE_GROUPS`):
   only the Artwork URL takes them: players show the title, subtitle and description as text,
   and a programme's only picture is its `<icon>`.
 
-`sport` and `league_title` follow Formats › Names and matchups › Soccer or football: **US
+`sport` and `league_title` follow Formats › Format settings › Soccer or football: **US
 names** (default) says "Soccer" everywhere; **Local names** says
 "Football" for a soccer league outside the US and Canada and for competitions with no single
 home country (Champions League, World Cup, internationals), so "English Premier League Football" but
 still "MLS Soccer". Every other sport reads the same either way, and a listing with no league
 keeps "Soccer".
 
-`matchup` follows Formats › Names and matchups: by default as the listing writes it
+`matchup` follows Formats › Format settings: by default as the listing writes it
 ("Lakers at Celtics", "Arsenal v Chelsea", "UConn vs. Illinois"; "@" becomes "at"), or one
 style per sport (home first with "v" for soccer, rugby and cricket, "Away at Home" otherwise).
 With Sport naming set to where the league plays, one style per sport follows the league's
@@ -996,8 +996,7 @@ Descriptions and the source's own text are left as they are.
 
 ### Game-thumbs
 
-Set the **game-thumbs address** once on the Formats page, in the box at the top (Names, matchups and
-game-thumbs); it applies to every format. Everything in that box is a setting (`STYLE_KEYS` in
+Set the **game-thumbs address** once on the Formats page, in the box at the top (Format settings); it applies to every format. Everything in that box is a setting (`STYLE_KEYS` in
 `api/formats.py`), saved and previewed with the formats.
 
 Each of the five types below has a switch, **Use game-thumbs** (`thumbs` on the type). Off, neither its URL
@@ -1033,7 +1032,7 @@ Games, Events, Game Replays, Event Replays and Classics build their artwork with
 - `{thumb_path}` is `league/team/team` for a matchup, the teams in the order `{matchup}` names
   them, since game-thumbs puts the first on the left: "Drake at Michigan State" has Drake on the
   left, "Texas vs. Georgia" and "Arsenal v Chelsea" the home team (`SportsInfo.home_named_first`,
-  following Formats › Names and matchups). Checked with game-thumbs (below), or
+  following Formats › Format settings). Checked with game-thumbs (below), or
   just `league` (the league's own picture, such as the NCAA volleyball badge) when the teams
   aren't known yet ("Teams TBA"), or when game-thumbs would show a wrong team.
 - A programme with neither gets no game-thumbs URL. With "Use the source's artwork" on, it
@@ -1250,7 +1249,7 @@ build, so a wrong call is fixed with a rule, not a per-airing override.
 **College rankings** (`sportsdata/ranks.py`, the build's "Looking up college rankings" stage)
 give `{away_rank}` / `{home_rank}` (bare numbers), `{left_rank}` / `{right_rank}` (the same, by
 where the artwork shows the team: `#{left_rank}@tl,#{right_rank}@tr`), `{away_team_ranked}` / `{home_team_ranked}`
-("#7 Wake Forest", or "No. 7 Wake Forest" with Formats › Names and matchups › Ranks) and `{matchup_ranked}` (the
+("#7 Wake Forest", or "No. 7 Wake Forest" with Formats › Format settings › Ranks) and `{matchup_ranked}` (the
 matchup in the chosen matchup style with ranked names). An unranked team's rank is empty and its
 ranked name is its plain name. Each sport's ranks come from one poll, never mixed, so two teams
 never share a rank (`espn.choose_poll`, from `{path}/rankings`, cached 6 hours): football the
