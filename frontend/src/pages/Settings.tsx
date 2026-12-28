@@ -31,7 +31,7 @@ export default function Settings() {
   const all = { settings: settings.data, onSaved: settings.setData };
   return (
     <UnsavedContext.Provider value={report}>
-      <PageHeader title="Settings" subtitle="Each section saves on its own." />
+      <PageHeader title="Settings" subtitle="Each section has its own Save button. Changes apply only after you press it." />
       <nav className="settings-nav" aria-label="Sections">
         {SECTIONS.map(([id, title]) => (
           <Link key={id} className="btn" to={`#${id}`}>{title}</Link>
