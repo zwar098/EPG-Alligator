@@ -669,7 +669,10 @@ Games title pattern, or it names two teams of a league. It then goes, first matc
    showing's own day and year), unless ESPN dated the replay (`_espn_dated`: a replay that
    evening). Then a season ("EFL 15/16", "SPFL 2017/18", "99-00") or single year in the title or subtitle, or
    "from 2016" in the description, is used. With no
-   date, a Classics word ("All-Time", "Retro", "Greatest") or category ("Classic sport event").
+   date, a Classics word ("All-Time", "Retro", "Greatest") or category. EPG Guru gives "Classic sport
+   event" to any replay, this week's included, so that one also needs a description of an old game
+   ("Relive …", "a classic match", "the 2019 play-off final") that names no recent year. Without one
+   the listing is a replay, and is marked Repeat.
    A show's first air date never makes it a classic.
 3. **Events** for a fight (UFC, PFL, boxing): a card is many fights, not one matchup.
 4. **Games** for two sides named, "Teams TBA", or a league's game broadcast ("NBA Basketball",

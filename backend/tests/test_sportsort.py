@@ -45,7 +45,7 @@ def kind(fm, title, sub=None, cats=("Sports",), start=DEC, **extra):
     ("College Football", "Teams TBA", ["Sports"], GAMES),
     ("NBA Basketball", None, ["Sports"], GAMES),  # a game broadcast, teams not listed yet
     ("PL Retro", "Arsenal v Spurs", ["Sports"], CLASSICS),  # no date: the Classics word decides
-    ("Poker Night in America", None, ["Classic sport event"], CLASSICS),
+    ("Poker Night in America", None, ["Classic sport event"], EVENT_REPLAYS),  # some give it to any replay
 ])
 def test_sorting(fm, title, sub, cats, expected):
     assert kind(fm, title, sub, cats) == expected
@@ -119,6 +119,34 @@ def test_replays(fm):
     assert kind(fm, "NFL Football", "Bills at Chiefs", previously_shown=True, original_air_date="2001-10-12") == CLASSICS
     t, why = fm.classify_why({**d, "previously_shown": True}, DEC)
     assert t["id"] == GAME_REPLAYS and "Repeat" in why
+
+
+CLASSIC_EVENT = ["Sports", "Sports event", "Classic Sport Event"]
+
+
+@pytest.mark.parametrize("sub, desc, expected", [
+    ("3rd Test, Day 3: Australia v New Zealand", "Test match cricket action from Australia.", GAME_REPLAYS),
+    ("Final: Aston Villa v Derby County", "A chance to relive a classic match from years gone by.", CLASSICS),
+    ("Final: Aston Villa v Derby County", "Here, the 2019 play-off final between the two.", CLASSICS),
+    ("Man City v Tottenham", "It was a classic at the Etihad with seven goals.", CLASSICS),
+    ("Man City v Tottenham", "Relive the 2026 final.", GAME_REPLAYS),  # a recent year
+    ("Charlton v Sunderland", "The sides met in the play-off final back in 1998.", GAME_REPLAYS),  # another game's year
+    ("Mexico City Grand Prix", "It's lights out in Mexico City.", EVENT_REPLAYS),
+])
+def test_classic_sport_event_alone_isnt_a_classic(fm, sub, desc, expected):
+    assert kind(fm, "Sport", sub, CLASSIC_EVENT, desc=desc) == expected
+    assert kind(fm, "Sport", sub, CLASSIC_EVENT, desc=desc, previously_shown=True) == expected
+
+
+def test_classic_sport_event_with_a_date_or_live(fm):
+    assert kind(fm, "NFL Football", "Bills at Chiefs", CLASSIC_EVENT, original_air_date="2001-10-12") == CLASSICS
+    assert kind(fm, "NFL Football", "Bills at Chiefs", CLASSIC_EVENT, is_live=True) == GAMES
+
+
+def test_your_own_classics_category_is_enough():
+    fmts = normalize_formats(None)
+    next(t for t in fmts["types"] if t["id"] == CLASSICS)["rules"]["categories"] = ["Old games"]
+    assert kind(Formatter(normalize_formats(fmts), "America/New_York"), "NFL Football", "Bills at Chiefs", ["Old games"]) == CLASSICS
 
 
 def test_classics_switched_off():

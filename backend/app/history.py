@@ -80,7 +80,7 @@ RULES: dict[str, Rule] = {
     "simulcast": Rule("New or Live copied from another channel", "The same broadcast is on another channel, which marks it.", "rules"),
     "dated_game": Rule("Marked Repeat by the event's date", "The source dates the event before this day.", "rules"),
     "aired_earlier": Rule("Marked Repeat: the game aired earlier", "The same teams were on not long before.", "rules"),
-    "classic": Rule("Marked Repeat: a classic", "A game from past seasons is a repeat.", "rules"),
+    "classic": Rule("Marked Repeat: a classic", "A game from past seasons, or with a category for replays, is a repeat.", "rules"),
     "ranks": Rule("Rankings looked up", "ESPN has a poll ranking for at least one of the teams.", "rules"),
     # ---- formatting
     "sorted": Rule("Content type chosen", "The type decides which format is used.", "formats"),
@@ -121,7 +121,6 @@ SAID = {
     "live_title": ("Added: the title starts with “Live”", ""),
     "espn_joined": ("Added: the game is already under way", "ESPN has it in progress, and the source calls the listing New."),
     "desc_dated": ("Added: the description says when it's from", ""),
-    "classic": ("Added: a game from a past season", ""),
     "guess_title": ("Taken from the same title elsewhere in the guide", ""),
     "guess_known": ("Taken from the well-known shows list", ""),
     "guess_sports_channel": ("Sports, as it's on a sports channel", "Nearly everything else on this channel is sport."),
@@ -452,6 +451,11 @@ class History:
 
     def _aired_earlier(self, x, c):
         return "Added: the game aired earlier", f"The same teams were on {self.airings(x.get('from'))}."
+
+    def _classic(self, x, c):
+        if x.get("category"):
+            return "Added: a replay by its category", f"“{x['category']}” is given to replays."
+        return "Added: a game from a past season", ""
 
     def _first_aired(self, x, c):
         return f"Added: it first aired {self.day(x.get('aired'))}", "No source calls the episode New."

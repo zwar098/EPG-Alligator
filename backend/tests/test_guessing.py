@@ -191,7 +191,7 @@ def test_description_genres_sort_into_types():
     assert tid("x (Crime drama, Action, Thriller)") == "series"
     assert tid("x (Game show, Comedy)") == "series"
     assert tid("x (Anthology)") == "sports_shows"  # Plays of the Month, SC
-    assert tid("x (Classic sport event, Football)") == "sports_classics"
+    assert tid("Relive the final. (Classic sport event, Football)") == "sports_classics"
     assert tid("x (Consumer)") == "other"
     assert tid("x (family) - 2023-06-05") == "kids"
 

@@ -607,8 +607,9 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         elif i in reaired:
             data = flag(i, "aired_earlier", reaired[i], why)
             flagged["re-aired games"] += 1
-        elif uses("classic", data) and types[i] == sportsort.CLASSICS and (got := flags.classic_repeat(data)):
-            data = flag(i, "classic", got, why)
+        elif uses("classic", data) and types[i] in (sportsort.CLASSICS, *sportsort.REPLAYS) \
+                and (got := flags.classic_repeat(data)):
+            data = flag(i, "classic", got, why, category=types[i] != sportsort.CLASSICS and sportsort.replay_category(data))
             flagged["classics"] += 1
         if why:
             ready[i] = (ch, number, mp, data, {**prov, **why})

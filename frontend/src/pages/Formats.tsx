@@ -655,7 +655,9 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
                 type.id === GAMES
                   ? "Comma separated, not case sensitive. A category here, or in any other sports type, makes a listing sport; it's then sorted. These don't make it a Game: two sides named do."
                   : isSports
-                    ? "Comma separated, not case sensitive. Also makes a listing sport."
+                    ? `Comma separated, not case sensitive. Also makes a listing sport.${
+                        type.id === CLASSICS ? " “Classic sport event” also needs a description of an old game, as some sources give it to any replay." : ""
+                      }`
                     : "Comma separated, not case sensitive. Compared with each listing's categories."
               }
             >

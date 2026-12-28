@@ -8,7 +8,8 @@ pattern, or names two teams and a league. It then goes, first match wins, to:
 2. Classics: a game or event (two sides, a fight, or an Events word or category) played at least
    N seasons ago (a setting on Classics, 2: before last season), by the date the replay check
    found (or the source gave). When no date is known: a Classics word ("All-Time", "Retro") or
-   category ("Classic sport event").
+   category; "Classic sport event" only with a description that speaks of an old game too, since
+   some sources give it to any replay (this week's Test cricket).
 3. Events: a fight (UFC, PFL, boxing): a card is many fights, not one matchup.
 4. Games: two sides named ("Texans at Steelers", "Hull KR v St Helens").
 5. Events: an Events word ("Grand Prix", "Qualifying") or category ("Sports event", "Golf").
@@ -18,8 +19,8 @@ A Game or Event that is too short to be the whole thing (Games 60 minutes or les
 each a setting on its type) is highlights or a condensed replay: a Sports Show. A listing
 marked live or new never is. Classics keep their short packages ("PL Greatest", 15 minutes).
 
-A Game or Event marked Repeat (by its source, the ESPN replay check or its first-aired date) and
-not Live or New is a Game Replay or an Event Replay. With Classics switched off (a setting on
+A Game or Event marked Repeat (by its source, the ESPN replay check or its first-aired date), or
+with the category "Classic sport event", and not Live or New is a Game Replay or an Event Replay. With Classics switched off (a setting on
 Classics), classics are replays too, flagged or not.
 
 "Last season" follows the league: leagues playing within a calendar year (MLB, MLS, WNBA, CFL,
@@ -37,6 +38,7 @@ from .sports import _COMBAT, TOURNAMENT_LEAGUES, _find_league, parse_sports
 
 GAMES, EVENTS, CLASSICS, SHOWS = "sports", "sports_events", "sports_classics", "sports_shows"
 GAME_REPLAYS, EVENT_REPLAYS = "sports_game_replays", "sports_event_replays"
+REPLAYS = (GAME_REPLAYS, EVENT_REPLAYS)
 SPORTS_TYPES = (GAMES, EVENTS, GAME_REPLAYS, EVENT_REPLAYS, CLASSICS, SHOWS)  # as the Formats page lists them
 CLASSIC_SEASONS = 2  # a classic was played at least this many seasons ago: before last season
 
@@ -70,6 +72,13 @@ EVENT_WORDS = [
 # "Anthology": what Gracenote calls highlight packages ("Plays of the Month", "SC").
 SHOW_CATEGORIES = ["sports non-event", "sports talk", "anthology"]
 CLASSIC_CATEGORIES = ["classic sport event", "classic sports event"]
+# What a description says of an old game: "Relive Man City and Tottenham's quarter-final", "a classic
+# match from years gone by", "the 2019 play-off final".
+_OLD_GAME = re.compile(
+    r"\b(?:reliv(?:e|ing)|revisit(?:s|ing)?|look(?:s|ing)? back (?:at|on)|(?:years|days) gone by|from the archives?|"
+    r"(?:it )?was a classic|classic (?:match|game|encounter|clash|contest|final|bout|fight|race|meeting|tie|test))\b", re.I)
+_YEARS_GAME = re.compile(
+    r"\bthe ((?:19[5-9]|20[0-3])\d) (?:[\w'’-]+ ){0,4}(?:final|semi-?final|quarter-?final|match|game|race|grand prix|tournament)s?\b", re.I)
 EVENT_CATEGORIES = [
     "sports event", "golf", "motorsports", "motorsport", "racing", "auto racing", "horse racing", "boxing", "mma",
     "wrestling", "cycling", "athletics", "track and field", "skiing", "biathlon", "darts", "snooker", "poker",
@@ -208,6 +217,19 @@ def is_old(d: dict, start: int | None, league: str | None, seasons: int = CLASSI
     return year <= current - seasons
 
 
+def says_old(desc: str | None, newest: int) -> bool:
+    """Whether a description speaks of an old game, and of no year after `newest`."""
+    desc = desc or ""
+    if any(int(y) > newest for y in _YEAR.findall(desc)):
+        return False
+    return bool(_OLD_GAME.search(desc) or _YEARS_GAME.search(desc))
+
+
+def replay_category(d: dict) -> str | None:
+    """The category that says a listing is a replay, of an old game or only of last night's."""
+    return next((c for x in d.get("categories") or [] if (c := x.lower()) in CLASSIC_CATEGORIES), None)
+
+
 def classic_rules(rules: dict | None) -> tuple[bool, int]:
     """Classics' switch and age from its rules: (on, seasons)."""
     rules = rules or {}
@@ -268,8 +290,11 @@ class SportsSorter:
         if limit and 0 < minutes <= limit and not fresh and not want:
             what = "highlights or a condensed replay" if tid == GAMES else "highlights"
             return SHOWS, f"{minutes} min: {what}, not the whole {'game' if tid == GAMES else 'event'}"
-        if tid in (GAMES, EVENTS) and d.get("previously_shown") and not fresh:
-            return replays, f"marked Repeat; {why}"
+        if tid in (GAMES, EVENTS) and not fresh:
+            if d.get("previously_shown"):
+                return replays, f"marked Repeat; {why}"
+            if c := replay_category(d):
+                return replays, f"a replay by its category “{c}”; {why}"
         return tid, why
 
     def _sort(self, d: dict, start: int | None, minutes: int = 0, want: str | None = None) -> tuple[str, str, bool]:
@@ -320,8 +345,11 @@ class SportsSorter:
         if old is None:
             if w := word(CLASSICS):
                 return CLASSICS, f"“{w}” in the title", game
-            if c := cat(CLASSICS):
-                return CLASSICS, f"category “{c}”", game
+            newest = season_of(showing_day(start, self.tz), info.league) - self.classic_seasons
+            told = says_old(d.get("desc"), newest)
+            for c in sorted(cats & self.cats[CLASSICS]):
+                if told or c not in CLASSIC_CATEGORIES:
+                    return CLASSICS, f"category “{c}”" + (", and its description is of an old game" if told else ""), game
         if want:
             return want, "your fix", game
         if info.league in _COMBAT:

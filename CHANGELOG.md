@@ -6,6 +6,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Fixed
+
+- Recent replays are no longer taken for Classics because a source calls them "Classic sport event", which some give to any
+  replay. Without a date, that category now needs a description of an old game too; otherwise the listing is a replay.
+
 ## [0.7.0] - 2026-12-28
 
 A clearer app: a regrouped Settings page, one way of saving everywhere, plainer wording, and fixes from a full check of the app.

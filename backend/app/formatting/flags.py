@@ -29,7 +29,8 @@ Games and events (not shows), when the sources give no flag:
   is a repeat (NFL Network's replay of Eagles at Cowboys, played 11-26).
 - **Aired earlier** (`reaired_games`): a game that aired up to 12 hours earlier, on any channel, is
   a repeat (TSN 2's four airings of one NLL game in a night; the first stays as it is).
-- **Classics** (`classic_repeat`): a game from seasons ago is a repeat.
+- **Classics** (`classic_repeat`): a game from seasons ago is a repeat, and so is one with the category
+  "Classic sport event".
 """
 
 from __future__ import annotations
@@ -327,7 +328,8 @@ def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool],
 
 
 def classic_repeat(d: dict) -> tuple[dict, list[str]] | None:
-    """A classic (a game or event from seasons ago) not marked Live, New or Repeat, marked Repeat."""
+    """A classic (a game or event from seasons ago), or a replay by its category, not marked Live,
+    New or Repeat: marked Repeat."""
     return _repeat(d) if _unflagged(d) else None
 
 

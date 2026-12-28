@@ -323,14 +323,16 @@ def explain(values: dict) -> dict[str, dict]:
     ago = f"{seasons_ago} or more seasons ago" if seasons_ago != 1 else "last season or earlier"
     sorting = [
         "Sports Shows, by its words or categories.",
-        f"Classics: a game or event played {ago}, or without a date, by its words or categories."
+        f"Classics: a game or event played {ago}, or without a date, by its words or categories. The category "
+        "“Classic sport event” needs a description of an old game too."
         + ("" if classics_on else " Classics is off, so these go to Game Replays or Event Replays."),
         "Events, for a fight card.",
         "Games: two sides, teams not known yet, or a league's broadcast.",
         "Events, by its words or categories.",
         "Sports Shows, for anything left.",
         "Then a Game or Event no longer than its type's highlights limit becomes a Sports Show, unless it's marked Live or New.",
-        "Last, a Game or Event marked Repeat, and not Live or New, becomes a Game Replay or Event Replay.",
+        "Last, a Game or Event marked Repeat or with the category “Classic sport event”, and not Live or New, becomes a Game "
+        "Replay or Event Replay.",
     ]
     years = values.get("new_film_years", 1)
     ads = (types.get("other") or {}).get("rules", {}).get("categories") or []
@@ -498,6 +500,7 @@ def explain(values: dict) -> dict[str, dict]:
             unflagged,
             f"A classic is a game from at least {seasons} seasons ago, or one with a Classics word or category. All of that is "
             "on the Formats page.",
+            "A Game Replay or Event Replay with the category “Classic sport event” is marked too.",
         ],),
         # ---- formatting
         "ranks": ([

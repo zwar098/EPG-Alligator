@@ -201,3 +201,12 @@ def test_a_formats_link_opens_the_listings_type():
     assert history.setting("template", "sports_classics")["to"] == "/formats#sports_classics"
     assert history.setting("template")["to"] == "/formats"  # the Rules page's, about no one listing
     assert history.setting("merged", "series")["to"] == "/settings#merging"
+
+
+def test_a_replay_by_its_category_says_so():
+    said = [next(s for s in history.History({"_steps": [{"r": "classic", "c": {"previously_shown": [None, True]}, **x}]},
+                            sources={}, types={}, tz="UTC", channels={}, espn_reasons={}, start=0).steps()
+                 if s["rule"] == "classic")
+            for x in ({}, {"x": {"category": "classic sport event"}})]
+    assert said[0]["text"] == "Added: a game from a past season"
+    assert said[1]["text"] == "Added: a replay by its category" and "classic sport event" in said[1]["note"]
