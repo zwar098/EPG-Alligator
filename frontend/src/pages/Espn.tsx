@@ -183,6 +183,7 @@ export default function Espn() {
               <th>Listing</th>
               <th style={{ width: 210 }}>When</th>
               <th>{filter === "unchanged" ? "Why nothing changed" : "What changed"}</th>
+              <th aria-label="Details" />
             </tr>
           </thead>
           <tbody>
@@ -202,6 +203,7 @@ export default function Espn() {
                     <td>
                       <ChangeBadges badges={unique(row.listings.flatMap((l) => changeBadges(l)))} />
                     </td>
+                    <td />
                   </tr>
                   {open.has(row.key) &&
                     row.listings.map((l) => <ListingRow key={l.id} l={l} sub showGame={filter !== "unchanged"} onOpen={setDetail} />)}
@@ -281,12 +283,20 @@ function ListingRow({ l, sub, showGame, onOpen }: { l: EspnListing; sub?: boolea
   return (
     <tr className={`espn-row ${sub ? "espn-sub" : ""}`} onClick={() => onOpen(l.id)} title="Show the listing's details">
       {showGame && <td>{!sub && <Game game={l.game} />}</td>}
-      <td>{sub ? <span className="muted small">{l.sub_title || l.title}</span> : <Listing l={l} />}</td>
+      <td>
+        <Listing l={l} />
+      </td>
       <td>
         <When l={l} />
       </td>
       <td>
         <Changes l={l} brief={sub} />
+      </td>
+      <td className="espn-view">
+        {/* The click reaches the row, which opens the listing. */}
+        <button type="button" className="link-btn small nowrap" aria-label={`View listing: ${l.sub_title || l.title}, ${fmtShortDate(l.start)}, ${fmtTime(l.start)}`}>
+          <span className="espn-view-words">View listing </span>›
+        </button>
       </td>
     </tr>
   );

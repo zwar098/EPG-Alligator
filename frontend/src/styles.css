@@ -347,6 +347,14 @@ textarea { resize: vertical; }
 .espn-row:hover td, .espn-group:hover td { background: var(--panel-2); }
 .espn-sub td { background: var(--bg-2); }
 .espn-sub td:first-child { padding-left: 28px; }
+.espn-view { text-align: right; }
+.espn-row:hover .espn-view .link-btn { text-decoration: underline; }
+@media (max-width: 700px) { /* only the arrow, kept in sight as the table scrolls sideways */
+  .espn-view { position: sticky; right: 0; background: var(--panel); }
+  .espn-table td.espn-view { padding: 6px 4px; vertical-align: middle; }
+  .espn-view-words { display: none; }
+  .espn-view .link-btn { font-size: 20px; padding: 4px 8px; }
+}
 .espn-airings { display: block; margin-top: 4px; text-align: left; font-size: 12px; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .var-values { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }

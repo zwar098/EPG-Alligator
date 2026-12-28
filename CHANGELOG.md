@@ -8,6 +8,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
+- **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,
+  and each airing of a game shows its full title.
 - **Clearer wording** across the app: shorter descriptions, box titles that say what was counted (the ESPN page's
   "College games" is now "College leagues added"), and one word for each thing ("listing", "Rebuild guide",
   "outdated"). Nothing about how the app works changed.
