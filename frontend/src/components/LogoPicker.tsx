@@ -265,7 +265,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
           <div>{logoHow(data.current)}</div>
           {data.current.via && (
             <div className="muted small">
-              <span className="logo-mark inline" aria-hidden="true" /> A logo setting chose this one: change it in <Link to="/settings">Settings › Guide</Link>, or pick a logo below.
+              <span className="logo-mark inline" aria-hidden="true" /> A logo setting chose this one: change it in <Link to="/settings#logos">Settings › Logos</Link>, or pick a logo below.
             </div>
           )}
           {data.current.note && <div className="note small">{data.current.note}</div>}
@@ -316,7 +316,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
         </div>
         {!data.has_address && (
           <p className="muted small">
-            An uploaded logo is linked from the guide through this app's address, which isn't set: set it in <Link to="/settings">Settings › Output and auto-assign</Link>.
+            An uploaded logo is linked from the guide through this app's address, which isn't set: set it in <Link to="/settings#dispatcharr">Settings › Dispatcharr</Link>.
           </p>
         )}
       </section>

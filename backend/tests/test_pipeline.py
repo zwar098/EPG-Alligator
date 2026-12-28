@@ -132,6 +132,30 @@ def test_formats_api_and_formatted_output(env):
     pipeline.build()
 
 
+def test_names_and_matchups_are_saved_with_the_formats(env):
+    from app.main import app
+
+    client = TestClient(app)
+    data = client.get("/api/formats").json()
+    formats, before = data["formats"], data["styles"]
+    assert before["rank_style"] == "hash"
+    try:
+        ask = {"formats": formats, "type_id": "other"}
+        # Previewed without being saved.
+        assert client.post("/api/formats/preview", json={**ask, "styles": {"rank_style": "no"}}).status_code == 200
+        assert client.get("/api/formats").json()["styles"] == before
+        # A bad one saves nothing, and only these settings can be saved here.
+        bad = client.put("/api/formats", json={"formats": formats, "styles": {"rank_style": "no", "gamethumbs_base_url": "art"}})
+        assert bad.status_code == 400 and client.get("/api/formats").json()["styles"] == before
+        r = client.put("/api/formats", json={"formats": formats, "styles": {"rank_style": "no", "guide_days": 3}}).json()
+        assert r["styles"] == {**before, "rank_style": "no"}
+        assert client.get("/api/settings").json()["guide_days"] != 3
+        # Left out: kept.
+        assert client.put("/api/formats", json={"formats": formats}).json()["styles"]["rank_style"] == "no"
+    finally:
+        client.put("/api/formats", json={"formats": formats, "styles": before})
+
+
 def test_api_flow(env):
     from app.main import app
 

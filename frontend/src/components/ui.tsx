@@ -1,4 +1,4 @@
-import { MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { MouseEvent as ReactMouseEvent, ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 
@@ -70,6 +70,17 @@ export function useAction() {
 
 // Unsaved changes: closing or reloading the tab asks (the browser's own prompt), and so does
 // following a link elsewhere in the app.
+/** For a page of several forms: each says whether it has unsaved edits, and the page warns once. */
+export const UnsavedContext = createContext<(part: string, dirty: boolean) => void>(() => undefined);
+
+export function useUnsaved(part: string, dirty: boolean) {
+  const report = useContext(UnsavedContext);
+  useEffect(() => {
+    report(part, dirty);
+    return () => report(part, false);
+  }, [report, part, dirty]);
+}
+
 export function useLeaveWarning(dirty: boolean, what: string) {
   useEffect(() => {
     if (!dirty) return;

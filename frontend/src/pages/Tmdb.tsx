@@ -60,7 +60,7 @@ export default function Tmdb() {
       <ErrorNote error={titles.error || action.error || build.error} />
       {settings.data && !enabled && (
         <div className="note">
-          TMDB is turned off, so builds don't look anything up. Turn it on in <Link to="/settings">Settings</Link>.
+          TMDB is turned off, so builds don't look anything up. Turn it on in <Link to="/settings#tmdb">Settings</Link>.
         </div>
       )}
       {changed && !built && <div className="note note-info">Your fixes apply when the guide is next built.</div>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, Source } from "../api";
+import { api, Settings, Source } from "../api";
 import DispatcharrImport from "../components/DispatcharrImport";
 import Outage from "../components/Outage";
 import SourceForm from "../components/SourceForm";
@@ -152,6 +152,7 @@ export default function Sources() {
           </tbody>
         </table>
       </div>
+      <DownloadsAtOnce />
 
       {editing && (
         <Modal title={editing === "new" ? "Add source" : `Edit ${editing.name}`} onClose={() => setEditing(null)}>
@@ -175,5 +176,43 @@ export default function Sources() {
         </Modal>
       )}
     </>
+  );
+}
+
+const MOST_AT_ONCE = 10; // as the server (scheduler.PARALLEL_DOWNLOADS_LIMIT)
+
+/** How many sources "Refresh all sources" downloads together. */
+function DownloadsAtOnce() {
+  const settings = useApi<Settings>("/api/settings");
+  const [typed, setTyped] = useState<string | null>(null); // null: as saved
+  const save = useAction();
+  const saved = settings.data?.max_parallel_downloads;
+  if (saved === undefined) return null;
+  const value = typed ?? String(saved);
+  const n = Number(value);
+  const ok = value.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= MOST_AT_ONCE;
+  const submit = () =>
+    save.run(async () => {
+      settings.setData(await api.put<Settings>("/api/settings", { max_parallel_downloads: n }));
+      setTyped(null);
+    });
+  return (
+    <div className="stack-sm small at-once">
+      <div className="row gap wrap">
+        <label className="row gap">
+          Sources to download at once
+          <input type="number" min={1} max={MOST_AT_ONCE} value={value} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+        <span className="muted">Used by Refresh all sources. Higher uses more bandwidth and disk space.</span>
+        {value !== String(saved) && (
+          <>
+            <button className="btn small" disabled={save.busy} onClick={() => setTyped(null)}>Discard</button>
+            <button className="btn small primary" disabled={save.busy || !ok} onClick={submit}>{save.busy ? "Saving…" : "Save"}</button>
+          </>
+        )}
+      </div>
+      {!ok && <span className="warn-text">Use a whole number from 1 to {MOST_AT_ONCE}.</span>}
+      <ErrorNote error={save.error} />
+    </div>
   );
 }

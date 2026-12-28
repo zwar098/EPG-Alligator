@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { ArtImage, ArtSetup, PreviewResponse } from "../api";
 import TemplateInput from "./TemplateInput";
 import { ErrorNote, Field, Toggle, fmtDateTime } from "./ui";
@@ -40,6 +39,8 @@ export default function ArtBuilder({
   defaultArt,
   onChange,
   baseUrl,
+  baseUrlOk,
+  onBaseUrl,
   preview,
   problems,
 }: {
@@ -49,7 +50,10 @@ export default function ArtBuilder({
   defaultArt: ArtSetup;
   /** Called with an update of the latest draft, so changes made in quick succession all count. */
   onChange: (fn: (v: ArtState) => ArtState) => void;
+  /** The game-thumbs address, the same for every type. */
   baseUrl: string;
+  baseUrlOk: boolean;
+  onBaseUrl: (v: string) => void;
   preview: { data: PreviewResponse | null; busy: boolean; error: string | null };
   /** This type's artwork problems. */
   problems: string[];
@@ -102,15 +106,17 @@ export default function ArtBuilder({
         </div>
       </div>
 
-      {baseUrl ? (
-        <div className="muted small">
-          game-thumbs address: <code>{baseUrl}</code> · <Link to="/settings">change it in Settings</Link>
-        </div>
-      ) : (
-        <div className="note">
-          No game-thumbs address is set, so this artwork is skipped and the sources' own is used. <Link to="/settings">Set it in Settings</Link>.
-        </div>
-      )}
+      <Field
+        label="Game-thumbs address, for every type"
+        hint={
+          baseUrl.trim()
+            ? "It goes into the guide as-is, so use an address your players can reach."
+            : "Without one, this artwork is skipped and the sources' own is used. Use an address your players can reach."
+        }
+      >
+        <input value={baseUrl} spellCheck={false} onChange={(e) => onBaseUrl(e.target.value)} placeholder="http://192.168.1.10:3000" />
+      </Field>
+      {!baseUrlOk && <div className="error-text small">Start the address with http:// or https://</div>}
 
       {art ? (
         <>
@@ -285,7 +291,7 @@ function ArtPreview({ typeName, builder, baseUrl, preview }: {
             ) : (
               <p className="muted small">
                 {!baseUrl
-                  ? "Set the game-thumbs address in Settings to see the artwork."
+                  ? "Set the game-thumbs address above to see the artwork."
                   : builder
                     ? "No game-thumbs artwork for this listing (no league found). The source's artwork is used if “Use the source's artwork” is on."
                     : "The template gives no artwork for this listing."}

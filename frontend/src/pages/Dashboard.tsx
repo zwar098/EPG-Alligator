@@ -119,7 +119,7 @@ export default function Dashboard() {
               <p className="muted small">Auto-assign runs after the next build.</p>
             )
           ) : (
-            <p className="muted small">Auto-assign is off. <Link to="/settings">Turn it on</Link> to link channels in Dispatcharr automatically.</p>
+            <p className="muted small">Auto-assign is off. <Link to="/settings#dispatcharr">Turn it on</Link> to link channels in Dispatcharr automatically.</p>
           )}
         </section>
       </div>

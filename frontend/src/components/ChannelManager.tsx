@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { api, Channel, IgnoredSummary, Mapping, MappingWhy, Source, SourceChannel } from "../api";
+import IgnoredChannels, { ignoredWhy } from "./IgnoredChannels";
 import LogoPicker, { LogoThumb, logoHow } from "./LogoPicker";
 import MatchSettings from "./MatchSettings";
 import { SortHandle, moved, useSortable } from "./Sortable";
@@ -126,15 +126,15 @@ export default function ChannelManager({ compact, autoSync }: { compact?: boolea
           Sync from Dispatcharr
         </button>
       </div>
-      {!compact && <MatchSettings />}
+      {!compact && (
+        <>
+          <MatchSettings />
+          <IgnoredChannels summary={ignored.data} onSaved={() => void Promise.all([channels.reload(), groups.reload(), profiles.reload(), ignored.reload()])} />
+        </>
+      )}
       {note && <div className="note note-ok">{note}</div>}
-      {!!ignored.data?.count && (
-        <div className="muted small">
-          {Object.entries(ignored.data.reasons)
-            .map(([why, n]) => `${n} channel${n === 1 ? "" : "s"} hidden: ${why[0].toLowerCase()}${why.slice(1)}`)
-            .join("; ")}
-          . {compact ? "You can change this later in Settings." : <Link to="/settings">Change in Settings</Link>}
-        </div>
+      {compact && !!ignored.data?.count && (
+        <div className="muted small">{ignoredWhy(ignored.data)}. You can change this later on the Channels page.</div>
       )}
       <ErrorNote error={action.error || channels.error} />
 

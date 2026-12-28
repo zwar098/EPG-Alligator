@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertsInfo, api, Settings } from "../api";
-import { ErrorNote, Field, timeAgo, useAction, useApi } from "./ui";
+import { ErrorNote, Field, timeAgo, useAction, useApi, useUnsaved } from "./ui";
 
 const APPRISE_DOCS = "https://github.com/caronc/apprise/wiki";
 
@@ -20,6 +20,8 @@ export default function NotificationSettings({ settings, onSaved }: { settings: 
   };
   const dirty = urls.trim() !== "" || down !== String(settings.alert_down_hours) ||
     guide !== String(settings.alert_guide_left_hours) || remind !== String(settings.alert_reminder_hours);
+
+  useUnsaved("notifications", dirty);
 
   const save = () =>
     action.run(async () => {

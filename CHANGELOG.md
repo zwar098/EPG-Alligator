@@ -19,6 +19,13 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   same as which source's ("Same title, subtitle and times as …"). **Details used**
   (was "Every detail before formatting") puts the main ones first and says where one came from only when it isn't the
   best source.
+- **Settings** is regrouped and reworded, with links to each section at the top. Everything about Dispatcharr is in one
+  section, and logos have their own. Some settings moved to the page they affect:
+  - Soccer or football (was Sport naming), Matchups and Ranks: the Formats page, under Names and matchups. The preview
+    shows them before you save.
+  - Game-thumbs address: the Formats page, under Artwork.
+  - Sources to download at once: the Sources page.
+  - Ignored channels: the Channels page.
 - **Artwork** in a listing's details opens bigger when you click it.
 - **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,
   and each airing of a game shows its full title.
@@ -32,6 +39,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Fixed
 
+- The Formats page fits the screen on phones.
+- Saving one section of Settings no longer discards unsaved changes in the others, and leaving the page with unsaved
+  changes asks first.
 - Replays of college football games were matched to last year's meeting once the bowls began, giving them the wrong date
   and rankings. The same would have happened to other US sports during their playoffs.
 - Matchup artwork for more college games: College of Charleston, smaller schools such as Western Oregon, and sports ESPN

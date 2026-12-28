@@ -15,6 +15,10 @@ from ..formatting.formats import (ALIASES, ART_VARS, DEFAULT_FORMATS, OPTION_KEY
                                   format_problems, normalize_formats, validate_formats)
 from ..formatting.template import FILTER_HELP, TemplateError
 from ..preview import classified, reading
+from .system import check_settings
+
+# Settings shown on the Formats page, saved with the formats and previewed before that.
+STYLE_KEYS = ("sport_naming", "matchup_style", "rank_style", "gamethumbs_base_url")
 
 router = APIRouter(prefix="/api/formats", dependencies=[Depends(auth.require_user)])
 
@@ -31,12 +35,17 @@ def get_formats(s: Session = Depends(get_session)):
                             for name, group in VARIABLE_GROUPS],
         "filters": FILTER_HELP,
         "options": OPTION_KEYS,
-        "gamethumbs_base_url": values.get("gamethumbs_base_url") or "",
+        "styles": {k: values[k] for k in STYLE_KEYS},
     }
+
+
+def _checked_styles(styles: dict[str, Any] | None) -> dict[str, Any]:
+    return check_settings({k: v for k, v in (styles or {}).items() if k in STYLE_KEYS})
 
 
 class FormatsBody(BaseModel):
     formats: dict[str, Any]
+    styles: dict[str, Any] | None = None  # STYLE_KEYS; those left out stay as they are
 
 
 @router.put("")
@@ -45,10 +54,12 @@ def put_formats(body: FormatsBody, s: Session = Depends(get_session)):
     problems = validate_formats(formats)
     if problems:
         raise HTTPException(400, "; ".join(problems[:10]))
-    settings_store.set_many(s, {"formats": formats})
+    styles = _checked_styles(body.styles)
+    settings_store.set_many(s, {"formats": formats, **styles})
     s.commit()
     scheduler.request_build(delay=2)
-    return {"formats": formats}
+    values = settings_store.get_all(s)
+    return {"formats": formats, "styles": {k: values[k] for k in STYLE_KEYS}}
 
 
 @router.post("/check")
@@ -61,6 +72,7 @@ class PreviewBody(BaseModel):
     formats: dict[str, Any]
     type_id: str
     limit: int = 8
+    styles: dict[str, Any] | None = None  # as edited, not saved yet
 
 
 @router.post("/preview")
@@ -74,8 +86,9 @@ def preview(body: PreviewBody, s: Session = Depends(get_session)):
 def _preview(body: PreviewBody, s: Session) -> dict:
     formats = normalize_formats(body.formats)
     problems = validate_formats(formats)
+    styles = _checked_styles(body.styles)
     try:
-        done = classified(s, settings_store.get_all(s), formats)
+        done = classified(s, {**settings_store.get_all(s), **styles}, formats)
     except (TemplateError, Exception) as exc:  # noqa: BLE001 - a broken draft must not 500
         return {"counts": {}, "samples": [], "problems": problems or [str(exc)]}
 

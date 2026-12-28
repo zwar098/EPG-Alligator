@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, Settings } from "../api";
-import { Choice, ErrorNote, Field, useAction } from "./ui";
+import { Choice, ErrorNote, Field, useAction, useUnsaved } from "./ui";
 
 type Props = { settings: Settings; onSaved: (s: Settings) => void; saveLabel?: string };
 
@@ -13,6 +13,9 @@ export default function DispatcharrForm({ settings, onSaved, saveLabel = "Save" 
   const [tested, setTested] = useState<string | null>(null);
   const test = useAction();
   const save = useAction();
+
+  useUnsaved("connection", url !== settings.dispatcharr_url || mode !== settings.dispatcharr_auth_mode || apiKey !== "" ||
+    username !== settings.dispatcharr_username || password !== "");
 
   const body = {
     dispatcharr_url: url.trim(),
@@ -32,6 +35,10 @@ export default function DispatcharrForm({ settings, onSaved, saveLabel = "Save" 
   const runSave = () =>
     save.run(async () => {
       const s = await api.put<Settings>("/api/settings", body);
+      setUrl(s.dispatcharr_url); // as saved
+      setUsername(s.dispatcharr_username);
+      setApiKey("");
+      setPassword("");
       onSaved(s);
     });
 

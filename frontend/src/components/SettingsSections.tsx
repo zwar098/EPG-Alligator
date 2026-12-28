@@ -7,62 +7,59 @@ import { Choice, Field, Toggle, fmtShortDate, fmtTime } from "./ui";
 
 type Props = { s: Settings; set: (patch: Partial<Settings>) => void; advanced?: boolean };
 
-export function GuideSettings({ s, set, advanced }: Props) {
+export function GuideSettings({ s, set }: Props) {
   return (
     <div className="stack">
-    <div className="grid-2">
-      <Field label="Days of guide data" hint="How far ahead the output reaches (1–21).">
-        <input type="number" min={1} max={21} value={s.guide_days} onChange={(e) => set({ guide_days: Number(e.target.value) })} />
-      </Field>
-      <Field label="Hours of past listings to keep" hint="Lets players show what is already on.">
-        <input type="number" min={0} max={48} value={s.guide_past_hours} onChange={(e) => set({ guide_past_hours: Number(e.target.value) })} />
-      </Field>
-      <Field label="Sync Dispatcharr channels every (minutes)">
-        <input type="number" min={5} value={s.dispatcharr_sync_minutes} onChange={(e) => set({ dispatcharr_sync_minutes: Number(e.target.value) })} />
-      </Field>
-      {advanced && (
-        <Field
-          label="Sources to download at once"
-          hint="How many sources Refresh all sources downloads together (1–10). Higher uses more bandwidth and disk space."
-        >
-          <input type="number" min={1} max={10} value={s.max_parallel_downloads} onChange={(e) => set({ max_parallel_downloads: Number(e.target.value) })} />
+      <div className="grid-3">
+        <Field label="Days ahead" hint="How far ahead the guide reaches (1–21).">
+          <input type="number" min={1} max={21} value={s.guide_days} onChange={(e) => set({ guide_days: Number(e.target.value) })} />
         </Field>
-      )}
+        <Field label="Past hours to keep" hint="Lets players show what is already on.">
+          <input type="number" min={0} max={48} value={s.guide_past_hours} onChange={(e) => set({ guide_past_hours: Number(e.target.value) })} />
+        </Field>
+        <Field label="Time zone" hint="For rebuild times, which day a game counts as, and times in the guide and in alerts. For example, America/New_York.">
+          <input value={s.timezone} onChange={(e) => set({ timezone: e.target.value })} placeholder="UTC" />
+        </Field>
+      </div>
+      <RebuildSchedule s={s} set={set} />
     </div>
-    <RebuildSchedule s={s} set={set} />
-    <Field
-      label="Prefer logos for"
-      hint="Match your player's background. Affects channels set to Automatic; logos you picked don't change."
-    >
-      <select value={s.logo_background} onChange={(e) => set({ logo_background: e.target.value as Settings["logo_background"] })}>
-        <option value="dark">Dark backgrounds</option>
-        <option value="light">Light backgrounds</option>
-      </select>
-    </Field>
-    <Toggle
-      checked={s.logo_stations}
-      onChange={(v) => set({ logo_stations: v })}
-      label="Use local stations' own logos"
-      hint="Shows “ABC 7” instead of the ABC logo for channels with a call sign in the name, like “(WABC)”. Uses the network's logo if none is found."
-    />
-    <Toggle
-      checked={s.logo_fill_iptv}
-      onChange={(v) => set({ logo_fill_iptv: v })}
-      label="Fill in missing logos from iptv-org"
-      hint="Uses iptv-org's logo (a free list, downloaded daily) when none of a channel's sources has one. Pick or upload logos on the Guide or Channels page."
-    />
-    <Toggle
-      checked={s.logo_newest_gracenote}
-      onChange={(v) => set({ logo_newest_gracenote: v })}
-      label="Use the newest Gracenote logos"
-      hint="Replaces outdated Gracenote logos from your sources with the latest version. Logos you picked don't change."
-    />
-    <Toggle
-      checked={s.logo_prefer_iptv}
-      onChange={(v) => set({ logo_prefer_iptv: v })}
-      label="Prefer iptv-org's logos"
-      hint="Uses iptv-org's logo before your sources' logos, except Gracenote ones."
-    />
+  );
+}
+
+export function LogoSettings({ s, set }: Props) {
+  return (
+    <div className="stack">
+      <p className="muted small">For channels set to Automatic. Logos you picked on the Guide or Channels page don't change.</p>
+      <Field label="Prefer logos for" hint="Match your player's background.">
+        <select value={s.logo_background} onChange={(e) => set({ logo_background: e.target.value as Settings["logo_background"] })}>
+          <option value="dark">Dark backgrounds</option>
+          <option value="light">Light backgrounds</option>
+        </select>
+      </Field>
+      <Toggle
+        checked={s.logo_stations}
+        onChange={(v) => set({ logo_stations: v })}
+        label="Use local stations' own logos"
+        hint="Shows “ABC 7” instead of the ABC logo for channels with a call sign in the name, like “(WABC)”. Uses the network's logo if none is found."
+      />
+      <Toggle
+        checked={s.logo_newest_gracenote}
+        onChange={(v) => set({ logo_newest_gracenote: v })}
+        label="Use the newest Gracenote logos"
+        hint="Replaces outdated Gracenote logos from your sources with the latest version."
+      />
+      <Toggle
+        checked={s.logo_fill_iptv}
+        onChange={(v) => set({ logo_fill_iptv: v })}
+        label="Use iptv-org for missing logos"
+        hint="When none of a channel's sources has a logo, uses the one from iptv-org, a free list downloaded daily."
+      />
+      <Toggle
+        checked={s.logo_prefer_iptv}
+        onChange={(v) => set({ logo_prefer_iptv: v })}
+        label="Use iptv-org before your sources"
+        hint="Uses iptv-org's logo even when a source has one, except for Gracenote logos."
+      />
     </div>
   );
 }
@@ -125,7 +122,14 @@ export function cronProblem(expr: string): string | null {
 
 /** What keeps these settings from being saved, if anything (Save is greyed out with it). */
 export function settingsProblem(s: Settings): string | null {
-  return s.build_cron !== undefined ? cronProblem(s.build_cron) : null;
+  return (s.build_cron !== undefined ? cronProblem(s.build_cron) : null) ?? matchingProblem(s);
+}
+
+function matchingProblem(s: Settings): string | null {
+  const from = (v: number, low: number, high: number) => v >= low && v <= high;
+  if (s.title_similarity !== undefined && !from(s.title_similarity, 1, 100)) return "How alike titles must be is from 1 to 100%.";
+  if (s.min_overlap !== undefined && !from(s.min_overlap, 0.01, 1)) return "How much times must overlap is from 1 to 100%.";
+  return null;
 }
 
 function fmtRun(epoch: number): string {
@@ -158,9 +162,19 @@ function RebuildSchedule({ s, set }: Props) {
   const tidy = cronParts(expr).join(" ");
   return (
     <div className="stack-sm">
+      <div className="field">
+        <span className="field-label">Rebuild the guide</span>
+        <div className="row wrap gap">
+          {SCHEDULE_PRESETS.map(([label, value]) => (
+            <button key={value} type="button" className={`btn small${tidy === value ? " active" : ""}`} onClick={() => set({ build_cron: value })}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <Field
-        label="Rebuild schedule (cron)"
-        hint={`Minute, hour, day of the month, month, day of the week, in the guide's time zone (${s.timezone || "UTC"}). Builds also run after source updates.`}
+        label="Or a schedule of your own (cron)"
+        hint={`Minute, hour, day of the month, month, day of the week, in the time zone above (${s.timezone || "UTC"}). The guide also rebuilds after source updates.`}
       >
         <input className="mono" value={expr} spellCheck={false} onChange={(e) => set({ build_cron: e.target.value })} />
       </Field>
@@ -172,18 +186,11 @@ function RebuildSchedule({ s, set }: Props) {
           {checked && checked.next.length > 0 && <> · Next: {checked.next.map(fmtRun).join(", ")}</>}
         </span>
       )}
-      <div className="row wrap gap schedule-presets">
-        {SCHEDULE_PRESETS.map(([label, value]) => (
-          <button key={value} type="button" className={`btn small${tidy === value ? " active" : ""}`} onClick={() => set({ build_cron: value })}>
-            {label}
-          </button>
-        ))}
-      </div>
       <Toggle
         checked={s.skip_build_if_recent}
         onChange={(v) => set({ skip_build_if_recent: v })}
-        label="Skip a scheduled build right after another"
-        hint="Skips a scheduled build if one is running or finished in the last 15 minutes."
+        label="Skip if the guide was just rebuilt"
+        hint="Skips a scheduled rebuild if one is running or finished in the last 15 minutes."
       />
     </div>
   );
@@ -205,13 +212,13 @@ export function MergeSettings({ s, set, advanced }: Props) {
         ]}
       />
       <div className="grid-2">
-        <Field label="Description">
+        <Field label="Which description to use">
           <select value={s.description_strategy} onChange={(e) => set({ description_strategy: e.target.value as Settings["description_strategy"] })}>
             <option value="priority">From the highest-priority source that has one</option>
             <option value="longest">The longest one from any matching source</option>
           </select>
         </Field>
-        <Field label="New / Live / Premiere flags">
+        <Field label="When to mark New, Live or Premiere">
           <select value={s.flag_strategy} onChange={(e) => set({ flag_strategy: e.target.value as Settings["flag_strategy"] })}>
             <option value="any">Set when any matching source sets it</option>
             <option value="priority">Only from the top matching source</option>
@@ -224,44 +231,32 @@ export function MergeSettings({ s, set, advanced }: Props) {
         </p>
       )}
       {advanced && (
-        <div className="grid-2">
-          <Field label="Title similarity (0–100)" hint="How alike two titles must be to count as the same show.">
-            <input type="number" min={0} max={100} value={s.title_similarity} onChange={(e) => set({ title_similarity: Number(e.target.value) })} />
+        <div className="grid-3">
+          <Field label="How alike titles must be (%)" hint="For two listings to count as the same show.">
+            <input type="number" min={1} max={100} value={s.title_similarity} onChange={(e) => set({ title_similarity: Number(e.target.value) })} />
           </Field>
-          <Field label="Minimum time overlap (0–1)" hint="Share of the shorter listing that must overlap.">
-            <input type="number" min={0.1} max={1} step={0.05} value={s.min_overlap} onChange={(e) => set({ min_overlap: Number(e.target.value) })} />
+          <Field label="How much times must overlap (%)" hint="Of the shorter listing.">
+            <input type="number" min={1} max={100} step={5} value={Math.round(s.min_overlap * 100)} onChange={(e) => set({ min_overlap: Number(e.target.value) / 100 })} />
           </Field>
-          <Field label="Smallest gap to fill (minutes)">
+          <Field label="Smallest gap to fill (minutes)" hint="Shorter gaps in the top source stay empty.">
             <input type="number" min={1} value={s.min_gap_fill_minutes} onChange={(e) => set({ min_gap_fill_minutes: Number(e.target.value) })} />
           </Field>
         </div>
       )}
+      {advanced && matchingProblem(s) && <span className="error-text small">{matchingProblem(s)}</span>}
     </div>
   );
 }
 
-export function IgnoreSettings({ s, set }: Props) {
+/** `advanced`: also how often channels sync (Settings, not the wizard). */
+export function AssignSettings({ s, set, advanced }: Props) {
   return (
     <div className="stack">
-      <Toggle
-        checked={s.ignore_teamarr_created}
-        onChange={(v) => set({ ignore_teamarr_created: v })}
-        label="Ignore channels Teamarr created"
-        hint="Teamarr's event channels (tvg_id teamarr-event-…) already get their guide from Teamarr. They're hidden from the channel list, left out of the guide, and never touched by auto-assign."
-      />
-      <Toggle
-        checked={s.ignore_teamarr_guides}
-        onChange={(v) => set({ ignore_teamarr_guides: v })}
-        label="Also ignore channels whose guide comes from Teamarr"
-        hint="For example team channels you made yourself and pointed at Teamarr's EPG in Dispatcharr."
-      />
-    </div>
-  );
-}
-
-export function AssignSettings({ s, set }: Props) {
-  return (
-    <div className="stack">
+      {advanced && (
+        <Field label="Check for channel changes every (minutes)" hint="Picks up channels you add, rename or remove in Dispatcharr. At least 5.">
+          <input type="number" min={5} value={s.dispatcharr_sync_minutes} onChange={(e) => set({ dispatcharr_sync_minutes: Number(e.target.value) })} />
+        </Field>
+      )}
       <Field label="This app's address, as Dispatcharr sees it" hint={<>Dispatcharr downloads the guide from <code>{(s.public_base_url || "…").replace(/\/$/, "")}/epg.xml</code>.</>}>
         <input value={s.public_base_url} onChange={(e) => set({ public_base_url: e.target.value })} placeholder="http://epg-alligator:8080" />
       </Field>

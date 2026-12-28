@@ -91,7 +91,7 @@ export default function TmdbSettings({ s, set }: { s: Settings; set: (patch: Par
       <Toggle
         checked={s.tmdb_prefer_details}
         onChange={(v) => set({ tmdb_prefer_details: v })}
-        label="Use TMDB's details over the sources'"
+        label="Prefer TMDB's details"
         hint="Replaces episode and movie details with TMDB's when there's a match. Off: TMDB only fills in what's missing."
       />
       <p className="muted small">

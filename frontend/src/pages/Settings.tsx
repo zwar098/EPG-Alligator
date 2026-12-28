@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api, Settings as SettingsData } from "../api";
 import { useActivity } from "../components/Activity";
@@ -6,118 +6,82 @@ import { BackupSection } from "../components/Backup";
 import DispatcharrForm from "../components/DispatcharrForm";
 import NotificationSettings from "../components/NotificationSettings";
 import TmdbSettings from "../components/TmdbSettings";
-import { AssignSettings, GuideSettings, IgnoreSettings, MergeSettings, settingsProblem } from "../components/SettingsSections";
-import { ErrorNote, Field, PageHeader, Toggle, timeAgo, useAction, useApi } from "../components/ui";
+import { AssignSettings, GuideSettings, LogoSettings, MergeSettings, settingsProblem } from "../components/SettingsSections";
+import { ErrorNote, Field, PageHeader, Toggle, UnsavedContext, timeAgo, useAction, useApi, useLeaveWarning, useUnsaved } from "../components/ui";
+
+const SECTIONS: [string, string][] = [
+  ["dispatcharr", "Dispatcharr"], ["guide", "Guide"], ["merging", "Merging"], ["logos", "Logos"], ["tmdb", "TMDB"],
+  ["notifications", "Notifications"], ["login", "Login"], ["backup", "Backup"],
+];
 
 export default function Settings() {
   const settings = useApi<SettingsData>("/api/settings");
-  // "/settings#merging", from a listing's history: go to that section once it's there.
-  const { hash } = useLocation();
+  // "/settings#merging", from a listing's history or the links at the top: go to that section once
+  // it's there. The key changes with every click, so the same link works twice.
+  const { hash, key } = useLocation();
   const loaded = !!settings.data;
   useEffect(() => {
     if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [loaded, hash]);
+  }, [loaded, hash, key]);
+  // The parts with edits not saved yet: one warning for all of them.
+  const [unsaved, setUnsaved] = useState<string[]>([]);
+  const report = useCallback((part: string, dirty: boolean) => setUnsaved((now) => (dirty === now.includes(part) ? now : dirty ? [...now, part] : now.filter((p) => p !== part))), []);
+  useLeaveWarning(unsaved.length > 0, "settings");
   if (!settings.data) return <div className="muted">{settings.error ?? "Loading…"}</div>;
+  const all = { settings: settings.data, onSaved: settings.setData };
   return (
-    <>
-      <PageHeader title="Settings" />
+    <UnsavedContext.Provider value={report}>
+      <PageHeader title="Settings" subtitle="Each section saves on its own." />
+      <nav className="settings-nav" aria-label="Sections">
+        {SECTIONS.map(([id, title]) => (
+          <Link key={id} to={`#${id}`}>{title}</Link>
+        ))}
+      </nav>
       <div className="stack-lg settings">
-        <Section title="Dispatcharr">
-          <DispatcharrForm settings={settings.data} onSaved={settings.setData} />
+        <Section id="dispatcharr">
+          <h4>Connection</h4>
+          <DispatcharrForm {...all} saveLabel="Save connection" />
+          <hr />
+          <h4>Channels and guide</h4>
+          <DraftForm part="dispatcharr" {...all} render={(s, set) => <AssignSettings s={s} set={set} advanced />} extra={<AutoAssignNow settings={settings.data} reload={settings.reload} />} />
         </Section>
-        <DraftSection title="Guide" settings={settings.data} onSaved={settings.setData} render={(s, set) => <GuideSettings s={s} set={set} advanced />} />
-        <DraftSection title="Ignored channels" settings={settings.data} onSaved={settings.setData} render={(s, set) => <IgnoreSettings s={s} set={set} />} />
-        <DraftSection id="merging" title="Merging" settings={settings.data} onSaved={settings.setData} render={(s, set) => <MergeSettings s={s} set={set} advanced />} />
-        <DraftSection
-          id="sports"
-          title="Sports, artwork and time"
-          settings={settings.data}
-          onSaved={settings.setData}
-          render={(s, set) => (
-            <div className="stack">
-            <p className="muted small">
-              What ESPN changes, where event notes come from and which sponsors are dropped are on the <Link to="/rules#espn_teams">Rules page</Link>, and so are your names for <Link to="/rules#read_game">leagues and teams</Link>.
-            </p>
-            <Field
-              label="Sport naming ({sport} and {league_title} in Formats)"
-              hint="US names: “English Premier League Soccer”. Local names: “English Premier League Football”. Only affects soccer."
-            >
-              <select value={s.sport_naming} onChange={(e) => set({ sport_naming: e.target.value as SettingsData["sport_naming"] })}>
-                <option value="viewer">US names</option>
-                <option value="league">Local names</option>
-              </select>
-            </Field>
-            <Field
-              label="Matchups ({matchup} in Formats)"
-              hint="As the listing writes them: “Lakers at Celtics”, “Arsenal v Chelsea”. One style per sport: home team first with “v” for soccer, rugby and cricket, “Away at Home” for everything else. With Local names above, US and Canadian soccer leagues also use “Away at Home”."
-            >
-              <select value={s.matchup_style} onChange={(e) => set({ matchup_style: e.target.value as SettingsData["matchup_style"] })}>
-                <option value="listing">As the listing writes them</option>
-                <option value="sport">One style per sport</option>
-              </select>
-            </Field>
-            <Field
-              label="Ranks ({matchup_ranked}, {away_team_ranked}, {home_team_ranked} in Formats)"
-              hint="How a college team's poll rank reads before its name. Football uses the Playoff rankings once they're out and the AP poll before; basketball the AP poll; hockey, volleyball and lacrosse their one poll. {away_rank} and {home_rank} are always just the number, for art badges such as #{away_rank}@tl."
-            >
-              <select value={s.rank_style} onChange={(e) => set({ rank_style: e.target.value as SettingsData["rank_style"] })}>
-                <option value="hash">#7 Wake Forest</option>
-                <option value="no">No. 7 Wake Forest</option>
-              </select>
-            </Field>
-            <div className="grid-2">
-              <Field
-                label="Game-thumbs address"
-                hint={
-                  <>
-                    Optional. Artwork paths in <Link to="/formats">Formats</Link> that don't start with http:// get this put in front. It goes into the guide as-is, so use an address your
-                    players can reach, e.g. <code>http://192.168.1.10:3000</code>.
-                  </>
-                }
-              >
-                <input value={s.gamethumbs_base_url} onChange={(e) => set({ gamethumbs_base_url: e.target.value })} placeholder="http://192.168.1.10:3000" />
-              </Field>
-              <Field label="Time zone" hint="Used when templates show times or dates, e.g. America/New_York.">
-                <input value={s.timezone} onChange={(e) => set({ timezone: e.target.value })} placeholder="UTC" />
-              </Field>
-            </div>
-            </div>
-          )}
-        />
-        <DraftSection id="tmdb" title="TMDB" settings={settings.data} onSaved={settings.setData} render={(s, set) => <TmdbSettings s={s} set={set} />} />
-        <DraftSection
-          title="Output and auto-assign"
-          settings={settings.data}
-          onSaved={settings.setData}
-          render={(s, set) => <AssignSettings s={s} set={set} />}
-          extra={<AutoAssignNow settings={settings.data} reload={settings.reload} />}
-        />
-        <Section title="Notifications">
-          <NotificationSettings settings={settings.data} onSaved={settings.setData} />
+        <Section id="guide">
+          <DraftForm part="guide" {...all} render={(s, set) => <GuideSettings s={s} set={set} />} />
         </Section>
-        <Section title="Login">
+        <Section id="merging">
+          <DraftForm part="merging" {...all} render={(s, set) => <MergeSettings s={s} set={set} advanced />} />
+        </Section>
+        <Section id="logos">
+          <DraftForm part="logos" {...all} render={(s, set) => <LogoSettings s={s} set={set} />} />
+        </Section>
+        <Section id="tmdb">
+          <DraftForm part="tmdb" {...all} render={(s, set) => <TmdbSettings s={s} set={set} />} />
+        </Section>
+        <Section id="notifications">
+          <NotificationSettings {...all} />
+        </Section>
+        <Section id="login">
           <LoginSettings settings={settings.data} onSaved={settings.reload} />
         </Section>
-        <Section title="Backup">
+        <Section id="backup">
           <BackupSection />
         </Section>
       </div>
-    </>
+    </UnsavedContext.Provider>
   );
 }
 
-function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+function Section({ id, children }: { id: string; children: ReactNode }) {
   return (
     <section className="panel" id={id}>
-      <h3>{title}</h3>
+      <h3>{SECTIONS.find(([s]) => s === id)![1]}</h3>
       {children}
     </section>
   );
 }
 
-function DraftSection({ id, title, settings, onSaved, render, extra }: {
-  id?: string;
-  title: string;
+function DraftForm({ part, settings, onSaved, render, extra }: {
+  part: string;
   settings: SettingsData;
   onSaved: (s: SettingsData) => void;
   render: (s: SettingsData, set: (p: Partial<SettingsData>) => void) => ReactNode;
@@ -126,30 +90,37 @@ function DraftSection({ id, title, settings, onSaved, render, extra }: {
   const [draft, setDraft] = useState(settings);
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
-  useEffect(() => setDraft(settings), [settings]);
-  const changed = Object.fromEntries(Object.entries(draft).filter(([k, v]) => !k.startsWith("has_") && k !== "auto_assign_last" && k !== "auto_assign_previous" && settings[k] !== v));
+  // Saving another section brings new settings: this one's own edits stay.
+  const before = useRef(settings);
+  useEffect(() => {
+    const old = before.current;
+    before.current = settings;
+    setDraft((d) => ({ ...settings, ...Object.fromEntries(Object.entries(d).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(old[k]))) }));
+  }, [settings]);
+  const changed = Object.fromEntries(Object.entries(draft).filter(([k, v]) => !k.startsWith("has_") && k !== "auto_assign_last" && k !== "auto_assign_previous" && JSON.stringify(settings[k]) !== JSON.stringify(v)));
   const dirty = Object.keys(changed).length > 0;
+  useUnsaved(part, dirty);
   const save = () =>
     run(async () => {
-      onSaved(await api.put<SettingsData>("/api/settings", changed));
+      const now = await api.put<SettingsData>("/api/settings", changed);
+      setDraft(now); // as saved: a key goes blank again, an address may have been tidied
+      onSaved(now);
       window.dispatchEvent(new Event("epgagg:status"));
       setSaved(true);
       window.setTimeout(() => setSaved(false), 2000);
     });
   return (
-    <Section id={id} title={title}>
-      <div className="stack">
-        {render(draft, (p) => setDraft((d) => ({ ...d, ...p })))}
-        <ErrorNote error={error} />
-        <div className="row gap end">
-          {extra}
-          {saved && <span className="muted small">Saved</span>}
-          <button className="btn primary" disabled={!dirty || busy || settingsProblem(draft) !== null} onClick={save}>
-            Save
-          </button>
-        </div>
+    <div className="stack">
+      {render(draft, (p) => setDraft((d) => ({ ...d, ...p })))}
+      <ErrorNote error={error} />
+      <div className="row gap end">
+        {extra}
+        {saved && <span className="muted small">Saved</span>}
+        <button className="btn primary" disabled={!dirty || busy || settingsProblem(draft) !== null} onClick={save}>
+          Save
+        </button>
       </div>
-    </Section>
+    </div>
   );
 }
 
@@ -215,6 +186,7 @@ function LoginSettings({ settings, onSaved }: { settings: SettingsData; onSaved:
   const [password, setPassword] = useState("");
   const { busy, error, run } = useAction();
   const [done, setDone] = useState(false);
+  useUnsaved("login", enabled !== settings.auth_enabled || (enabled && (password !== "" || username !== (settings.auth_username || "admin"))));
   const save = () =>
     run(async () => {
       await api.post("/api/auth/configure", { enabled, username, password });

@@ -65,7 +65,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
             <button className="link-btn" onClick={next}>Skip for now</button>
           </StepFrame>
         )}
-        {!restoring && step === 2 && <SettingsStep title="Guide window" text="How much guide data to build. You can change this later." settings={settings.data} onSaved={settings.setData} onBack={back} onNext={next} render={(s, set) => <GuideSettings s={s} set={set} />} />}
+        {!restoring && step === 2 && <SettingsStep title="Guide window" text="How much guide data to build, and when. You can change this later." settings={settings.data} onSaved={settings.setData} onBack={back} onNext={next} render={(s, set) => <GuideSettings s={s} set={set} />} />}
         {!restoring && step === 3 && <SourcesStep onBack={back} onNext={next} />}
         {!restoring && step === 4 && (
           <StepFrame title="Choose channels" text="Tick the Dispatcharr channels that should get a guide. Matching source channels are found automatically; click a channel to check or change them." onBack={back} onNext={next} wide>
@@ -129,7 +129,7 @@ function WelcomeStep({ settings, onNext, onRestore }: { settings: Settings; onNe
   };
 
   return (
-    <StepFrame title="Welcome" text="This sets up the app in a few steps: Dispatcharr, guide window, EPG sources, channels and merging. Everything can be changed later in Settings.">
+    <StepFrame title="Welcome" text="This sets up the app in a few steps: Dispatcharr, guide window, EPG sources, channels and merging. Everything can be changed later.">
       <Toggle checked={enabled} onChange={setEnabled} label="Require a login for the web UI" hint="The guide file itself stays reachable without a login so Dispatcharr can read it." />
       {enabled && (
         <div className="grid-3">

@@ -397,8 +397,11 @@ export type FormatsResponse = {
   variable_groups: { name: string; variables: string[]; artwork: boolean }[];
   filters: Record<string, string>;
   options: Record<string, string>;
-  gamethumbs_base_url: string;
+  styles: FormatStyles;
 };
+
+/** Settings on the Formats page, saved with the formats. */
+export type FormatStyles = Pick<Settings, "sport_naming" | "matchup_style" | "rank_style" | "gamethumbs_base_url">;
 
 export type PreviewFields = { title?: string | null; sub_title?: string | null; desc?: string | null; icon?: string | null; categories?: string[] | null };
 

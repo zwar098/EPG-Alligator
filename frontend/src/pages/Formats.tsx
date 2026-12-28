@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { FormatType, Formats as FormatsData, FormatsResponse, PreviewResponse, api } from "../api";
+import { Link, useLocation } from "react-router-dom";
+import { FormatStyles, FormatType, Formats as FormatsData, FormatsResponse, PreviewResponse, api } from "../api";
 import { Badge, ErrorNote, Field, Modal, PageHeader, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { SortHandle, SortSpacer, moved, useSortable } from "../components/Sortable";
@@ -95,20 +95,30 @@ const listUnits = (types: FormatType[]): FormatType[][] => {
 export default function Formats() {
   const server = useApi<FormatsResponse>("/api/formats");
   const [draft, setDraft] = useState<FormatsData | null>(null);
+  const [styles, setStyles] = useState<FormatStyles | null>(null);
   const [activeId, setActiveId] = useState<string>("sports");
   const [confirmReset, setConfirmReset] = useState(false);
   const save = useAction();
   const [savedNote, setSavedNote] = useState(false);
 
   useEffect(() => {
-    if (server.data && !draft) setDraft(clone(server.data.formats));
+    if (server.data && !draft) {
+      setDraft(clone(server.data.formats));
+      setStyles(server.data.styles);
+    }
   }, [server.data, draft]);
 
   // Fresh samples after each build: the preview reads the built guide.
   const [builds, setBuilds] = useState(0);
   useBuildFinished(() => setBuilds((n) => n + 1));
-  const preview = usePreview(draft && server.data ? withSavedArt(draft, server.data.formats) : null, activeId, builds);
-  const dirty = useMemo(() => !!draft && !!server.data && JSON.stringify(draft) !== JSON.stringify(server.data.formats), [draft, server.data]);
+  const savedAddress = server.data?.styles.gamethumbs_base_url ?? "";
+  const address = styles?.gamethumbs_base_url.trim() ?? "";
+  const addressOk = !address || /^https?:\/\/[^/\s]/i.test(address);
+  const preview = usePreview(draft && server.data ? withSavedArt(draft, server.data.formats) : null, styles && { ...styles, gamethumbs_base_url: savedAddress }, activeId, builds);
+  const dirty = useMemo(
+    () => !!draft && !!server.data && (JSON.stringify(draft) !== JSON.stringify(server.data.formats) || JSON.stringify(styles) !== JSON.stringify(server.data.styles)),
+    [draft, styles, server.data],
+  );
   // Types with unsaved edits (rules, templates or artwork), for the dots in the list.
   const editedTypes = useMemo(() => {
     const saved = new Map((server.data?.formats.types ?? []).map((t) => [t.id, JSON.stringify(t)]));
@@ -122,7 +132,7 @@ export default function Formats() {
   const artSaved = artOf(server.data?.formats, activeId);
   const artDraft = artOf(draft, activeId);
   const artChanged = JSON.stringify(artDraft) !== JSON.stringify(artSaved);
-  const artPreview = usePreview(isArt ? draft : null, activeId, builds, 30);
+  const artPreview = usePreview(isArt ? draft : null, styles && { ...styles, gamethumbs_base_url: addressOk ? address : savedAddress }, activeId, builds, 30);
 
   // Problems anywhere in the draft, by type: any of them keeps Save off.
   const check = useCheck(draft);
@@ -141,7 +151,7 @@ export default function Formats() {
     }),
   );
 
-  if (!server.data || !draft) return <div className="muted">{server.error ?? "Loading…"}</div>;
+  if (!server.data || !draft || !styles) return <div className="muted">{server.error ?? "Loading…"}</div>;
   const meta = server.data;
   const active = draft.types.find((t) => t.id === activeId) ?? draft.types[0];
   const typeButton = (t: FormatType) => (
@@ -204,9 +214,10 @@ export default function Formats() {
 
   const submit = () =>
     save.run(async () => {
-      const r = await api.put<{ formats: FormatsData }>("/api/formats", { formats: draft });
-      server.setData({ ...meta, formats: r.formats });
+      const r = await api.put<{ formats: FormatsData; styles: FormatStyles }>("/api/formats", { formats: draft, styles });
+      server.setData({ ...meta, ...r });
       setDraft(clone(r.formats));
+      setStyles(r.styles);
       setSavedNote(true);
       window.setTimeout(() => setSavedNote(false), 2500);
     });
@@ -219,10 +230,10 @@ export default function Formats() {
         actions={
           <>
             {savedNote && <span className="muted small">Saved. The guide is rebuilding.</span>}
-            {dirty && !savedNote && <span className="muted small">{problems.length ? "Fix the problems below to save" : "Unsaved changes"}</span>}
+            {dirty && !savedNote && <span className="muted small">{problems.length || !addressOk ? "Fix the problems below to save" : "Unsaved changes"}</span>}
             <button className="btn" onClick={() => setConfirmReset(true)}>Reset all</button>
-            <button className="btn" disabled={!dirty} onClick={() => setDraft(clone(meta.formats))}>Discard changes</button>
-            <button className="btn primary" disabled={!dirty || save.busy || problems.length > 0} onClick={submit}>
+            <button className="btn" disabled={!dirty} onClick={() => (setDraft(clone(meta.formats)), setStyles(meta.styles))}>Discard changes</button>
+            <button className="btn primary" disabled={!dirty || save.busy || problems.length > 0 || !addressOk} onClick={submit}>
               {save.busy ? "Saving…" : "Save"}
             </button>
           </>
@@ -242,12 +253,15 @@ export default function Formats() {
           </ul>
         </div>
       )}
-      {!meta.gamethumbs_base_url && (
+      {!addressOk && !isArt && <div className="note note-error">The game-thumbs address must start with http:// or https://. <button className="link-btn" onClick={() => setActiveId(GAMES)}>Fix it under Games › Artwork</button></div>}
+      {!savedAddress && (
         <div className="note">
           No game-thumbs address is set, so artwork paths like <code>{"{thumb_path}/thumb.png"}</code> are skipped and the sources' own artwork is used.{" "}
-          <Link to="/settings">Set it in Settings</Link> if you run <a href="https://github.com/sethwv/game-thumbs" target="_blank" rel="noreferrer">game-thumbs</a>.
+          {isArt ? "Set it under Artwork below" : <button className="link-btn" onClick={() => setActiveId(GAMES)}>Set it under Games › Artwork</button>} if you run <a href="https://github.com/sethwv/game-thumbs" target="_blank" rel="noreferrer">game-thumbs</a>.
         </div>
       )}
+
+      <NameStyles styles={styles} saved={meta.styles} set={(p) => setStyles((v) => ({ ...v!, ...p }))} />
 
       <VarCatalogContext.Provider value={{ groups: meta.variable_groups, variables: meta.variables, filters: meta.filters }}>
       <div className="formats">
@@ -297,7 +311,9 @@ export default function Formats() {
                 saved={artSaved}
                 defaultArt={meta.defaults.types.find((t) => t.id === active.id)?.art ?? artSaved.art!}
                 onChange={setArtDraft}
-                baseUrl={meta.gamethumbs_base_url}
+                baseUrl={styles.gamethumbs_base_url}
+                baseUrlOk={addressOk}
+                onBaseUrl={(v) => setStyles((x) => ({ ...x!, gamethumbs_base_url: v }))}
                 preview={artPreview}
                 problems={here.filter((p) => p.field === "artwork").map((p) => p.text)}
               />
@@ -372,6 +388,50 @@ export default function Formats() {
   );
 }
 
+const SPORT_NAMES: Record<FormatStyles["sport_naming"], string> = { viewer: "US names: English Premier League Soccer", league: "Local names: English Premier League Football" };
+const MATCHUPS: Record<FormatStyles["matchup_style"], string> = { listing: "As the listing writes them", sport: "One style per sport" };
+const RANKS: Record<FormatStyles["rank_style"], string> = { hash: "#7 Wake Forest", no: "No. 7 Wake Forest" };
+
+/** How some variables read, in every type: closed, it says what's chosen. */
+function NameStyles({ styles, saved, set }: { styles: FormatStyles; saved: FormatStyles; set: (p: Partial<FormatStyles>) => void }) {
+  const { hash } = useLocation();
+  const edited = (["sport_naming", "matchup_style", "rank_style"] as const).some((k) => styles[k] !== saved[k]);
+  const options = (of: Record<string, string>) => Object.entries(of).map(([k, label]) => <option key={k} value={k}>{label}</option>);
+  return (
+    <details className="panel name-styles" id="names" open={hash === "#names" || undefined}>
+      <summary>
+        <h3>Names and matchups</h3>
+        {edited && <span className="dirty-dot" title="Unsaved changes" aria-label="Unsaved changes" />}
+        <span className="muted small">
+          {styles.sport_naming === "viewer" ? "Soccer, US names" : "Soccer, local names"} · {MATCHUPS[styles.matchup_style]} · {RANKS[styles.rank_style]}
+        </span>
+      </summary>
+      <p className="muted small">How these variables read in every content type. The preview shows your choices before you save.</p>
+      <div className="grid-3">
+        <Field label="Soccer or football" hint="For {sport} and {league_title}. Only affects soccer.">
+          <select value={styles.sport_naming} onChange={(e) => set({ sport_naming: e.target.value as FormatStyles["sport_naming"] })}>{options(SPORT_NAMES)}</select>
+        </Field>
+        <Field
+          label="Matchups"
+          hint={
+            styles.matchup_style === "listing"
+              ? "For {matchup}. “Lakers at Celtics”, “Arsenal v Chelsea”."
+              : `For {matchup}. Home team first with “v” for soccer, rugby and cricket; “Away at Home” for everything else${styles.sport_naming === "league" ? ", and for US and Canadian soccer" : ""}.`
+          }
+        >
+          <select value={styles.matchup_style} onChange={(e) => set({ matchup_style: e.target.value as FormatStyles["matchup_style"] })}>{options(MATCHUPS)}</select>
+        </Field>
+        <Field label="Ranks" hint="For college teams in {matchup_ranked}, {away_team_ranked} and {home_team_ranked}. {away_rank} and {home_rank} are just the number.">
+          <select value={styles.rank_style} onChange={(e) => set({ rank_style: e.target.value as FormatStyles["rank_style"] })}>{options(RANKS)}</select>
+        </Field>
+      </div>
+      <p className="muted small">
+        Your own names for <Link to="/rules#read_game">leagues and teams</Link>, and <Link to="/rules#ranks">where ranks come from</Link>, are on the Rules page.
+      </p>
+    </details>
+  );
+}
+
 type FormatProblem = { type_id: string | null; type: string; field: string | null; message: string; text: string };
 
 // The whole draft checked for problems: cheap (no programmes are read), so it runs on every edit.
@@ -400,12 +460,12 @@ function useCheck(draft: FormatsData | null) {
 const PREVIEWS_KEPT = 60;
 const PREVIEW_KEEP_MS = 10 * 60 * 1000;
 
-function usePreview(draft: FormatsData | null, typeId: string, builds: number, limit = 8) {
+function usePreview(draft: FormatsData | null, styles: FormatStyles | null, typeId: string, builds: number, limit = 8) {
   const [data, setData] = useState<PreviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const formats = draft ? JSON.stringify(draft) : null;
-  const body = formats ? JSON.stringify({ formats: draft, type_id: typeId, limit }) : null;
+  const formats = draft ? JSON.stringify([draft, styles]) : null;
+  const body = formats ? JSON.stringify({ formats: draft, styles, type_id: typeId, limit }) : null;
   const seen = useRef(new Map<string, { r: PreviewResponse; at: number }>());
   const lastFormats = useRef<string | null>(null);
   const seenFor = useRef(builds);
