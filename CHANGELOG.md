@@ -29,7 +29,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - **Saving works the same way on every page.** Settings, Formats, Rules, Sources and Channels keep your changes until
   you press Save, in a bar along the bottom that says what changed, with Discard beside it. One Save covers the whole
   page; on Channels that includes the sources of several channels at once. The login has its own Save.
-- **Artwork** in a listing's details opens bigger when you click it.
+- **Artwork** opens bigger when you click it, in a listing's details and on the Formats page.
 - **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,
   and each airing of a game shows its full title.
 - **Clearer wording** across the app: shorter descriptions, box titles that say what was counted (the ESPN page's

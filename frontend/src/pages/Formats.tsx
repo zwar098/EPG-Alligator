@@ -1,7 +1,7 @@
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FormatStyles, FormatType, Formats as FormatsData, FormatsResponse, PreviewResponse, api } from "../api";
-import { Badge, ErrorNote, Field, Modal, PageHeader, SaveBar, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { Artwork, Badge, ErrorNote, Field, Modal, PageHeader, SaveBar, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { SortHandle, SortSpacer, moved, useSortable } from "../components/Sortable";
 import ArtBuilder, { ArtState } from "../components/ArtBuilder";
@@ -520,7 +520,7 @@ function usePreview(draft: FormatsData | null, styles: FormatStyles | null, type
 function SampleFields({ f, showIcon }: { f: PreviewResponse["samples"][number]["before"]; showIcon?: boolean }) {
   return (
     <div className="sample-fields">
-      {showIcon && f.icon && <img src={f.icon} alt="" className="sample-icon" loading="lazy" />}
+      {showIcon && f.icon && <Artwork src={f.icon} className="sample-icon" />}
       <strong>{f.title || <span className="muted">no title</span>}</strong>
       {f.sub_title && <div>{f.sub_title}</div>}
       {f.desc && <div className="muted small clamp">{f.desc}</div>}

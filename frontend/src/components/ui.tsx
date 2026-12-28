@@ -270,7 +270,8 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 }
 
 /** A picture that opens bigger when clicked; a click anywhere or Escape closes it again. */
-export function Artwork({ src, className }: { src: string; className?: string }) {
+/** `hidden`: not loaded yet, or it couldn't be. */
+export function Artwork({ src, className, hidden, onLoad, onError }: { src: string; className?: string; hidden?: boolean; onLoad?: () => void; onError?: () => void }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -289,8 +290,8 @@ export function Artwork({ src, className }: { src: string; className?: string })
   }, [open]);
   return (
     <>
-      <button ref={button} type="button" className="art-btn" title="See it bigger" aria-label="See the artwork bigger" onClick={() => setOpen(true)}>
-        <img className={className} src={src} alt="" loading="lazy" />
+      <button ref={button} type="button" className="art-btn" title="See it bigger" aria-label="See the artwork bigger" style={hidden ? { display: "none" } : undefined} onClick={() => setOpen(true)}>
+        <img className={className} src={src} alt="" loading={hidden ? undefined : "lazy"} onLoad={onLoad} onError={onError} />
       </button>
       {open && createPortal(
         <div className="art-full" role="dialog" aria-modal="true" aria-label="Artwork" onClick={() => setOpen(false)}>

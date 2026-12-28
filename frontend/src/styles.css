@@ -478,6 +478,8 @@ textarea { resize: vertical; }
 .step-change { margin-top: 2px; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
 .art-btn { flex-shrink: 0; align-self: flex-start; padding: 0; border: 0; border-radius: 6px; background: none; line-height: 0; vertical-align: middle; cursor: zoom-in; }
 .art-btn:hover img { filter: brightness(1.15); }
+.sample-fields .art-btn { display: block; width: 100%; max-width: 220px; }
+.art-frame .art-btn { flex-shrink: 1; align-self: center; max-width: 100%; }
 .art-full { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(5, 8, 12, 0.88); cursor: zoom-out; }
 .art-full img { max-width: 100%; max-height: calc(100vh - 40px); object-fit: contain; border-radius: 8px; }
 .art-full .icon-btn { position: absolute; top: 14px; right: 18px; font-size: 26px; }

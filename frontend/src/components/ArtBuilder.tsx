@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArtImage, ArtSetup, PreviewResponse } from "../api";
 import TemplateInput from "./TemplateInput";
-import { ErrorNote, Field, Toggle, fmtDateTime } from "./ui";
+import { Artwork, ErrorNote, Field, Toggle, fmtDateTime } from "./ui";
 
 /** A type's artwork as saved together: the URL builder's setup, or (art null) its own template. */
 export type ArtState = { art: ArtSetup | null; icon: string };
@@ -311,7 +311,7 @@ function ArtImg({ url }: { url: string }) {
     <div className="art-frame">
       {state === "loading" && <span className="muted small">Loading the image…</span>}
       {state === "error" && <span className="small art-error">game-thumbs didn't return an image for this URL. Open it to see why.</span>}
-      <img key={url} src={url} alt="" style={state === "ok" ? undefined : { display: "none" }} onLoad={() => setState("ok")} onError={() => setState("error")} />
+      <Artwork key={url} src={url} hidden={state !== "ok"} onLoad={() => setState("ok")} onError={() => setState("error")} />
     </div>
   );
 }
