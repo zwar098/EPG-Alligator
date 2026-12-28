@@ -134,7 +134,7 @@ export default function Espn() {
         <div className="card">
           <span className="card-label">College leagues added</span>
           <span className="card-value">{count("college")}</span>
-          <span className="muted small">listings that named the teams but not the league, so ESPN supplied it</span>
+          <span className="muted small">listings missing a league that ESPN filled in</span>
         </div>
         <div className="card">
           <span className="card-label">Not changed</span>
