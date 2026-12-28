@@ -90,7 +90,6 @@ export default function Espn() {
 
   const count = (f: Filter) => all.filter((l) => matches(l, f)).length;
   const replays = all.filter((l) => l.kind === "replay");
-  const dated = replays.filter((l) => l.original_air_date).length;
   const games = new Set(replays.map((l) => l.game?.id).filter(Boolean)).size;
   const encores = all.filter((l) => l.kind === "encore").length;
   const pick = (f: Filter) => (setFilter(f), setLimit(PAGE), setReason(""));
@@ -124,13 +123,13 @@ export default function Espn() {
           <span className="card-label">Replays marked</span>
           <span className="card-value">{replays.length}</span>
           <span className="muted small">
-            airings of {games} game{games === 1 ? "" : "s"} marked Repeat; {dated} also got the original game date
+            listings ESPN identified as replays, from {games} game{games === 1 ? "" : "s"}
           </span>
         </div>
         <div className="card">
           <span className="card-label">Live games marked</span>
           <span className="card-value">{count("live")}</span>
-          <span className="muted small">listings marked Live because ESPN shows the game on then</span>
+          <span className="muted small">listings matched to a live game on ESPN's schedule</span>
         </div>
         <div className="card">
           <span className="card-label">College leagues added</span>
