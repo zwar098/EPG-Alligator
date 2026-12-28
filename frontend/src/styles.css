@@ -458,6 +458,11 @@ textarea { resize: vertical; }
   .history .step-body { grid-row: 2; grid-column: 1 / -1; }
 }
 .step-change { margin-top: 2px; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+.art-btn { flex-shrink: 0; align-self: flex-start; padding: 0; border: 0; border-radius: 6px; background: none; line-height: 0; vertical-align: middle; cursor: zoom-in; }
+.art-btn:hover img { filter: brightness(1.15); }
+.art-full { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(5, 8, 12, 0.88); cursor: zoom-out; }
+.art-full img { max-width: 100%; max-height: calc(100vh - 40px); object-fit: contain; border-radius: 8px; }
+.art-full .icon-btn { position: absolute; top: 14px; right: 18px; font-size: 26px; }
 .step-pic { height: 44px; max-width: 110px; object-fit: contain; vertical-align: middle; border-radius: 3px; background: var(--panel-2); }
 .history-more summary { cursor: pointer; }
 .history-more .table { margin-top: 8px; }

@@ -1,4 +1,5 @@
 import { MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api";
 
 // ------------------------------------------------------------------ data hooks
@@ -202,6 +203,40 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         {children}
       </div>
     </div>
+  );
+}
+
+/** A picture that opens bigger when clicked; a click anywhere or Escape closes it again. */
+export function Artwork({ src, className }: { src: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const from = button.current;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation(); // closes the picture, not the window it's in
+      setOpen(false);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      from?.focus();
+    };
+  }, [open]);
+  return (
+    <>
+      <button ref={button} type="button" className="art-btn" title="See it bigger" aria-label="See the artwork bigger" onClick={() => setOpen(true)}>
+        <img className={className} src={src} alt="" loading="lazy" />
+      </button>
+      {open && createPortal(
+        <div className="art-full" role="dialog" aria-modal="true" aria-label="Artwork" onClick={() => setOpen(false)}>
+          <img src={src} alt="" />
+          <button type="button" className="icon-btn" aria-label="Close" autoFocus>×</button>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 

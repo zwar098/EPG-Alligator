@@ -2,7 +2,7 @@
 // was checked without changing anything, what each source says, and the details used.
 import { useNavigate } from "react-router-dom";
 import { FieldChange, HistoryStep, ProgrammeDetail, SourceVersions } from "../api";
-import { Badge, DotsMenu, fmtTime, MenuItem } from "./ui";
+import { Artwork, Badge, DotsMenu, fmtTime, MenuItem } from "./ui";
 
 const ANSWERS: Record<string, string> = { ok: "found", missing: "not found", wrong: "a different team" };
 
@@ -15,7 +15,7 @@ function fmtDay(value: string): string {
 export function Value({ field, value }: { field: string; value: unknown }) {
   if (value === null || value === undefined) return <span className="muted">none</span>;
   if (value === true) return <>yes</>;
-  if (field === "icon" && typeof value === "string") return <img className="step-pic" src={value} alt="" loading="lazy" />;
+  if (field === "icon" && typeof value === "string") return <Artwork className="step-pic" src={value} />;
   if ((field === "original_air_date" || field === "previously_shown_date") && typeof value === "string") return <>{fmtDay(value)}</>;
   if (Array.isArray(value)) return <>{value.join(", ")}</>;
   if (typeof value === "object") return <>{Object.values(value as Record<string, string[]>).flat().join(", ")}</>;

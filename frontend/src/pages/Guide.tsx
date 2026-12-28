@@ -2,7 +2,7 @@ import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffec
 import { GuideData, GuideProgramme, GuideSearch, LogoVia, ProgrammeDetail, api } from "../api";
 import { DetailsUsed, HistorySteps, SourcesSay } from "../components/ListingHistory";
 import LogoPicker, { LogoMark, logoVia } from "../components/LogoPicker";
-import { Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
+import { Artwork, Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixListing } from "../components/FixListing";
 import { FIELD_LABELS } from "../components/Tried";
@@ -343,7 +343,7 @@ export function ProgrammeModal({ id, onClose }: { id: number; onClose: () => voi
           </div>
           {d.output?.title && (
             <div className="output-box">
-              {d.output.icon && <img src={d.output.icon} alt="" />}
+              {d.output.icon && <Artwork src={d.output.icon} />}
               <div className="stack-sm">
                 <span className="sample-label">In the guide</span>
                 <strong>{d.output.title}</strong>

@@ -19,6 +19,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   same as which source's ("Same title, subtitle and times as …"). **Details used**
   (was "Every detail before formatting") puts the main ones first and says where one came from only when it isn't the
   best source.
+- **Artwork** in a listing's details opens bigger when you click it.
 - **ESPN page:** every row that opens a listing now has a "View listing" link, which also works from the keyboard,
   and each airing of a game shows its full title.
 - **Clearer wording** across the app: shorter descriptions, box titles that say what was counted (the ESPN page's
