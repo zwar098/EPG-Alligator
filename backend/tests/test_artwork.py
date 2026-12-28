@@ -85,3 +85,41 @@ def test_a_value_with_a_comma_stays_one_badge():
     assert artwork.build(art, {"thumb_path": "nfl/A/B", "played": "Oct 4, 2026"}).endswith("badge=Oct%204%202026@br")
     art["params"]["badge"] = "HD,{played|date:%m/%d/%y}@br"
     assert artwork.build(art, {"thumb_path": "nfl/A/B", "played": "Oct 4, 2026"}).endswith("badge=HD,10%2F04%2F26@br")
+
+
+def games(f):
+    return next(t for t in f["types"] if t["id"] == "sports")
+
+
+def test_game_thumbs_can_be_turned_off_for_a_type():
+    f = normalize_formats(None)
+    games(f)["thumbs"] = False
+    f = normalize_formats(f)
+    fmt = lambda: Formatter(f, "UTC", BASE)  # noqa: E731
+    steps = []
+    assert fmt().format(GAME, T0, T0 + 7200, steps)["icon"] == "http://src/poster.jpg"
+    assert not any(s["r"] == "art" for s in steps)  # the source's picture, as it was
+    games(f)["options"]["icon_fallback"] = False
+    assert fmt().format(GAME, T0, T0 + 7200).get("icon") is None
+    assert games(f)["art"] == artwork.default_art()  # kept for when it's turned on again
+    # What isn't used can't keep the formats from being saved, or break a build.
+    games(f)["art"]["params"]["badge"] = "{nope}"
+    games(f)["templates"]["icon"] = "{nope"
+    assert validate_formats(f) == []
+    fmt()
+    games(f)["thumbs"] = True
+    assert validate_formats(f)
+
+
+def test_a_type_saved_before_the_switch():
+    def on(art, icon):
+        f = formats_with(art, icon=icon)
+        for t in f["types"]:
+            t.pop("thumbs", None)
+        f = normalize_formats(f)
+        assert not any("thumbs" in t for t in f["types"] if t["id"] in ("movie", "sports_shows"))
+        return games(f)["thumbs"]
+
+    assert on(artwork.default_art(), "") is True
+    assert on(None, "https://example.com/{league}.png") is True
+    assert on(None, "") is False  # nothing to make artwork from

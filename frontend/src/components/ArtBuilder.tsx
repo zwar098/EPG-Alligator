@@ -3,8 +3,8 @@ import { ArtImage, ArtSetup, PreviewResponse } from "../api";
 import TemplateInput from "./TemplateInput";
 import { Artwork, ErrorNote, Field, Toggle, fmtDateTime } from "./ui";
 
-/** A type's artwork as saved together: the URL builder's setup, or (art null) its own template. */
-export type ArtState = { art: ArtSetup | null; icon: string };
+/** A type's artwork as saved together: whether it's used, and the URL builder's setup, or (art null) its own template. */
+export type ArtState = { on: boolean; art: ArtSetup | null; icon: string };
 
 type Params = ArtSetup["params"];
 type ParamKey = keyof Params;
@@ -39,8 +39,9 @@ export default function ArtBuilder({
   defaultArt,
   onChange,
   baseUrl,
-  baseUrlOk,
-  onBaseUrl,
+  withArtwork,
+  fallback,
+  onFallback,
   preview,
   problems,
 }: {
@@ -52,8 +53,11 @@ export default function ArtBuilder({
   onChange: (fn: (v: ArtState) => ArtState) => void;
   /** The game-thumbs address, the same for every type. */
   baseUrl: string;
-  baseUrlOk: boolean;
-  onBaseUrl: (v: string) => void;
+  /** Whether the type's listings get artwork at all (What to include › Artwork). */
+  withArtwork: boolean;
+  /** Whether the source's artwork is used without one from here. */
+  fallback: boolean;
+  onFallback: (v: boolean) => void;
   preview: { data: PreviewResponse | null; busy: boolean; error: string | null };
   /** This type's artwork problems. */
   problems: string[];
@@ -91,7 +95,7 @@ export default function ArtBuilder({
     <div className="stack art-builder">
       <div className="row gap between">
         <h4>Artwork</h4>
-        <div className="seg">
+        {value.on && <div className="seg">
           <button type="button" className={`seg-btn${art ? " active" : ""}`} onClick={() => onChange((v) => (v.art ? v : { ...v, art: lastArt.current ?? saved.art ?? defaultArt }))}>
             URL builder
           </button>
@@ -103,20 +107,28 @@ export default function ArtBuilder({
             }>
             Write my own
           </button>
-        </div>
+        </div>}
       </div>
 
-      <Field
-        label="Game-thumbs address, for every type"
-        hint={
-          baseUrl.trim()
-            ? "It goes into the guide as-is, so use an address your players can reach."
-            : "Without one, this artwork is skipped and the sources' own is used. Use an address your players can reach."
-        }
-      >
-        <input value={baseUrl} spellCheck={false} onChange={(e) => onBaseUrl(e.target.value)} placeholder="http://192.168.1.10:3000" />
-      </Field>
-      {!baseUrlOk && <div className="error-text small">Start the address with http:// or https://</div>}
+      <Toggle
+        checked={value.on}
+        onChange={(on) => onChange((v) => (on ? { ...v, on, art: v.art ?? (v.icon.trim() ? null : defaultArt) } : saved.on ? { ...v, on } : saved))}
+        label={`Use game-thumbs for ${typeName}`}
+        hint={value.on ? undefined : value.art || value.icon.trim() ? "Its setup is kept for when you turn it on again." : "Starts from the standard setup when you turn it on."}
+      />
+      <Toggle
+        checked={fallback}
+        onChange={onFallback}
+        label="Use the source's artwork"
+        hint={value.on ? "When there's none from game-thumbs for a listing." : undefined}
+      />
+      {!withArtwork ? (
+        <p className="note small">{typeName} get no artwork, because Artwork is off under What to include.</p>
+      ) : (
+        !value.on && <p className="note small">{fallback ? "Listings use their source's artwork." : "Listings get no artwork."}</p>
+      )}
+
+      {value.on && <>
 
       {art ? (
         <>
@@ -231,6 +243,7 @@ export default function ArtBuilder({
           Reset
         </button>
       </div>
+      </>}
     </div>
   );
 }
@@ -291,7 +304,7 @@ function ArtPreview({ typeName, builder, baseUrl, preview }: {
             ) : (
               <p className="muted small">
                 {!baseUrl
-                  ? "Set the game-thumbs address above to see the artwork."
+                  ? "Set the game-thumbs address at the top of the page to see the artwork."
                   : builder
                     ? "No game-thumbs artwork for this listing (no league found). The source's artwork is used if “Use the source's artwork” is on."
                     : "The template gives no artwork for this listing."}

@@ -996,9 +996,14 @@ Descriptions and the source's own text are left as they are.
 
 ### Game-thumbs
 
-Set the **game-thumbs address** once on the Formats page, under any sports type's Artwork; it
-applies to every format. It and Names and matchups are settings (`STYLE_KEYS` in `api/formats.py`),
-saved and previewed with the formats.
+Set the **game-thumbs address** once on the Formats page, in the box at the top (Names, matchups and
+game-thumbs); it applies to every format. Everything in that box is a setting (`STYLE_KEYS` in
+`api/formats.py`), saved and previewed with the formats.
+
+Each of the five types below has a switch, **Use game-thumbs** (`thumbs` on the type). Off, neither its URL
+builder nor its Artwork URL is used or checked, game-thumbs isn't asked about its listings, and they get
+their source's artwork (if "Use the source's artwork" is on). The setup is kept. Formats saved before the
+switch are off when they had neither a setup nor a template.
 
 Games, Events, Game Replays, Event Replays and Classics build their artwork with a **URL builder** on the Formats page
 (`formatting/artwork.py`), one per type, instead of an Artwork URL template:

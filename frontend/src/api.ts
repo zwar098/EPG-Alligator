@@ -370,6 +370,8 @@ export type FormatType = {
   templates: { title: string; sub_title: string; desc: string; icon: string };
   /** Games, Events and Classics: the game-thumbs URL builder's setup; null when the type writes its own Artwork URL. */
   art?: ArtSetup | null;
+  /** Those types: whether game-thumbs artwork is used at all. Off keeps `art` and the Artwork URL for later. */
+  thumbs?: boolean;
   options: Record<string, boolean>;
   extra_category: string;
 };

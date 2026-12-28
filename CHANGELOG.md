@@ -8,6 +8,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Added
 
+- **Turn game-thumbs off for a content type**: Games, Events, Game Replays, Event Replays and Classics each have a switch
+  under Artwork on the Formats page. Off, listings use their source's artwork, and the type's setup is kept for later.
 - **A-League Women** is its own league, with its own schedule, artwork and name. Its games were taken for the men's
   A-League, where most of the clubs have a team too.
 
@@ -21,9 +23,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   best source.
 - **Settings** is regrouped and reworded, with buttons at the top that jump to each section. Everything about Dispatcharr is in one
   section, and logos have their own. Some settings moved to the page they affect:
-  - Soccer or football (was Sport naming), Matchups and Ranks: the Formats page, under Names and matchups. The preview
-    shows them before you save.
-  - Game-thumbs address: the Formats page, under Artwork.
+  - Soccer or football (was Sport naming), Matchups and Ranks: the Formats page, under Names, matchups and
+    game-thumbs. The preview shows them before you save.
+  - Game-thumbs address: the same box.
   - Sources to download at once: the Sources page.
   - Ignored channels: the Channels page.
 - **Saving works the same way on every page.** Settings, Formats, Rules, Sources and Channels keep your changes until

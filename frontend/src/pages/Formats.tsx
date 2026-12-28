@@ -59,7 +59,7 @@ const FLAG_OPTIONS = ["include_new", "include_live", "include_premiere", "includ
 
 const artOf = (f: FormatsData | null | undefined, id: string): ArtState => {
   const t = f?.types.find((x) => x.id === id);
-  return { art: t?.art ?? null, icon: t?.templates.icon ?? "" };
+  return { on: t?.thumbs !== false, art: t?.art ?? null, icon: t?.templates.icon ?? "" };
 };
 
 // The type keeps its key order, and fields it didn't have stay out when empty, so artwork put
@@ -67,16 +67,32 @@ const artOf = (f: FormatsData | null | undefined, id: string): ArtState => {
 const withArt = (f: FormatsData, id: string, a: ArtState): FormatsData => ({
   types: f.types.map((t) => {
     if (t.id !== id) return t;
-    const next: FormatType = { ...t, art: a.art, templates: { ...t.templates, icon: a.icon } };
+    const next: FormatType = { ...t, art: a.art, thumbs: a.on, templates: { ...t.templates, icon: a.icon } };
     if (a.art === null && !("art" in t)) delete next.art;
+    if (a.on && !("thumbs" in t)) delete next.thumbs;
     if (a.icon === "" && !("icon" in t.templates)) delete (next.templates as Partial<FormatType["templates"]>).icon;
     return next;
   }),
 });
 
-// The draft with every builder type's artwork as saved: what the guide preview pane shows.
+// The draft with every builder type's artwork setup as saved, on or off as in the draft: what the
+// guide preview pane shows. A type that had no setup, just turned on, shows its new one.
+const paneArt = (draft: FormatsData, saved: FormatsData, id: string): ArtState => {
+  const was = artOf(saved, id);
+  const now = artOf(draft, id);
+  return was.art || was.icon.trim() ? { ...was, on: now.on } : now;
+};
 const withSavedArt = (draft: FormatsData, saved: FormatsData): FormatsData =>
-  ART_IDS.reduce((f, id) => (f.types.some((t) => t.id === id) ? withArt(f, id, artOf(saved, id)) : f), draft);
+  ART_IDS.reduce((f, id) => (f.types.some((t) => t.id === id) ? withArt(f, id, paneArt(draft, saved, id)) : f), draft);
+
+// The game-thumbs address is in the box at the top: open it there.
+const showAddress = () => {
+  const box = document.getElementById("names") as HTMLDetailsElement | null;
+  if (!box) return;
+  box.open = true;
+  box.scrollIntoView({ block: "center" });
+  box.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+};
 
 const splitList = (s: string) => s.split(",").map((c) => c.trim()).filter(Boolean);
 const isSportsType = (t: FormatType) => SPORTS_IDS.includes(t.id);
@@ -131,8 +147,9 @@ export default function Formats() {
   const isArt = ART_IDS.includes(activeId);
   const artSaved = artOf(server.data?.formats, activeId);
   const artDraft = artOf(draft, activeId);
-  const artChanged = JSON.stringify(artDraft) !== JSON.stringify(artSaved);
-  const artPreview = usePreview(isArt ? draft : null, styles && { ...styles, gamethumbs_base_url: addressOk ? address : savedAddress }, activeId, builds, 30);
+  // On, and not as the guide preview pane shows it.
+  const artChanged = !!draft && !!server.data && artDraft.on && JSON.stringify(artDraft) !== JSON.stringify(paneArt(draft, server.data.formats, activeId));
+  const artPreview = usePreview(isArt && artDraft.on ? draft : null, styles && { ...styles, gamethumbs_base_url: addressOk ? address : savedAddress }, activeId, builds, 30);
 
   // Problems anywhere in the draft, by type: any of them keeps Save off.
   const check = useCheck(draft);
@@ -241,15 +258,14 @@ export default function Formats() {
           </ul>
         </div>
       )}
-      {!addressOk && !isArt && <div className="note note-error">The game-thumbs address must start with http:// or https://. <button className="link-btn" onClick={() => setActiveId(GAMES)}>Fix it under Games › Artwork</button></div>}
-      {!savedAddress && (
+      {!savedAddress && !address && draft.types.some((t) => ART_IDS.includes(t.id) && t.thumbs !== false) && (
         <div className="note">
-          No game-thumbs address is set, so artwork paths like <code>{"{thumb_path}/thumb.png"}</code> are skipped and the sources' own artwork is used.{" "}
-          {isArt ? "Set it under Artwork below" : <button className="link-btn" onClick={() => setActiveId(GAMES)}>Set it under Games › Artwork</button>} if you run <a href="https://github.com/sethwv/game-thumbs" target="_blank" rel="noreferrer">game-thumbs</a>.
+          No game-thumbs address is set, so listings use their source's artwork. If you run{" "}
+          <a href="https://github.com/sethwv/game-thumbs" target="_blank" rel="noreferrer">game-thumbs</a>, <button className="link-btn inline" onClick={showAddress}>add its address</button>.
         </div>
       )}
 
-      <NameStyles styles={styles} saved={meta.styles} set={(p) => setStyles((v) => ({ ...v!, ...p }))} />
+      <NameStyles styles={styles} saved={meta.styles} addressOk={addressOk} set={(p) => setStyles((v) => ({ ...v!, ...p }))} />
 
       <VarCatalogContext.Provider value={{ groups: meta.variable_groups, variables: meta.variables, filters: meta.filters }}>
       <div className="formats">
@@ -300,8 +316,9 @@ export default function Formats() {
                 defaultArt={meta.defaults.types.find((t) => t.id === active.id)?.art ?? artSaved.art!}
                 onChange={setArtDraft}
                 baseUrl={styles.gamethumbs_base_url}
-                baseUrlOk={addressOk}
-                onBaseUrl={(v) => setStyles((x) => ({ ...x!, gamethumbs_base_url: v }))}
+                withArtwork={!!active.options.include_icon}
+                fallback={!!active.options.icon_fallback}
+                onFallback={(v) => updateType((t) => void (t.options.icon_fallback = v))}
                 preview={artPreview}
                 problems={here.filter((p) => p.field === "artwork").map((p) => p.text)}
               />
@@ -371,7 +388,7 @@ export default function Formats() {
             {[...problemTypes].map((id) => problems.find((p) => p.type_id === id)!).map((p, i) => (
               <Fragment key={p.type}>{i > 0 && ", "}<button className="link-btn" onClick={() => p.type_id && setActiveId(p.type_id)}>{p.type}</button></Fragment>
             ))}
-            {!addressOk && <>{problems.length > 0 && ", "}<button className="link-btn" onClick={() => !isArt && setActiveId(GAMES)}>the game-thumbs address</button></>}
+            {!addressOk && <>{problems.length > 0 && ", "}<button className="link-btn" onClick={showAddress}>the game-thumbs address</button></>}
           </>
         )}
         save={save}
@@ -398,21 +415,21 @@ const SPORT_NAMES: Record<FormatStyles["sport_naming"], string> = { viewer: "US 
 const MATCHUPS: Record<FormatStyles["matchup_style"], string> = { listing: "As the listing writes them", sport: "One style per sport" };
 const RANKS: Record<FormatStyles["rank_style"], string> = { hash: "#7 Wake Forest", no: "No. 7 Wake Forest" };
 
-/** How some variables read, in every type: closed, it says what's chosen. */
-function NameStyles({ styles, saved, set }: { styles: FormatStyles; saved: FormatStyles; set: (p: Partial<FormatStyles>) => void }) {
+/** How some variables read, and where game-thumbs is, for every type: closed, it says what's chosen. */
+function NameStyles({ styles, saved, addressOk, set }: { styles: FormatStyles; saved: FormatStyles; addressOk: boolean; set: (p: Partial<FormatStyles>) => void }) {
   const { hash } = useLocation();
-  const edited = (["sport_naming", "matchup_style", "rank_style"] as const).some((k) => styles[k] !== saved[k]);
+  const edited = (["sport_naming", "matchup_style", "rank_style", "gamethumbs_base_url"] as const).some((k) => styles[k] !== saved[k]);
   const options = (of: Record<string, string>) => Object.entries(of).map(([k, label]) => <option key={k} value={k}>{label}</option>);
   return (
     <details className="panel name-styles" id="names" open={hash === "#names" || undefined}>
       <summary>
-        <h3>Names and matchups</h3>
+        <h3>Names, matchups and game-thumbs</h3>
         {edited && <span className="dirty-dot" title="Unsaved changes" aria-label="Unsaved changes" />}
         <span className="muted small">
-          {styles.sport_naming === "viewer" ? "Soccer, US names" : "Soccer, local names"} · {MATCHUPS[styles.matchup_style]} · {RANKS[styles.rank_style]}
+          {styles.sport_naming === "viewer" ? "Soccer, US names" : "Soccer, local names"} · {MATCHUPS[styles.matchup_style]} · {RANKS[styles.rank_style]} · {styles.gamethumbs_base_url.trim() ? "game-thumbs address set" : "no game-thumbs address"}
         </span>
       </summary>
-      <p className="muted small">How these variables read in every content type. The preview shows your choices before you save.</p>
+      <p className="muted small">These apply to every content type. The preview shows your choices before you save.</p>
       <div className="grid-3">
         <Field label="Soccer or football" hint="For {sport} and {league_title}. Only affects soccer.">
           <select value={styles.sport_naming} onChange={(e) => set({ sport_naming: e.target.value as FormatStyles["sport_naming"] })}>{options(SPORT_NAMES)}</select>
@@ -434,6 +451,13 @@ function NameStyles({ styles, saved, set }: { styles: FormatStyles; saved: Forma
       <p className="muted small">
         Your own names for <Link to="/rules#read_game">leagues and teams</Link>, and <Link to="/rules#ranks">where ranks come from</Link>, are on the Rules page.
       </p>
+      <Field
+        label="Game-thumbs address"
+        hint="Where matchup pictures come from. It goes into the guide as-is, so use an address your players can reach. Turn it on or off for each sports type under its Artwork."
+      >
+        <input value={styles.gamethumbs_base_url} spellCheck={false} onChange={(e) => set({ gamethumbs_base_url: e.target.value })} placeholder="http://192.168.1.10:3000" />
+      </Field>
+      {!addressOk && <div className="error-text small">Start the address with http:// or https://</div>}
     </details>
   );
 }
@@ -545,7 +569,7 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
   artwork?: ReactNode;
 }) {
   const fields = artwork ? TEMPLATE_FIELDS.filter((f) => f.key !== "icon") : TEMPLATE_FIELDS;
-  const options = Object.entries(meta.options);
+  const options = Object.entries(meta.options).filter(([k]) => !(artwork && k === "icon_fallback")); // that one is with the artwork
   const toggle = ([k, label]: [string, string]) => (
     <Toggle key={k} checked={!!type.options[k]} onChange={(v) => update((t) => void (t.options[k] = v))} label={label} />
   );

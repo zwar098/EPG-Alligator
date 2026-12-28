@@ -81,6 +81,7 @@ DEFAULT_FORMATS: dict[str, Any] = {
                 "icon": THUMB_ICON,
             },
             "art": artwork.default_art(),
+            "thumbs": True,
             "options": {**ALL_ON, "include_episode_num": False},
             "extra_category": "Sports",
         },
@@ -94,6 +95,7 @@ DEFAULT_FORMATS: dict[str, Any] = {
                 "icon": THUMB_ICON,
             },
             "art": artwork.default_art(),
+            "thumbs": True,
             "options": {**ALL_ON, "include_episode_num": False},
             "extra_category": "Sports",
         },
@@ -109,6 +111,7 @@ DEFAULT_FORMATS: dict[str, Any] = {
                 "icon": THUMB_ICON,
             },
             "art": artwork.default_art(),
+            "thumbs": True,
             "options": {**ALL_ON, "include_episode_num": False},
             "extra_category": "Sports",
         },
@@ -122,6 +125,7 @@ DEFAULT_FORMATS: dict[str, Any] = {
                 "icon": THUMB_ICON,
             },
             "art": artwork.default_art(),
+            "thumbs": True,
             "options": {**ALL_ON, "include_episode_num": False},
             "extra_category": "Sports",
         },
@@ -136,6 +140,7 @@ DEFAULT_FORMATS: dict[str, Any] = {
                 "icon": THUMB_ICON,
             },
             "art": artwork.default_art(),
+            "thumbs": True,
             "options": {**ALL_ON, "include_episode_num": False},
             "extra_category": "Sports",
         },
@@ -329,6 +334,9 @@ def normalize_formats(stored: dict | None) -> dict:
             if "art" not in t:
                 merged["art"] = artwork.default_art() if merged["templates"].get("icon") == THUMB_ICON else None
             merged["art"] = artwork.normalize(merged["art"])
+            # Saved before the switch: off when it had neither a setup nor a template.
+            on = t["thumbs"] if "thumbs" in t else merged["art"] or merged["templates"].get("icon", "").strip()
+            merged["thumbs"] = bool(on)
             if art := merged["art"]:
                 for k in artwork.PART_KEYS:
                     art[k] = rename_vars(art[k])
@@ -336,6 +344,7 @@ def normalize_formats(stored: dict | None) -> dict:
                     art["params"]["badge"] = rename_vars(art["params"]["badge"])
         else:
             merged.pop("art", None)
+            merged.pop("thumbs", None)
         rules = merged["rules"]
         merged["rules"] = {k: rules.get(k, copy.deepcopy(_RULE_DEFAULTS.get(k))) for k in rule_keys(merged["id"])}
         if "words" in merged["rules"] and not isinstance(merged["rules"]["words"], list):
@@ -375,6 +384,11 @@ def normalize_formats(stored: dict | None) -> dict:
     return result
 
 
+def uses_thumbs(t: dict) -> bool:
+    """Whether the type makes its own artwork. Only the types with game-thumbs artwork can turn it off."""
+    return t.get("thumbs", True)
+
+
 def format_problems(formats: dict) -> list[dict]:
     """Every problem in the formats, with the type it's in: `type_id`, `type`, `field` (None for
     the type itself) and `message`; `text` is the one-line form, "Games › artwork: …"."""
@@ -390,7 +404,10 @@ def format_problems(formats: dict) -> list[dict]:
         if not t.get("id") or t["id"] in seen:
             add(t, None, "missing or duplicate id")
         seen.add(t.get("id"))
+        thumbs_on = uses_thumbs(t)  # off: its artwork setup is kept, but not used
         for f in TEMPLATE_FIELDS:
+            if f == "icon" and not thumbs_on:
+                continue
             # Artwork variables are URLs: only the Artwork URL can use them.
             known = KNOWN_VARS if f == "icon" else KNOWN_VARS - ART_VARS
             for p in validate(t.get("templates", {}).get(f, ""), known):
@@ -398,7 +415,7 @@ def format_problems(formats: dict) -> list[dict]:
                     if p == f"Unknown variable {{{v}}}":
                         p = f"{{{v}}} is artwork, for the Artwork URL only"
                 add(t, f.replace("_", " "), p)
-        for p in artwork.problems(t.get("art"), KNOWN_VARS - ART_VARS):
+        for p in artwork.problems(t.get("art") if thumbs_on else None, KNOWN_VARS - ART_VARS):
             add(t, "artwork", p)
         pat = (t.get("rules") or {}).get("title_pattern")
         if pat:
@@ -464,7 +481,7 @@ class Formatter:
                 **t,
                 "_cats": cats,
                 "_pat": re.compile(pat, re.I) if pat else None,
-                "_tpl": {f: parse(t["templates"].get(f, "")) for f in TEMPLATE_FIELDS},
+                "_tpl": {f: parse(t["templates"].get(f, "") if f != "icon" or uses_thumbs(t) else "") for f in TEMPLATE_FIELDS},
             })
         self.by_id = {t["id"]: t for t in self.types}
         self.sorter = SportsSorter(self.by_id, tz)
@@ -666,7 +683,7 @@ class Formatter:
 
     def art_link(self, t: dict, values: dict) -> str | None:
         """The game-thumbs URL a type's URL builder makes for this listing (None without one)."""
-        art = t.get("art")
+        art = t.get("art") if uses_thumbs(t) else None
         path = artwork.build(art, values, self._ctx(values)) if art else None
         return self.art_url(path) if path else None
 
@@ -711,7 +728,7 @@ class Formatter:
         """The step that chose the picture, with the names game-thumbs was asked for."""
         art = t.get("art")
         path = values.get("thumb_path")
-        thumb = bool(self.art_base and t["id"] in ART_TYPES and values.get("league") and t["options"].get("include_icon")
+        thumb = bool(self.art_base and t["id"] in ART_TYPES and uses_thumbs(t) and values.get("league") and t["options"].get("include_icon")
                      and (art.get("auto") if art else "thumb_path" in (t["templates"].get("icon") or "")))
         shown = "none" if not icon else "source" if icon == d.get("icon") else "own"
         if thumb and path and icon and f"/{path}/" in icon:
@@ -743,7 +760,9 @@ class Formatter:
 
         icon = None
         if opts.get("include_icon"):
-            if t.get("art"):
+            if not uses_thumbs(t):
+                pass  # the source's, below
+            elif t.get("art"):
                 icon = self.art_link(t, values)
             else:
                 icon = self.art_url(render(t["_tpl"]["icon"], values, ctx))
