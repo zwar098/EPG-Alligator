@@ -96,6 +96,7 @@ class Title:
     year: int | None
     country: str | None
     listings: list[int] = field(default_factory=list)
+    shown: int = 0  # how many of them are in the guide, not only looked back at
     types: set[str] = field(default_factory=set)
     match: dict | None = None  # the show or movie's details
     status: str = "not_found"  # matched | not_found | error | skipped (you said don't match)
@@ -128,7 +129,8 @@ class Enricher:
     # -------------------------------------------------------------- which listings
 
     def collect(self, listings: list[dict], classify: Callable[[int, dict], str], is_skipped: Callable[[dict], bool],
-                sports_types: set[str], span: Callable[[int], tuple[int, int]] | None = None) -> list[Want]:
+                sports_types: set[str], span: Callable[[int], tuple[int, int]] | None = None,
+                shown: Callable[[int], bool] = lambda i: True) -> list[Want]:
         wants = []
         for i, d in enumerate(listings):
             tid = classify(i, d)
@@ -145,6 +147,7 @@ class Enricher:
             key = title_key(media, name, year)
             t = self.titles.get(key) or self.titles.setdefault(key, Title(key, media, name, year, country))
             t.listings.append(len(wants))
+            t.shown += shown(i)
             t.types.add(tid)
             start, stop = span(i) if span else (0, 0)
             aired = (d.get("original_air_date") or "")[:10]
@@ -291,10 +294,12 @@ class Enricher:
 
     def run(self, listings: list[dict], classify, is_skipped, sports_types: set[str],
             progress: Callable[[int, int], None] | None = None,
-            span: Callable[[int], tuple[int, int]] | None = None) -> dict[int, tuple[dict, dict]]:
+            span: Callable[[int], tuple[int, int]] | None = None,
+            shown: Callable[[int], bool] = lambda i: True) -> dict[int, tuple[dict, dict]]:
         """{listing index: (new data, fields filled -> "tmdb")} for the listings TMDB matched.
-        `span` gives a listing's start and stop (epoch seconds)."""
-        wants = self.collect(listings, classify, is_skipped, sports_types, span)
+        `span` gives a listing's start and stop (epoch seconds). `shown`: whether it's in the
+        guide; the others are filled in too, but not counted."""
+        wants = self.collect(listings, classify, is_skipped, sports_types, span, shown)
         titles = list(self.titles.values())
         out: dict[int, tuple[dict, dict]] = {}
         done = 0
@@ -343,8 +348,9 @@ class Enricher:
                             data.pop("categories", None)
                         del filled["categories"]
                     out[w.index] = (data, filled)
-                    self.filled += bool(filled)
-                    self.episodes += bool(ep)
+                    if shown(w.index):
+                        self.filled += bool(filled)
+                        self.episodes += bool(ep)
         return out
 
 

@@ -122,10 +122,19 @@ def _file_hash(path: Path) -> str:
 WINDOW_SLACK_SECONDS = 6 * 3600
 
 
+# How far back sources' listings are kept and a build reads them, whatever "Past hours to keep"
+# says: what aired earlier decides some flags (a show live this morning isn't New tonight). The
+# guide itself only has the past hours that were asked for. No setting looks back further.
+LOOK_BACK_SECONDS = 48 * 3600
+
+
 def _needs_reading(state: dict, offset: int, data_end: int | None, window_end: int) -> bool:
-    """Whether an unchanged source must still be read again: its time offset changed, or the
-    guide window has moved well past where the last read cut its programmes off."""
+    """Whether an unchanged source must still be read again: its time offset changed, the last read
+    kept fewer past listings, or the guide window has moved well past where the last read cut its
+    programmes off."""
     if not state.get("loaded_until") or state.get("offset") != offset:
+        return True
+    if (state.get("look_back") or 0) < LOOK_BACK_SECONDS:
         return True
     cut_off = data_end is not None and data_end > state["loaded_until"]
     return cut_off and window_end - state["loaded_until"] >= WINDOW_SLACK_SECONDS
@@ -155,6 +164,11 @@ def guide_window() -> tuple[int, int]:
         past = 6.0 if past is None else float(past)  # 0 is a choice too
     now = int(time.time())
     return now - int(past * 3600), now + int(days * 86400)
+
+
+def look_back(window: tuple[int, int]) -> int:
+    """How far back listings are read for a guide with this window: at least LOOK_BACK_SECONDS."""
+    return min(window[0], int(time.time()) - LOOK_BACK_SECONDS)
 
 
 def refresh_source(source_id: int, download: bool = True, map_channels: Callable[[], int] | None = None,
@@ -288,6 +302,7 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
     cache = cached_path(source_id)
     wanted = wanted_channel_ids(source_id)
     window = guide_window()
+    window = (look_back(window), window[1])
     per_channel: dict[str, list[tuple[int, int, dict]]] = defaultdict(list)
 
     def channels_read(channels: list[ParsedChannel]) -> set[str] | None:
@@ -368,7 +383,8 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
             if cut_off is None:
                 state["complete_at"] = now
         # read_for: the channels this read kept programmes for (see reload_needed)
-        src.fetch_state = {**state, "offset": offset, "loaded_until": window[1], "read_for": sorted(wanted)}
+        src.fetch_state = {**state, "offset": offset, "loaded_until": window[1],
+                           "look_back": LOOK_BACK_SECONDS, "read_for": sorted(wanted)}
 
     if candidate is tmp:
         tmp.replace(cache)

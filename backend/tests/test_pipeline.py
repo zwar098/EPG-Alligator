@@ -388,9 +388,10 @@ def test_refresh_all_skips_build_when_nothing_changed(env, monkeypatch):
 
 
 def test_needs_reading_rules():
-    from app.sources.ingest import WINDOW_SLACK_SECONDS, _needs_reading
+    from app.sources.ingest import LOOK_BACK_SECONDS, WINDOW_SLACK_SECONDS, _needs_reading
 
-    state = {"offset": 0, "loaded_until": 1_000_000}
+    state = {"offset": 0, "loaded_until": 1_000_000, "look_back": LOOK_BACK_SECONDS}
+    assert _needs_reading({"offset": 0, "loaded_until": 1_000_000}, 0, None, 1_000_000)  # read before it looked back
     assert _needs_reading({}, 0, None, 1_000_000)  # never read
     assert _needs_reading({**state, "offset": 30}, 0, None, 1_000_000)  # offset changed
     assert not _needs_reading(state, 0, 900_000, 2_000_000)  # nothing was cut off

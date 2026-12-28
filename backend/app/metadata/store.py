@@ -32,7 +32,7 @@ def record(s: Session, titles: list[Title], names: dict[str, str]) -> None:
         m = t.match or {}
         row.title, row.media, row.status = t.name, t.media, t.status
         row.tmdb_id, row.tmdb_name, row.tmdb_year, row.poster = m.get("id"), m.get("name"), m.get("year"), m.get("poster")
-        row.listings = len(t.listings)
+        row.listings = t.shown
         row.types = sorted(names.get(x, x) for x in t.types)
         row.seen_at = now
     s.execute(delete(TmdbTitle).where(TmdbTitle.seen_at < now, TmdbTitle.pin.is_(None)))

@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -20,7 +21,7 @@ from .formatting import flags, guessing, lists, notetext, sports, sportsort
 from .formatting.formats import checks_thumbs
 from .formatting.formats import Formatter, normalize_formats
 from .ignore import apply_ignore_rules
-from .merge.engine import MergeOptions, Prog, find_outliers, merge_channel
+from .merge.engine import Merged, MergeOptions, Prog, find_outliers, merge_channel
 from .metadata import enrich as tmdb_enrich
 from .metadata import matching as tmdb_matching
 from .metadata import store as tmdb_store
@@ -29,7 +30,7 @@ from .metadata.tmdb import Tmdb
 from .models import BuildRun, OutputChannel, OutputProgramme, Source, SourceProgramme
 from .output.xmltv_writer import OutChannel, write_xmltv
 from .sources import ingest
-from .sources.ingest import guide_window, is_stale, load_lock
+from .sources.ingest import guide_window, is_stale, load_lock, look_back
 from .sportsdata import espn, teamindex
 from .sportsdata import encores as encore_memory
 from .sportsdata import oneoff, thumbs
@@ -148,8 +149,8 @@ def _record_tmdb(steps: list, before: dict, after: dict) -> None:
 
 
 def _tmdb_stage(ready: list, formatter: Formatter, opts: tmdb_enrich.Options, warnings: list[str],
-                trial: bool = False) -> str:
-    """Fill listings in from TMDB, in place. Returns how many listings it filled."""
+                shown: Callable[[Merged], bool], trial: bool = False) -> int:
+    """Fill listings in from TMDB, in place. Returns how many listings in the guide it filled."""
     progress.update(stage="Looking up shows on TMDB", done=None, total=None, unit="")
     try:
         with session_scope() as s:
@@ -163,13 +164,14 @@ def _tmdb_stage(ready: list, formatter: Formatter, opts: tmdb_enrich.Options, wa
                 sports_types=set(sportsort.SPORTS_TYPES),
                 progress=lambda done, total: progress.update(done=done, total=total, unit="titles"),
                 span=lambda i: (ready[i][2].start, ready[i][2].stop),
+                shown=lambda i: shown(ready[i][2]),
             )
             calls = api.calls
         for i, (data, filled) in changed.items():
             ch, number, mp, before, prov = ready[i]
             _record_tmdb(mp.steps, before, data)
             ready[i] = (ch, number, mp, data, {**prov, **filled})
-        titles = list(enricher.titles.values())
+        titles = [t for t in enricher.titles.values() if t.shown]
         if not trial:
             with session_scope() as s:
                 tmdb_store.record(s, titles, {t["id"]: t["name"] for t in formatter.types})
@@ -235,9 +237,17 @@ class Made:
 
 
 def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool = False) -> Made:
-    """Make the guide from the sources with these settings. `trial`: to see what they'd do
+    """Make the guide for `window` from the sources with these settings. Listings from up to two
+    days before it are read too (ingest.look_back): they go through every stage up to the flags,
+    which look at what aired earlier, then are left out, and aren't in any count. `trial`: to see what they'd do
     (trial.py), so nothing is kept for later builds and game-thumbs isn't asked anything new."""
     opts = merge_options(values)
+    since = look_back(window)
+
+    def shown(mp: Merged) -> bool:
+        """Whether a listing is in the guide, not only looked back at."""
+        return mp.stop > window[0]
+
     formatter = make_formatter(values)
     choices = rulebook.Choices(values)  # the Rules page's switches and limits
     # What ESPN is asked depends on the rules that use its answers.
@@ -293,7 +303,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                     select(SourceProgramme.start, SourceProgramme.stop, SourceProgramme.data).where(
                         SourceProgramme.source_id == m.source_id,
                         SourceProgramme.xmltv_id == m.xmltv_id,
-                        SourceProgramme.stop > window[0],
+                        SourceProgramme.stop > since,
                         SourceProgramme.start < window[1],
                     )
                 ).all()
@@ -324,7 +334,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                         history.record(mp.steps, rule, force=True, source=source_id, cut=cut[:200])
             if not mappings:
                 warnings.append(f"{ch.name}: no source channel mapped")
-            elif not merged:
+            elif not any(shown(mp) for mp in merged):
                 warnings.append(f"{ch.name}: sources have no listings in the guide window")
 
             # Its logo: the one picked on the Channels page, or its best-ranked source's (logos.py).
@@ -347,7 +357,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                 data, fld, src = found
                 history.record(mp.steps, "tba_sources", mp.data, data, source=src)
                 mp.provenance = {**mp.provenance, fld: src}
-                from_sources += 1
+                from_sources += shown(mp)
             mp.data = data
     if from_sources:
         log.info("Filled %d TBA listings from other sources", from_sources)
@@ -391,6 +401,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
 
     if tba or replays or college:
         progress.update(stage="Checking games with ESPN", done=None, total=None, unit="")
+    college_found = encored = 0
     if college:
         college.prefetch([(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged])
         for _, _, merged in merged_all:
@@ -399,6 +410,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                     # "Drake at Michigan State": no league said. _espn_league: for the ESPN page.
                     mp.data = {**mp.data, "_league": code, "_espn_league": code}
                     history.record(mp.steps, "college_league", force=True)
+                    college_found += shown(mp)
     if tba or replays:
         listings = [(mp.data, mp.start, mp.stop) for _, _, merged in merged_all for mp in merged]
         if replays:
@@ -432,7 +444,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             check = {}  # why ESPN changed nothing, for the ESPN page
             filled = tba.fill(data, mp.start, mp.stop, ch.name) if tba else None
             if filled and uses("espn_teams", data):
-                teams_filled += 1
+                teams_filled += shown(mp)
                 before = data
                 data, field = filled
                 history.record(mp.steps, "espn_teams", before, data)
@@ -443,7 +455,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                     data, fields = as_live(data)
                     history.record(mp.steps, "espn_live", before, data)
                     prov = {**prov, **{f: "espn" for f in fields}}
-                    tba_live += 1
+                    tba_live += shown(mp)
             elif tba and tba.last_reason and not filled:
                 # A TBA game ESPN couldn't place: maybe an encore of one this channel aired.
                 encore = encores.fill(data, mp.start, mp.stop, ch.id, tba.last_reason) \
@@ -451,18 +463,19 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                 if encore:
                     before = data
                     data, fields = encore
+                    encored += shown(mp)
                     history.record(mp.steps, "espn_encore", before, data)
                     prov = {**prov, **{f: "espn" for f in fields}}
                 else:
                     check["tba"] = tba.last_reason
-            if tba and tba.last_reason:
+            if tba and tba.last_reason and shown(mp):  # earlier ones are remembered (encores.py)
                 encores.record(ch.id, mp.start, mp.stop, mp.data, data.get("_espn"))
             replay = replays.check(data, mp.start, mp.stop) if replays else None
             by = "espn_live" if replays and replays.last_reason == "live" else "espn_replay"
             if replay and uses(by, data):
                 before = data
                 data, fields = replay
-                marked[by] += 1
+                marked[by] += shown(mp)
                 history.record(mp.steps, by, before, data)
                 prov = {**prov, **{f: "espn" for f in fields}}
             elif replays and replays.last_reason and not replay:
@@ -475,7 +488,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                 data, fields = as_live(data)
                 history.record(mp.steps, "espn_joined", before, data)
                 prov = {**prov, **{f: "guess:the game is on now" for f in fields}}
-                joined_live += 1
+                joined_live += shown(mp)
             elif uses("live_title", data) and not (
                     replays and (replays.last_reason == "marked" or replay and uses(by, data))):
                 # "Live EFL: Bolton v Blackburn", "Live Abu Dhabi F1 GP: Qualifying": live by
@@ -486,7 +499,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                     history.record(mp.steps, "live_title", data, titled[0])
                     data, fields = titled
                     prov = {**prov, **{f: "guess:the title says Live" for f in fields}}
-                    live_titles += 1
+                    live_titles += shown(mp)
             if check:
                 data = {**data, "_espn_check": check}
             if note_finder and (note := note_finder.note(data, mp.start, mp.stop)):
@@ -512,7 +525,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
 
     # Details from TMDB, after the guesses: news and sports channels' shows are typed by then,
     # and its genres can still take what's left in Other out of it.
-    tmdb_filled = _tmdb_stage(ready, formatter, tmdb_opts, warnings, trial) if tmdb_opts.enabled else None
+    tmdb_filled = _tmdb_stage(ready, formatter, tmdb_opts, warnings, shown, trial) if tmdb_opts.enabled else None
     tmdb_note = f", {tmdb_filled} filled from TMDB" if tmdb_filled else ""
 
     # Flags beyond what sources say, now that TMDB has added episodes and dates: the same
@@ -611,7 +624,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         progress.update(stage="Looking up college rankings", done=None, total=None, unit="")
         ranker = Ranker(tz)
         for i, (ch, number, mp, data, prov) in enumerate(ready):
-            if fixes.skips(data, "ranks"):
+            if not shown(mp) or fixes.skips(data, "ranks"):
                 continue
             try:
                 got = ranker.ranks(data, mp.start, types[i])
@@ -637,6 +650,9 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
             ready[i] = (ch, number, mp, {**data, "_shared_note": note,
                                          "_shared_from": lenders(lent["event_note"].get(i))}, prov)
         log.info("Event notes: %d games given the note of the same game on another channel", len(notes))
+
+    # What aired before the guide starts has done its part.
+    ready = [r for r in ready if shown(r[2])]
 
     # Artwork: ask game-thumbs about the teams as they'll be formatted (after ESPN's fills).
     if formatter.art_base:
@@ -669,11 +685,11 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         })
 
     notes = []
-    tba_filled = (teams_filled + encores.filled) if tba else 0
+    tba_filled = (teams_filled + encored) if tba else 0
     if tba_filled:
         notes.append(f"{tba_filled} TBA game{'' if tba_filled == 1 else 's'} filled")
-    if college and college.found:
-        notes.append(f"{college.found} college league{'' if college.found == 1 else 's'} added")
+    if college_found:
+        notes.append(f"{college_found} college league{'' if college_found == 1 else 's'} added")
     if replayed_games := marked["espn_replay"]:
         notes.append(f"{replayed_games} replay{'' if replayed_games == 1 else 's'} marked")
     live = (marked["espn_live"] + tba_live + joined_live) if replays else 0
@@ -682,7 +698,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
     espn_note = (f", {' and '.join(notes)} from ESPN" if notes else "") + tmdb_note
     if tba and tba.checked:
         log.info("ESPN: filled %d of %d TBA listings, and %d encores from earlier airings", teams_filled,
-                 tba.checked, encores.filled)
+                 tba.checked, encored)
     if note_finder:
         log.info("ESPN: notes for %d games", note_finder.found)
     if live_titles or joined_live:
@@ -693,7 +709,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                  replays.checked)
     return Made(out_channels, xml_progs, out_rows, espn_note, {
         "tba": tba_filled if tba else None,
-        "college": college.found if college else None,
+        "college": college_found if college else None,
         "replays": replayed_games if replays else None,
         "tmdb": tmdb_filled,
     }, encores, unasked)

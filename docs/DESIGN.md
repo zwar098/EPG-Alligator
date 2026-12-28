@@ -115,6 +115,12 @@ no longer wanted just have their programmes deleted, and other sources are left 
 unchanged download is read anyway when the last read didn't cover a channel mapped since: the
 reload asked for by that mapping is skipped while the source is updating.
 
+Reads keep listings from the last 48 hours (`LOOK_BACK_SECONDS`), whatever "Past hours to keep" is, and
+builds read them too: they go through every stage up to the flags and event notes, so an episode that
+aired live yesterday morning still takes New off tonight's repeat. Then the ones that ended before the
+guide starts are left out of the guide, its counts and the TMDB page. A source last read before this
+(`fetch_state.look_back`) is read again. How far back it really goes depends on the source's file.
+
 ### Downloading and reading
 
 "Refresh all" downloads up to `max_parallel_downloads` sources at once (default 3, at most
