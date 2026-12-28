@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
+More sports covered: ESPN lookups for rugby and five more leagues, new artwork, and fixes from a full check of the guide's sports listings.
+
 ### Added
 
 - **ESPN lookups for rugby**: replays get the date the match was played, live matches are marked Live, and TBA teams are
@@ -478,7 +482,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.4.0...v0.5.0
