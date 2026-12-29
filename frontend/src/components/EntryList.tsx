@@ -51,6 +51,8 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   const find = useRef<HTMLInputElement>(null);
   const other = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const added = useRef<string | null>(null); // to scroll to once it shows
 
   const key = (line: string) => {
     const name = tidy(firstOf(line, pair));
@@ -76,6 +78,14 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   // The list changed elsewhere ("Discard"): the text follows.
   useEffect(() => {
     if (text !== null && split(text).join("\n") !== lines.map(tidy).join("\n")) setText(lines.join("\n"));
+  }, [lines.join("\n")]);
+
+  // The lists scroll, so one just added may be out of sight.
+  useEffect(() => {
+    const item = added.current === null ? undefined : [...(box.current?.querySelectorAll<HTMLElement>("li") ?? [])].find((x) => x.dataset.entry === added.current);
+    added.current = null;
+    const list = item?.parentElement;
+    if (item && list) list.scrollTop += item.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - item.offsetHeight) / 2;
   }, [lines.join("\n")]);
 
   const builtIn = new Map(defaults.map((d) => [key(d), d]));
@@ -119,7 +129,10 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
       }
     }
     if (next === lines) setSaid({ text: found.length === 1 ? `${named([firstOf(found[0], pair)])} is already in the list.` : "Those are all in the list already." });
-    else edit(next, [fresh.length ? `Added ${named(fresh)}.` : "", changed.length ? `Changed ${named(changed)}.` : ""].filter(Boolean).join(" "));
+    else {
+      added.current = key(found[found.length - 1]);
+      edit(next, [fresh.length ? `Added ${named(fresh)}.` : "", changed.length ? `Changed ${named(changed)}.` : ""].filter(Boolean).join(" "));
+    }
     setTyped("");
     setSecond("");
     find.current?.focus();
@@ -159,7 +172,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   };
 
   return (
-    <div className="field entries" role="group" aria-labelledby={id}>
+    <div ref={box} className="field entries" role="group" aria-labelledby={id}>
       <div className="entries-head">
         <span className="field-label" id={id}>{label}</span>
         <span className="muted small">
@@ -217,7 +230,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
           {tags.length > 0 && (
             <ul className="entry-tags">
               {tags.map((x) => (
-                <li key={key(x.line)} className={`entry-tag ${x.gone ? "gone" : state(x.line)}`}>
+                <li key={key(x.line)} data-entry={key(x.line)} className={`entry-tag ${x.gone ? "gone" : state(x.line)}`}>
                   <span>{firstOf(x.line, pair)}</span>
                   {button(x)}
                 </li>
@@ -228,7 +241,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
           {rows.length > 0 && (
             <ul className="entry-rows">
               {rows.map((x) => (
-                <li key={key(x.line)} className={`entry-row ${x.gone ? "gone" : state(x.line)}`}>
+                <li key={key(x.line)} data-entry={key(x.line)} className={`entry-row ${x.gone ? "gone" : state(x.line)}`}>
                   <span className="entry-name">{firstOf(x.line, pair)}</span>
                   {x.gone ? (
                     <span className="entry-was">{secondOf(x.line)}</span>
