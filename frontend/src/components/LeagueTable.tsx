@@ -24,7 +24,7 @@ export function LeagueTable({ label, hint, rows, added, build, onChange, go }: P
   useEffect(() => {
     if (!go && !adding) return;
     const names = box.current?.querySelectorAll<HTMLInputElement>(".league-name");
-    (names?.length ? names[names.length - 1] : box.current?.querySelector<HTMLInputElement>(".league-add input"))?.focus();
+    (names?.length ? names[names.length - 1] : box.current?.querySelector<HTMLInputElement>(".entries-add input"))?.focus();
   }, [go, adding]);
 
   // What each row shows, by its own text: while an answer is on its way, a row keeps its last one.
@@ -112,13 +112,12 @@ export function LeagueTable({ label, hint, rows, added, build, onChange, go }: P
       )}
       <ErrorNote error={error} />
       <span className="field-hint">{hint}</span>
-      <Suggestions key={build} from="names" label="Leagues in your guide. Click one to change it:" used={rows.map((r) => r.league)} onAdd={add} />
-      <div className="row gap league-add">
+      <div className="entries-add">
         <input
           value={typed}
           maxLength={120}
-          placeholder="Another league"
-          aria-label="Another league to change"
+          placeholder="Find or add a league"
+          aria-label="Find or add a league to rename"
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
@@ -128,14 +127,15 @@ export function LeagueTable({ label, hint, rows, added, build, onChange, go }: P
         />
         <button type="button" className="btn small" disabled={!typed.trim()} onClick={() => add(typed)}>Add</button>
       </div>
+      <Suggestions key={build} from="names" label="Leagues in your guide. Click one to change it:" used={rows.map((r) => r.league)} find={typed} onAdd={add} />
     </div>
   );
 }
 
 /** What the guide has that a list could use, to click into it. */
-export function Suggestions({ from, label, used, onAdd }: { from: keyof GuideLeagues; label: string; used: string[]; onAdd: (name: string) => void }) {
+export function Suggestions({ from, label, used, find = "", onAdd }: { from: keyof GuideLeagues; label: string; used: string[]; find?: string; onAdd: (name: string) => void }) {
   const { data, error } = useApi<GuideLeagues>("/api/rules/leagues");
-  const found = (data?.[from] ?? []).filter((x) => !used.some((u) => sameLeague(u, x.name)));
+  const found = (data?.[from] ?? []).filter((x) => x.name.toLowerCase().includes(find.trim().toLowerCase()) && !used.some((u) => sameLeague(u, x.name)));
   if (error) return <ErrorNote error={error} />;
   if (!found.length) return null;
   return (

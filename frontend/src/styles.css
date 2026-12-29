@@ -479,8 +479,6 @@ textarea { resize: vertical; }
 .league-table .league-name { width: 100%; min-width: 130px; }
 .league-sport { display: flex; align-items: center; gap: 6px; }
 .league-remove { width: 1%; }
-.league-add { margin-top: 6px; }
-.league-add input { flex: 0 1 280px; min-width: 0; }
 @media (max-width: 760px) { /* a card for each league */
   .league-table thead { display: none; }
   .league-table, .league-table tbody { display: block; }
