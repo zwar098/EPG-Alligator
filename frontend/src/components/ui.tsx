@@ -1,4 +1,4 @@
-import { Fragment, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 
@@ -253,30 +253,38 @@ export function NumberInput({ value, onChange, ...rest }: Omit<InputHTMLAttribut
   );
 }
 
-/** A box that searches as you type, with a ✕ to clear it. */
-export function SearchInput({ value, onChange, placeholder, autoFocus, className = "" }: {
+/** A box that searches as you type, or finds and adds, with a ✕ to clear it. */
+export function SearchInput({ value, onChange, placeholder, className = "", inputRef, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange"> & {
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
-  autoFocus?: boolean;
-  className?: string;
+  inputRef?: RefObject<HTMLInputElement>;
 }) {
-  const box = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLInputElement>(null);
+  const box = inputRef ?? own;
   return (
     <span className={`search ${className}`}>
       <input
+        aria-label={placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        {...rest}
         ref={box}
         type="search"
         value={value}
         placeholder={placeholder}
-        aria-label={placeholder}
-        spellCheck={false}
-        autoComplete="off"
-        autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && value) {
+            e.preventDefault(); // some browsers do this themselves
+            e.stopPropagation(); // a window it's in stays open
+            onChange("");
+          } else rest.onKeyDown?.(e);
+        }}
       />
       {value && (
-        <button type="button" className="search-x" title="Clear" aria-label="Clear the search" onClick={() => { onChange(""); box.current?.focus(); }}>✕</button>
+        // Tab goes past it, to the next box; Esc clears too.
+        <button type="button" tabIndex={-1} className="search-x" title="Clear" aria-label={`Clear “${placeholder}”`} onClick={() => { onChange(""); box.current?.focus(); }}>✕</button>
       )}
     </span>
   );

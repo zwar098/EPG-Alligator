@@ -1,7 +1,7 @@
 // The Rules page's league names: each league's name and sport in the guide, with what the formats show.
 import { useEffect, useRef, useState } from "react";
 import { GuideLeagues, LeagueRow, LeagueShows, api } from "../api";
-import { ErrorNote, useApi } from "./ui";
+import { ErrorNote, SearchInput, useApi } from "./ui";
 
 
 export const sameLeague = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -117,13 +117,12 @@ export function LeagueTable({ label, hint, rows, added, build, onChange, go }: P
       <ErrorNote error={error} />
       <span className="field-hint">{hint}</span>
       <div className="entries-add">
-        <input
+        <SearchInput
           value={typed}
           maxLength={120}
           placeholder="Find or add a league"
           aria-label="Find or add a league to rename"
-          spellCheck={false}
-          onChange={(e) => { setTyped(e.target.value); setAsk(false); }}
+          onChange={(v) => { setTyped(v); setAsk(false); }}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();

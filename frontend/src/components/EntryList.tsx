@@ -1,5 +1,6 @@
 // A list to find, add to and remove from: words as tags, and "this = that" lines as rows of two boxes.
 import { ReactNode, useEffect, useId, useRef, useState } from "react";
+import { SearchInput } from "./ui";
 
 export type Pair = {
   first: string; // what the boxes hold, for their placeholders and labels
@@ -241,13 +242,11 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
       ) : (
         <>
           <div className={`entries-add ${pair ? "two" : ""}`}>
-            <input
-              ref={find}
-              spellCheck={false}
+            <SearchInput
+              inputRef={find}
               value={typed}
               placeholder={`Find or add a ${one}`}
-              aria-label={`Find or add a ${one}`}
-              onChange={(e) => { setTyped(e.target.value); setSaid(null); }}
+              onChange={(v) => { setTyped(v); setSaid(null); }}
               onKeyDown={onEnter}
               onPaste={(e) => {
                 const pasted = e.clipboardData.getData("text");
@@ -256,7 +255,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
                 add(pasted);
               }}
             />
-            {pair && <input ref={other} spellCheck={false} value={second} placeholder={pair.second} aria-label={pair.second} onChange={(e) => { setSecond(e.target.value); setSaid(null); }} onKeyDown={onEnter} />}
+            {pair && <SearchInput inputRef={other} value={second} placeholder={pair.second} onChange={(v) => { setSecond(v); setSaid(null); }} onKeyDown={onEnter} />}
             <button type="button" className="btn small" onClick={() => add(typed)}>Add</button>
           </div>
           <div className="small muted entries-said" aria-live="polite">
