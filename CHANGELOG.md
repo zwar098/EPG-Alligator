@@ -10,6 +10,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 - Rules page: "Your fix" is gone from the rules, as Your fixes at the top already shows it all. A few details that said
   the same thing twice are shorter.
+- Rules page: "Outdated source not used" and "Paid programming" have buttons to where they're changed.
 
 ## [0.8.2] - 2026-12-29
 

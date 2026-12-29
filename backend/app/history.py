@@ -32,6 +32,8 @@ SETTINGS = {
     "merging": ("Settings › Merging", "/settings#merging"),
     "tmdb": ("Settings › TMDB", "/settings#tmdb"),
     "formats": ("Formats", "/formats"),
+    "other": ("Formats › Other", "/formats#other"),
+    "sources": ("Sources", "/sources"),
     "fixes": ("Your fixes", "/rules#fixes"),
     "rules": ("Change this rule", "/rules"),  # on the Rules page itself, at the rule
 }
@@ -43,7 +45,8 @@ RULES: dict[str, Rule] = {
     "desc_matchup": Rule("Matchup found in the description",
                          "Teams run into the start of a description become the subtitle."),
     "left_out": Rule("Source left out", "A source whose schedule doesn't match the others isn't used for the channel."),
-    "stale": Rule("Outdated source not used", "A source that hasn't updated lately waits while a fresher one has the channel."),
+    "stale": Rule("Outdated source not used", "A source that hasn't updated lately waits while a fresher one has the channel.",
+                  "sources"),
     "tba_sources": Rule("Teams taken from another source", "The best source says TBA; another names the teams."),
     "same_event": Rule("Teams taken from another channel", "The same one-off event is on another channel, with its teams.",
                        "rules"),
@@ -66,7 +69,7 @@ RULES: dict[str, Rule] = {
     "guess_sports_channel": Rule("Counted as sport: a sports channel", "Nearly everything else on this channel is sport."),
     "guess_sports_title": Rule("Counted as sport by its title", "The title has a sports word, such as “pregame”."),
     "guess_news_title": Rule("Counted as news by its title", "The title has a news word, such as “eyewitness”."),
-    "guess_ad": Rule("Paid programming", "Another airing of this title is paid programming."),
+    "guess_ad": Rule("Paid programming", "Another airing of this title is paid programming.", "other"),
     # ---- TMDB
     "tmdb_split": Rule("Title split into show and episode", "The title held both the show and the episode.", "tmdb"),
     "tmdb_fill": Rule("Details from TMDB", "TMDB fills in what the sources left empty.", "tmdb"),
