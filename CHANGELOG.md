@@ -12,6 +12,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   team names) are easier to read and edit. Entries are shown in a short scrolling list, and one box finds or adds
   them. Click ✕ to remove an entry; a removed built-in entry stays, crossed out, so you can put it back. "Edit as text"
   still gives you a plain text box. Your lists carry over as they are.
+- Rules page: the leagues from your guide, and the games with no league, are all shown in a scrolling list too.
 
 ## [0.8.1] - 2026-12-28
 

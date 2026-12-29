@@ -499,7 +499,7 @@ textarea { resize: vertical; }
   .league-table .league-remove { position: absolute; top: 6px; right: 10px; width: auto; }
 }
 .rule-suggest { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
-.rule-suggest .row { gap: 6px; }
+.rule-suggest .row { gap: 6px; padding: 2px; max-height: 150px; overflow-y: auto; } /* about four rows, like the lists */
 .rule-titles summary { cursor: pointer; padding: 2px 0; }
 .rule-titles ul { margin: 4px 0; }
 

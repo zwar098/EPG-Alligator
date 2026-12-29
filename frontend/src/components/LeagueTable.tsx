@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { GuideLeagues, LeagueRow, LeagueShows, api } from "../api";
 import { ErrorNote, useApi } from "./ui";
 
-const SUGGESTED = 12; // shown at first
 
 export const sameLeague = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -136,23 +135,18 @@ export function LeagueTable({ label, hint, rows, added, build, onChange, go }: P
 /** What the guide has that a list could use, to click into it. */
 export function Suggestions({ from, label, used, onAdd }: { from: keyof GuideLeagues; label: string; used: string[]; onAdd: (name: string) => void }) {
   const { data, error } = useApi<GuideLeagues>("/api/rules/leagues");
-  const [all, setAll] = useState(false);
   const found = (data?.[from] ?? []).filter((x) => !used.some((u) => sameLeague(u, x.name)));
   if (error) return <ErrorNote error={error} />;
   if (!found.length) return null;
-  const some = all ? found : found.slice(0, SUGGESTED);
   return (
     <div className="rule-suggest">
       <span className="muted">{label}</span>
       <div className="row wrap">
-        {some.map((x) => (
+        {found.map((x) => (
           <button key={x.name} type="button" className="btn small" onClick={() => onAdd(x.name)}>
             {x.name} <span className="muted">{x.count.toLocaleString()}</span>
           </button>
         ))}
-        {found.length > some.length && (
-          <button type="button" className="link-btn small" onClick={() => setAll(true)}>Show {found.length - some.length} more</button>
-        )}
       </div>
     </div>
   );
