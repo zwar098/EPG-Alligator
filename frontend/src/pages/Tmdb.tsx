@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Settings, TmdbResult, TmdbTitle, api } from "../api";
 import { useBuildFinished } from "../components/Activity";
-import { Badge, ErrorNote, Modal, PageHeader, timeAgo, useAction, useApi, useDebounced } from "../components/ui";
+import { Badge, ErrorNote, Modal, PageHeader, SearchInput, timeAgo, useAction, useApi, useDebounced } from "../components/ui";
 
 // What each title in the guide matched on TMDB, and fixing the wrong ones. Fixes are kept and
 // apply on the next build.
@@ -72,7 +72,8 @@ export default function Tmdb() {
       {changed && <div className="note note-info">Your fixes apply when the guide is next built.</div>}
       {building && !changed && <div className="note note-info">Rebuilding the guide{building === "fixes" && " with your fixes"}.</div>}
 
-      <div className="row gap wrap">
+      <div className="toolbar">
+        <SearchInput value={q} onChange={setQ} placeholder="Search titles" />
         <div className="seg">
           {FILTERS.map((f) => (
             <button key={f.value} className={`seg-btn ${filter === f.value ? "active" : ""}`} onClick={() => setFilter(f.value)}>
@@ -86,7 +87,6 @@ export default function Tmdb() {
             <option key={t} value={t}>{t}</option>
           ))}
         </select>
-        <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles" />
       </div>
 
       <div className="table-wrap">
@@ -178,7 +178,7 @@ function FixMatch({ title, busy, error, onPick, onClose }: {
           <button className={`seg-btn ${media === "tv" ? "active" : ""}`} onClick={() => setMedia("tv")}>TV</button>
           <button className={`seg-btn ${media === "movie" ? "active" : ""}`} onClick={() => setMedia("movie")}>Movie</button>
         </div>
-        <input className="grow" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search TMDB" />
+        <SearchInput autoFocus value={q} onChange={setQ} placeholder="Search TMDB" />
       </div>
       <ErrorNote error={results.error || error} />
       <div className="tmdb-results">

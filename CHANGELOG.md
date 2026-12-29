@@ -13,6 +13,13 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   them. Click ✕ to remove an entry, or "Reset to default" to get the built-in list back. "Edit as text" still gives
   you a plain text box. Your lists carry over as they are.
 - Rules page: the leagues from your guide, and the games with no league, are all shown in a scrolling list too.
+- Search boxes work the same on every page: placed first, with a ✕ to clear them.
+- Enter saves in the login boxes of Settings and setup, and URLs and other technical boxes aren't spell-checked.
+
+### Fixed
+
+- Number boxes can be emptied to type a new number, instead of jumping to 0 or another value. Saving says which numbers
+  are allowed.
 
 ## [0.8.1] - 2026-12-28
 

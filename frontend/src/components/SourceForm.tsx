@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { api, Source } from "../api";
-import { ErrorNote, Field, Toggle, useAction } from "./ui";
+import { ErrorNote, Field, NumberInput, Toggle, useAction } from "./ui";
 
 type Draft = Pick<Source, "name" | "kind" | "location" | "enabled" | "refresh_hours" | "stale_after_hours" | "time_offset_minutes"> & {
   user_agent: string;
@@ -17,10 +17,19 @@ const EMPTY: Draft = {
   user_agent: "",
 };
 
+// As the server (sources.SourceBody).
+function numberProblem(d: Draft): string | null {
+  const between = (v: number, low: number, high: number) => v >= low && v <= high;
+  if (!between(d.refresh_hours, 0.25, 336)) return "Refresh every is from 0.25 to 336 hours.";
+  if (!between(d.stale_after_hours, 1, 1440)) return "Consider outdated after is from 1 to 1,440 hours.";
+  if (!between(d.time_offset_minutes, -1440, 1440)) return "Time correction is from -1,440 to 1,440 minutes; 0 for none.";
+  return null;
+}
+
 export default function SourceForm({ source, onSaved, onCancel }: { source?: Source; onSaved: (s: Source) => void; onCancel?: () => void }) {
   const [d, setD] = useState<Draft>(source ? { ...source, user_agent: source.user_agent ?? "" } : EMPTY);
   const [advanced, setAdvanced] = useState(false);
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
 
   const upload = (file: File) =>
@@ -34,6 +43,8 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const problem = numberProblem(d);
+    if (problem) return setAdvanced(true), setError(problem);
     run(async () => {
       const body = { ...d, user_agent: d.user_agent.trim() || null };
       const saved = source ? await api.put<Source>(`/api/sources/${source.id}`, body) : await api.post<Source>("/api/sources", body);
@@ -57,12 +68,12 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
       </div>
       {d.kind === "url" ? (
         <Field label="URL" hint="Plain or gzipped XMLTV.">
-          <input value={d.location} onChange={(e) => set("location", e.target.value)} placeholder="https://example.com/guide.xml.gz" required />
+          <input value={d.location} onChange={(e) => set("location", e.target.value)} placeholder="https://example.com/guide.xml.gz" spellCheck={false} required />
         </Field>
       ) : (
         <Field label="File" hint="Upload a file, or enter a path inside the container (for example a mounted folder).">
           <div className="row gap">
-            <input className="grow" value={d.location} onChange={(e) => set("location", e.target.value)} placeholder="/config/uploads/guide.xml" required />
+            <input className="grow" value={d.location} onChange={(e) => set("location", e.target.value)} placeholder="/config/uploads/guide.xml" spellCheck={false} required />
             <label className="btn">
               Upload
               <input type="file" hidden accept=".xml,.gz,.xmltv" onChange={(e) => {
@@ -81,16 +92,16 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
       {advanced && (
         <div className="grid-2">
           <Field label="Refresh every (hours)">
-            <input type="number" min={0.25} step={0.25} value={d.refresh_hours} onChange={(e) => set("refresh_hours", Number(e.target.value))} />
+            <NumberInput min={0.25} step={0.25} max={336} value={d.refresh_hours} onChange={(v) => set("refresh_hours", v)} />
           </Field>
           <Field label="Consider outdated after (hours)" hint="Data older than this is only used when no up-to-date source has the channel.">
-            <input type="number" min={1} value={d.stale_after_hours} onChange={(e) => set("stale_after_hours", Number(e.target.value))} />
+            <NumberInput min={1} max={1440} value={d.stale_after_hours} onChange={(v) => set("stale_after_hours", v)} />
           </Field>
           <Field label="Time correction (minutes)" hint="Shift every time in this source; for feeds with wrong time zones.">
-            <input type="number" value={d.time_offset_minutes} onChange={(e) => set("time_offset_minutes", Number(e.target.value))} />
+            <NumberInput min={-1440} max={1440} value={d.time_offset_minutes} onChange={(v) => set("time_offset_minutes", v)} />
           </Field>
           <Field label="User agent" hint="Some providers require a specific one.">
-            <input value={d.user_agent} onChange={(e) => set("user_agent", e.target.value)} placeholder="Default" />
+            <input value={d.user_agent} onChange={(e) => set("user_agent", e.target.value)} placeholder="Default" spellCheck={false} />
           </Field>
         </div>
       )}

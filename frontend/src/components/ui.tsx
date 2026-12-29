@@ -1,4 +1,4 @@
-import { Fragment, MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 
@@ -235,6 +235,50 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
       {children}
       {hint && <span className="field-hint">{hint}</span>}
     </label>
+  );
+}
+
+/** A number to type. Emptied it stays blank, and gives NaN: what saves it says what's allowed. */
+export function NumberInput({ value, onChange, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange"> & {
+  value: number | null;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <input
+      type="number"
+      {...rest}
+      value={value === null || Number.isNaN(value) ? "" : value}
+      onChange={(e) => onChange(e.target.value === "" ? NaN : Number(e.target.value))}
+    />
+  );
+}
+
+/** A box that searches as you type, with a ✕ to clear it. */
+export function SearchInput({ value, onChange, placeholder, autoFocus, className = "" }: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  autoFocus?: boolean;
+  className?: string;
+}) {
+  const box = useRef<HTMLInputElement>(null);
+  return (
+    <span className={`search ${className}`}>
+      <input
+        ref={box}
+        type="search"
+        value={value}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        autoFocus={autoFocus}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {value && (
+        <button type="button" className="search-x" title="Clear" aria-label="Clear the search" onClick={() => { onChange(""); box.current?.focus(); }}>✕</button>
+      )}
+    </span>
   );
 }
 

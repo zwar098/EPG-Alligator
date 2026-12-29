@@ -7,7 +7,7 @@ import EntryList, { Pair, Prefill } from "../components/EntryList";
 import { FixWords, takeListLine } from "../components/FixListing";
 import { LeagueTable, Suggestions, sameLeague } from "../components/LeagueTable";
 import { Tried } from "../components/Tried";
-import { ErrorNote, PageHeader, SaveBar, fmtDateTime, plural, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { ErrorNote, PageHeader, SaveBar, SearchInput, fmtDateTime, plural, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
 
 type Filter = "all" | "change" | "off";
@@ -132,7 +132,8 @@ export default function Rules() {
       <ErrorNote error={data.error} />
       <UpdatingNote />
       {data.data && !data.data.counted && <div className="note">What each rule did shows here after the next guide build.</div>}
-      <div className="row gap wrap">
+      <div className="toolbar">
+        <SearchInput value={q} onChange={setQ} placeholder="Search rules, shows and leagues" />
         <div className="seg">
           {FILTERS.map((f) => (
             <button key={f.value} className={`seg-btn ${filter === f.value ? "active" : ""}`} onClick={() => setFilter(f.value)}>
@@ -140,7 +141,6 @@ export default function Rules() {
             </button>
           ))}
         </div>
-        <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search rules, shows and leagues" aria-label="Search rules" />
       </div>
       {data.data?.built && (
         <p className="muted small">

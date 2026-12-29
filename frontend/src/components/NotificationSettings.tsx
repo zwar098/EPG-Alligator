@@ -1,6 +1,6 @@
-import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertsInfo, api, Settings } from "../api";
-import { ErrorNote, Field, timeAgo, useAction, useApi } from "./ui";
+import { ErrorNote, Field, NumberInput, timeAgo, useAction, useApi } from "./ui";
 
 const APPRISE_DOCS = "https://github.com/caronc/apprise/wiki";
 
@@ -20,11 +20,6 @@ export default function NotificationSettings({ s, set, settings, onSaved }: {
     if (known.current !== settings) info.reload();
     known.current = settings;
   }, [settings]);
-  // An emptied box isn't 0, which would turn reminders off.
-  const hours = (key: "alert_down_hours" | "alert_guide_left_hours" | "alert_reminder_hours") => ({
-    value: Number.isNaN(s[key]) ? "" : s[key],
-    onChange: (e: ChangeEvent<HTMLInputElement>) => set({ [key]: e.target.value === "" ? NaN : Number(e.target.value) }),
-  });
   const [note, setNote] = useState<string | null>(null);
   const action = useAction();
 
@@ -68,13 +63,13 @@ export default function NotificationSettings({ s, set, settings, onSaved }: {
       </Field>
       <div className="grid-3">
         <Field label="Alert after a source is down for" hint="Hours. Failed downloads are retried after 15 min, 30 min, 1 h…">
-          <input type="number" min={0.25} step={0.25} {...hours("alert_down_hours")} />
+          <NumberInput min={0.25} step={0.25} value={s.alert_down_hours} onChange={(v) => set({ alert_down_hours: v })} />
         </Field>
         <Field label="Alert when guide data left is under" hint="Hours, for the channels that rely on that source alone.">
-          <input type="number" min={1} step={1} {...hours("alert_guide_left_hours")} />
+          <NumberInput min={1} step={1} value={s.alert_guide_left_hours} onChange={(v) => set({ alert_guide_left_hours: v })} />
         </Field>
         <Field label="Remind every" hint="Hours, until it works again or you acknowledge it. 0 = no reminders.">
-          <input type="number" min={0} step={1} {...hours("alert_reminder_hours")} />
+          <NumberInput min={0} step={1} value={s.alert_reminder_hours} onChange={(v) => set({ alert_reminder_hours: v })} />
         </Field>
       </div>
       {last && (

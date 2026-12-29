@@ -4,7 +4,7 @@ import IgnoredChannels, { IgnoreRules, ignoredWhy } from "./IgnoredChannels";
 import LogoPicker, { LogoThumb, logoHow } from "./LogoPicker";
 import MatchSettings, { matchNumber } from "./MatchSettings";
 import { SortHandle, moved, useSortable } from "./Sortable";
-import { Badge, DirtyDot, ErrorNote, SaveBar, plural, useAction, useApi, useDebounced, useLeaveWarning } from "./ui";
+import { Badge, DirtyDot, ErrorNote, SaveBar, SearchInput, plural, useAction, useApi, useDebounced, useLeaveWarning } from "./ui";
 
 const MANUAL_TIP = "You set these sources by hand, so automatic updates leave them alone. Run Auto-Mapping can still add a missing source at the end.";
 
@@ -130,7 +130,7 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
   return (
     <div className="stack">
       <div className="toolbar">
-        <input className="grow" placeholder="Search channels" value={q} onChange={(e) => setQ(e.target.value)} />
+        <SearchInput value={q} onChange={setQ} placeholder="Search channels" />
         {(profiles.data ?? []).length > 0 && (
           <select value={profile} onChange={(e) => setProfile(e.target.value)} title="Dispatcharr channel profile">
             <option value="">All profiles</option>
@@ -423,7 +423,7 @@ function MappingEditor({ channel, items, onItems, sources, onSaved, onLogo }: {
               </option>
             ))}
           </select>
-          <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this source" />
+          <SearchInput value={q} onChange={setQ} placeholder="Search this source" />
         </div>
         <div className="result-list">
           {(results.data ?? []).map((r) => (

@@ -1,4 +1,5 @@
 import { createContext, KeyboardEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { SearchInput } from "./ui";
 
 /** The variables and filters templates can use (from /api/formats). */
 export type VarCatalog = {
@@ -173,6 +174,7 @@ export default function TemplateInput({
   const common = {
     ref: input,
     className: "mono",
+    spellCheck: false,
     value,
     placeholder,
     disabled,
@@ -242,7 +244,7 @@ export default function TemplateInput({
                   ×
                 </button>
               </div>
-              <input className="tpl-search" placeholder="Search variables and filters" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <SearchInput className="tpl-search" placeholder="Search variables and filters" value={query} onChange={setQuery} />
               <div className="tpl-body">
                 {groups.map((g) => (
                   <div key={g.name} className="var-group">

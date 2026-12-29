@@ -1,7 +1,7 @@
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FormatStyles, FormatType, Formats as FormatsData, FormatsResponse, PreviewResponse, api } from "../api";
-import { Artwork, Badge, ErrorNote, Field, Modal, PageHeader, SaveBar, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { Artwork, Badge, ErrorNote, Field, Modal, NumberInput, PageHeader, SaveBar, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { SortHandle, SortSpacer, moved, useSortable } from "../components/Sortable";
 import EntryList from "../components/EntryList";
@@ -161,7 +161,7 @@ export default function Formats() {
 
   // Problems anywhere in the draft, by type: any of them keeps Save off.
   const check = useCheck(draft);
-  const problems = check.data ?? [];
+  const problems = [...(draft?.types ?? []).flatMap(numberProblems), ...(check.data ?? [])];
   const problemTypes = new Set(problems.map((p) => p.type_id));
 
   // The list moves in units (the sports block is one); Other stays last and doesn't move.
@@ -469,6 +469,15 @@ function NameStyles({ styles, saved, addressOk, set }: { styles: FormatStyles; s
 
 type FormatProblem = { type_id: string | null; type: string; field: string | null; message: string; text: string };
 
+// Numbers left empty or out of range, which the server would quietly set right.
+function numberProblems(t: FormatType): FormatProblem[] {
+  const bad = (v: number | undefined, low: number, high: number) => v !== undefined && !(v !== null && Number.isInteger(v) && v >= low && v <= high);
+  const found = (field: string, message: string): FormatProblem[] => [{ type_id: t.id, type: t.name, field, message, text: `${t.name} › ${field}: ${message}` }];
+  if (t.id === CLASSICS && t.rules.enabled !== false && bad(t.rules.seasons, 1, 50)) return found("Seasons ago", "use a whole number from 1 to 50.");
+  if (bad(t.rules.short_minutes, 0, 600)) return found("Highlights minutes", "use a whole number from 0 to 600.");
+  return [];
+}
+
 // The whole draft checked for problems: cheap (no programmes are read), so it runs on every edit.
 function useCheck(draft: FormatsData | null) {
   const [data, setData] = useState<FormatProblem[] | null>(null);
@@ -619,14 +628,13 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
               hint="Off: classics go to Game Replays and Event Replays instead, and the settings below aren't used."
             />
             <Field label="A classic when played at least this many seasons ago" hint="2: before last season. Seasons starting in July for the NFL, NBA, NHL, college and European soccer; calendar years for MLB, MLS, WNBA and events without a league.">
-              <input
-                type="number"
+              <NumberInput
                 min={1}
                 max={50}
                 style={{ width: "7em" }}
                 disabled={classicsOff}
-                value={type.rules.seasons ?? 2}
-                onChange={(e) => update((t) => void (t.rules.seasons = Math.min(50, Math.max(1, Math.round(Number(e.target.value) || 2)))))}
+                value={type.rules.seasons === undefined ? 2 : type.rules.seasons}
+                onChange={(v) => update((t) => void (t.rules.seasons = v))}
               />
             </Field>
           </>
@@ -665,19 +673,18 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
                 label={type.id === GAMES ? "Highlights or condensed replay: this many minutes or shorter" : "Highlights: this many minutes or shorter"}
                 hint="Becomes a Sports Show. 0 turns this off. Not used for listings marked Live or New."
               >
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   max={600}
                   style={{ width: "7em" }}
-                  value={type.rules.short_minutes ?? 0}
-                  onChange={(e) => update((t) => void (t.rules.short_minutes = Math.max(0, Math.round(Number(e.target.value) || 0))))}
+                  value={type.rules.short_minutes === undefined ? 0 : type.rules.short_minutes}
+                  onChange={(v) => update((t) => void (t.rules.short_minutes = v))}
                 />
               </Field>
             )}
             {(!isSports || type.id === GAMES) && (
               <Field label="Title matches (regular expression)" hint={isSports ? "Optional. Not case sensitive. Makes a listing sport; it's then sorted like the rest." : "Optional. Not case sensitive."}>
-                <input className="mono" value={type.rules.title_pattern ?? ""} onChange={(e) => update((t) => void (t.rules.title_pattern = e.target.value))} />
+                <input className="mono" spellCheck={false} value={type.rules.title_pattern ?? ""} onChange={(e) => update((t) => void (t.rules.title_pattern = e.target.value))} />
               </Field>
             )}
             {!isSports && (

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { api, Settings, Source } from "../api";
 import { BackupImport } from "../components/Backup";
 import ChannelManager from "../components/ChannelManager";
@@ -125,7 +125,8 @@ function WelcomeStep({ settings, onNext, onRestore }: { settings: Settings; onNe
   const [confirm, setConfirm] = useState("");
   const { busy, error, setError, run } = useAction();
 
-  const submit = () => {
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
     if (enabled && password !== confirm) return setError("The passwords do not match");
     run(async () => {
       await api.post("/api/auth/configure", { enabled, username, password });
@@ -135,11 +136,12 @@ function WelcomeStep({ settings, onNext, onRestore }: { settings: Settings; onNe
 
   return (
     <StepFrame title="Welcome" text="This sets up the app in a few steps: Dispatcharr, guide window, EPG sources, channels and merging. Everything can be changed later.">
+      <form className="stack" onSubmit={submit}>
       <Toggle checked={enabled} onChange={setEnabled} label="Require a login for the web UI" hint="The guide file itself stays reachable without a login so Dispatcharr can read it." />
       {enabled && (
         <div className="grid-3">
           <Field label="Username">
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" spellCheck={false} />
           </Field>
           <Field label="Password" hint="At least 8 characters.">
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
@@ -151,10 +153,11 @@ function WelcomeStep({ settings, onNext, onRestore }: { settings: Settings; onNe
       )}
       <ErrorNote error={error} />
       <div className="row end">
-        <button className="btn primary" disabled={busy} onClick={submit}>
+        <button className="btn primary" disabled={busy}>
           Continue
         </button>
       </div>
+      </form>
       <div className="panel row gap between">
         <span>
           <strong>Moving from another install?</strong> <span className="muted small">Restore a setup file exported from Settings › Backup instead of going through these steps.</span>

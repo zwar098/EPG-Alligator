@@ -2,7 +2,7 @@ import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffec
 import { GuideData, GuideProgramme, GuideSearch, LogoVia, ProgrammeDetail, api } from "../api";
 import { DetailsUsed, HistorySteps, SourcesSay } from "../components/ListingHistory";
 import LogoPicker, { LogoMark, logoVia } from "../components/LogoPicker";
-import { Artwork, Badge, ErrorNote, Modal, PageHeader, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
+import { Artwork, Badge, ErrorNote, Modal, PageHeader, SearchInput, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixListing } from "../components/FixListing";
 import { FIELD_LABELS } from "../components/Tried";
@@ -172,7 +172,7 @@ export default function Guide() {
       />
       <UpdatingNote what="the guide below" />
       <div className="toolbar">
-        <input className="grow" type="search" placeholder="Search channels and listings" value={q} onChange={(e) => search(e.target.value)} />
+        <SearchInput value={q} onChange={search} placeholder="Search channels and listings" />
         {(profiles.data ?? []).length > 0 && (
           <select value={profile} onChange={(e) => setProfile(e.target.value)} title="Dispatcharr channel profile">
             <option value="">All profiles</option>

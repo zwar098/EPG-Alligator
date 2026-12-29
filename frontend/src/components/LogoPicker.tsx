@@ -313,7 +313,7 @@ export default function LogoPicker({ channel, onClose, onSaved }: { channel: { i
           <button type="button" className="btn small" disabled={save.busy} onClick={() => file.current?.click()} title="PNG, JPEG, WebP or SVG, up to 2 MB. Used as soon as it's uploaded.">
             Upload and use an image…
           </button>
-          <input className="grow" value={address} onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === "Enter" && useAddress()} placeholder="Or an image's address: https://…" />
+          <input className="grow" spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === "Enter" && useAddress()} placeholder="Or an image's address: https://…" />
           <button type="button" className="btn small" disabled={!/^https?:\/\/\S+$/i.test(address.trim())} onClick={useAddress}>
             Use this address
           </button>

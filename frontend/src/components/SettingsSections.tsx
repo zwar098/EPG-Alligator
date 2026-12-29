@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import cronstrue from "cronstrue";
 import { Settings, api } from "../api";
-import { Choice, Field, Toggle, fmtShortDate, fmtTime } from "./ui";
+import { Choice, Field, NumberInput, Toggle, fmtShortDate, fmtTime } from "./ui";
 
 type Props = { s: Settings; set: (patch: Partial<Settings>) => void; advanced?: boolean };
 
@@ -12,13 +12,13 @@ export function GuideSettings({ s, set }: Props) {
     <div className="stack">
       <div className="grid-3">
         <Field label="Days ahead" hint="How far ahead the guide reaches (1–21).">
-          <input type="number" min={1} max={21} value={s.guide_days} onChange={(e) => set({ guide_days: Number(e.target.value) })} />
+          <NumberInput min={1} max={21} value={s.guide_days} onChange={(v) => set({ guide_days: v })} />
         </Field>
         <Field label="Past hours to keep" hint="Lets players show what is already on (0–48).">
-          <input type="number" min={0} max={48} value={s.guide_past_hours} onChange={(e) => set({ guide_past_hours: Number(e.target.value) })} />
+          <NumberInput min={0} max={48} value={s.guide_past_hours} onChange={(v) => set({ guide_past_hours: v })} />
         </Field>
         <Field label="Time zone" hint="For rebuild times, which day a game counts as, and times in the guide and in alerts. For example, America/New_York.">
-          <input value={s.timezone} onChange={(e) => set({ timezone: e.target.value })} placeholder="UTC" />
+          <input value={s.timezone} onChange={(e) => set({ timezone: e.target.value })} placeholder="UTC" spellCheck={false} />
         </Field>
       </div>
       <RebuildSchedule s={s} set={set} />
@@ -252,13 +252,13 @@ export function MergeSettings({ s, set, advanced }: Props) {
       {advanced && (
         <div className="grid-3">
           <Field label="How alike titles must be (%)" hint="For two listings to count as the same show.">
-            <input type="number" min={1} max={100} value={s.title_similarity} onChange={(e) => set({ title_similarity: Number(e.target.value) })} />
+            <NumberInput min={1} max={100} value={s.title_similarity} onChange={(v) => set({ title_similarity: v })} />
           </Field>
           <Field label="How much times must overlap (%)" hint="Of the shorter listing.">
-            <input type="number" min={1} max={100} step={5} value={Math.round(s.min_overlap * 100)} onChange={(e) => set({ min_overlap: Number(e.target.value) / 100 })} />
+            <NumberInput min={1} max={100} step={5} value={Math.round(s.min_overlap * 100)} onChange={(v) => set({ min_overlap: v / 100 })} />
           </Field>
           <Field label="Smallest gap to fill (minutes)" hint="Shorter gaps in the top source stay empty.">
-            <input type="number" min={1} max={240} value={s.min_gap_fill_minutes} onChange={(e) => set({ min_gap_fill_minutes: Number(e.target.value) })} />
+            <NumberInput min={1} max={240} value={s.min_gap_fill_minutes} onChange={(v) => set({ min_gap_fill_minutes: v })} />
           </Field>
         </div>
       )}
@@ -273,11 +273,11 @@ export function AssignSettings({ s, set, advanced }: Props) {
     <div className="stack">
       {advanced && (
         <Field label="Check for channel changes every (minutes)" hint="Picks up channels you add, rename or remove in Dispatcharr. At least 5.">
-          <input type="number" min={5} max={WEEK} value={s.dispatcharr_sync_minutes} onChange={(e) => set({ dispatcharr_sync_minutes: Number(e.target.value) })} />
+          <NumberInput min={5} max={WEEK} value={s.dispatcharr_sync_minutes} onChange={(v) => set({ dispatcharr_sync_minutes: v })} />
         </Field>
       )}
       <Field label="This app's address, as Dispatcharr sees it" hint={<>Dispatcharr downloads the guide from <code>{(s.public_base_url || "…").replace(/\/$/, "")}/epg.xml</code>.</>}>
-        <input value={s.public_base_url} onChange={(e) => set({ public_base_url: e.target.value })} placeholder="http://epg-alligator:8080" />
+        <input value={s.public_base_url} onChange={(e) => set({ public_base_url: e.target.value })} placeholder="http://epg-alligator:8080" spellCheck={false} />
       </Field>
       <Toggle
         checked={s.auto_assign_enabled}

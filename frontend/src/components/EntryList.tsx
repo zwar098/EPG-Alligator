@@ -68,8 +68,8 @@ function Row({ id, pair, first, second, onSecond, onDone, children }: {
         if (e.key === "Escape") setName(first);
       }}
     >
-      <input value={name} aria-label={`${pair.first}: ${first}`} onChange={(e) => setName(e.target.value.replace(/=/g, ""))} />
-      <input value={second} aria-label={`${pair.second} for ${first}`} onChange={(e) => onSecond(e.target.value)} />
+      <input value={name} spellCheck={false} aria-label={`${pair.first}: ${first}`} onChange={(e) => setName(e.target.value.replace(/=/g, ""))} />
+      <input value={second} spellCheck={false} aria-label={`${pair.second} for ${first}`} onChange={(e) => onSecond(e.target.value)} />
       {children}
     </li>
   );
@@ -243,6 +243,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
           <div className={`entries-add ${pair ? "two" : ""}`}>
             <input
               ref={find}
+              spellCheck={false}
               value={typed}
               placeholder={`Find or add a ${one}`}
               aria-label={`Find or add a ${one}`}
@@ -255,7 +256,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
                 add(pasted);
               }}
             />
-            {pair && <input ref={other} value={second} placeholder={pair.second} aria-label={pair.second} onChange={(e) => { setSecond(e.target.value); setSaid(null); }} onKeyDown={onEnter} />}
+            {pair && <input ref={other} spellCheck={false} value={second} placeholder={pair.second} aria-label={pair.second} onChange={(e) => { setSecond(e.target.value); setSaid(null); }} onKeyDown={onEnter} />}
             <button type="button" className="btn small" onClick={() => add(typed)}>Add</button>
           </div>
           <div className="small muted entries-said" aria-live="polite">

@@ -18,6 +18,7 @@ type Props = {
 
 export function LeagueTable({ label, hint, rows, added, build, onChange, go }: Props) {
   const [typed, setTyped] = useState("");
+  const [ask, setAsk] = useState(false); // "Add" with nothing typed
   const box = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(0);
   // Straight to typing a name for the league just added.
@@ -53,7 +54,10 @@ export function LeagueTable({ label, hint, rows, added, build, onChange, go }: P
   const edit = (i: number, d: Partial<LeagueRow>) => onChange(rows.map((r, n) => (n === i ? { ...r, ...d } : r)));
   const add = (name: string) => {
     const league = name.trim().replace(/\s+/g, " ");
-    if (!league) return;
+    if (!league) {
+      setAsk(true);
+      return box.current?.querySelector<HTMLInputElement>(".entries-add input")?.focus();
+    }
     if (!rows.some((r) => sameLeague(r.league, league))) onChange([...rows, { league, name: "", sport: true }]);
     setTyped("");
     setAdding((n) => n + 1);
@@ -118,15 +122,17 @@ export function LeagueTable({ label, hint, rows, added, build, onChange, go }: P
           maxLength={120}
           placeholder="Find or add a league"
           aria-label="Find or add a league to rename"
-          onChange={(e) => setTyped(e.target.value)}
+          spellCheck={false}
+          onChange={(e) => { setTyped(e.target.value); setAsk(false); }}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
             add(typed);
           }}
         />
-        <button type="button" className="btn small" disabled={!typed.trim()} onClick={() => add(typed)}>Add</button>
+        <button type="button" className="btn small" onClick={() => add(typed)}>Add</button>
       </div>
+      <div className="small muted entries-said" aria-live="polite">{ask && "Type a league first."}</div>
       <Suggestions key={build} from="names" label="Leagues in your guide. Click one to change it:" used={rows.map((r) => r.league)} find={typed} onAdd={add} />
     </div>
   );

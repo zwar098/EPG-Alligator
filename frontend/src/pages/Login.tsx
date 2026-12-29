@@ -21,7 +21,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
           <Logo /> EPG Alligator
         </div>
         <Field label="Username">
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
+          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" spellCheck={false} autoFocus />
         </Field>
         <Field label="Password">
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />

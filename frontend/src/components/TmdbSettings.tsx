@@ -57,7 +57,7 @@ export default function TmdbSettings({ s, set }: { s: Settings; set: (patch: Par
           {test.error && <div className="error-text small">{test.error}</div>}
         </Field>
         <Field label="Language" hint="For plots and titles, e.g. en-US or fr-CA. Its country (US) picks the ratings, like TV-14 or PG-13.">
-          <input value={s.tmdb_language} onChange={(e) => set({ tmdb_language: e.target.value })} placeholder="en-US" />
+          <input value={s.tmdb_language} onChange={(e) => set({ tmdb_language: e.target.value })} placeholder="en-US" spellCheck={false} />
         </Field>
       </div>
 

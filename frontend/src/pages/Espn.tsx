@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { EspnGame, EspnListing, Status } from "../api";
 import { useBuildFinished } from "../components/Activity";
-import { Badge, ErrorNote, PageHeader, fmtShortDate, fmtTime, useApi } from "../components/ui";
+import { Badge, ErrorNote, PageHeader, SearchInput, fmtShortDate, fmtTime, useApi } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
 
 // What ESPN did in the last build: games it filled in, replays and live games it marked, college games it
@@ -143,7 +143,8 @@ export default function Espn() {
         </div>
       </div>
 
-      <div className="row gap wrap">
+      <div className="toolbar">
+        <SearchInput value={q} onChange={(v) => (setQ(v), setLimit(PAGE))} placeholder="Search listings and teams" />
         <div className="seg">
           {FILTERS.map((f) => (
             <button key={f.value} className={`seg-btn ${filter === f.value ? "active" : ""}`} onClick={() => pick(f.value)}>
@@ -167,7 +168,6 @@ export default function Espn() {
             ))}
           </select>
         )}
-        <input className="grow" value={q} onChange={(e) => (setQ(e.target.value), setLimit(PAGE))} placeholder="Search listings and teams" />
         {filter !== "unchanged" && (
           <label className="row gap-sm small nowrap">
             <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group by ESPN game

@@ -23,7 +23,7 @@ export function ConnectionSettings({ s, set }: { s: Settings; set: (patch: Parti
   return (
     <div className="stack">
       <Field label="Dispatcharr URL" hint="The address this container uses to reach Dispatcharr.">
-        <input value={s.dispatcharr_url} onChange={(e) => change({ dispatcharr_url: e.target.value })} placeholder="http://dispatcharr:9191" />
+        <input value={s.dispatcharr_url} onChange={(e) => change({ dispatcharr_url: e.target.value })} placeholder="http://dispatcharr:9191" spellCheck={false} />
       </Field>
       <Choice
         value={mode}
@@ -40,7 +40,7 @@ export function ConnectionSettings({ s, set }: { s: Settings; set: (patch: Parti
       ) : (
         <div className="grid-2">
           <Field label="Username">
-            <input value={s.dispatcharr_username} onChange={(e) => change({ dispatcharr_username: e.target.value })} autoComplete="off" />
+            <input value={s.dispatcharr_username} onChange={(e) => change({ dispatcharr_username: e.target.value })} autoComplete="off" spellCheck={false} />
           </Field>
           <Field label="Password">
             <input type="password" value={text(s.dispatcharr_password)} onChange={(e) => change({ dispatcharr_password: e.target.value })} placeholder={s.has_dispatcharr_password ? "Saved (leave blank to keep)" : ""} autoComplete="new-password" />

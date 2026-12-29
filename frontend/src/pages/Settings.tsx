@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api, Settings as SettingsData } from "../api";
 import { useActivity } from "../components/Activity";
@@ -210,7 +210,8 @@ function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData
     onEdited(dirty);
     if (dirty) setDone(false); // a new change: "Saved" no longer holds
   }, [dirty]);
-  const save = () => {
+  const save = (e: FormEvent) => {
+    e.preventDefault();
     if (enabled && password !== confirm) return setError("The passwords do not match");
     run(async () => {
       await api.post("/api/auth/configure", { enabled, username, password });
@@ -222,12 +223,12 @@ function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData
     });
   };
   return (
-    <div className="stack">
+    <form className="stack" onSubmit={save}>
       <Toggle checked={enabled} onChange={setEnabled} label="Require a login for the web UI" hint="The guide file stays public so Dispatcharr can read it." />
       {enabled && (
         <div className="grid-2">
           <Field label="Username">
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" spellCheck={false} />
           </Field>
           <Field label={settings.auth_enabled ? "New password" : "Password"} hint={settings.auth_enabled ? "Leave blank to keep the current one." : "At least 8 characters."}>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
@@ -242,10 +243,10 @@ function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData
       <ErrorNote error={error} />
       <div className="row gap end">
         {done && <span className="muted small">Saved</span>}
-        <button className="btn primary" disabled={!dirty || busy} onClick={save}>
+        <button className="btn primary" disabled={!dirty || busy}>
           Save login
         </button>
       </div>
-    </div>
+    </form>
   );
 }
