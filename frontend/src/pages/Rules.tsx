@@ -218,9 +218,9 @@ function Section({ id, name, about, counted, open, onToggle, children }: Section
   return (
     <section className="panel rule-section" id={id}>
       <h3>
-        <button className="rule-name" aria-expanded={open} onClick={onToggle}>
-          <span className="rule-arrow" aria-hidden="true">{open ? "▾" : "▸"}</span>
+        <button className="section-name" aria-expanded={open} onClick={onToggle}>
           {name}
+          <span className="rule-arrow" aria-hidden="true">{open ? "▾" : "▸"}</span>
         </button>
       </h3>
       <div hidden={!open}>

@@ -13,7 +13,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   them. Click ✕ to remove an entry, or "Reset to default" to get the built-in list back. "Edit as text" still gives
   you a plain text box. Your lists carry over as they are.
 - Rules page: the leagues from your guide, and the games with no league, are all shown in a scrolling list too.
-- Rules page: click a section's name to close or open it.
+- Rules page: click a section's name to close or open it. Section names are larger, to stand out
+  from the rules.
 - Rules page: every rule always shows, including those that didn't apply in the last build.
 - Search boxes work the same on every page: placed first, with a ✕ to clear them. The boxes that add to a
   list have one too.
