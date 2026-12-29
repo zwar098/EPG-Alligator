@@ -15,7 +15,7 @@ type Props = {
   hint?: ReactNode;
   one: string; // one entry: "category"
   lines: string[]; // the entries; a pair is written "first = second"
-  defaults: string[]; // the built-in ones; those removed stay, crossed out
+  defaults: string[]; // the built-in ones, for "Reset to default"
   onChange: (lines: string[]) => void;
   pair?: Pair;
   commas?: boolean; // typed or pasted commas separate entries
@@ -43,9 +43,8 @@ function putBack(lines: string[], defaults: string[], line: string, same: (a: st
 }
 
 /** A pair's two boxes. Its name counts once the row is left, or on Enter: it decides where the row goes. */
-function Row({ id, className, pair, first, second, onSecond, onDone, children }: {
+function Row({ id, pair, first, second, onSecond, onDone, children }: {
   id: string;
-  className: string;
   pair: Pair;
   first: string;
   second: string;
@@ -61,7 +60,7 @@ function Row({ id, className, pair, first, second, onSecond, onDone, children }:
   return (
     <li
       data-entry={id}
-      className={`entry-row ${className}`}
+      className="entry-row"
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && done(false)}
       onKeyDown={(e) => {
         if (!(e.target instanceof HTMLInputElement) || e.nativeEvent.isComposing) return;
@@ -69,7 +68,7 @@ function Row({ id, className, pair, first, second, onSecond, onDone, children }:
         if (e.key === "Escape") setName(first);
       }}
     >
-      <input className="entry-name" value={name} aria-label={`${pair.first}: ${first}`} onChange={(e) => setName(e.target.value.replace(/=/g, ""))} />
+      <input value={name} aria-label={`${pair.first}: ${first}`} onChange={(e) => setName(e.target.value.replace(/=/g, ""))} />
       <input value={second} aria-label={`${pair.second} for ${first}`} onChange={(e) => onSecond(e.target.value)} />
       {children}
     </li>
@@ -127,13 +126,6 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
 
   const builtIn = new Map(defaults.map((d) => [key(d), d]));
   const have = new Set(lines.map(key));
-  const removed = defaults.filter((d) => !have.has(key(d)));
-  const state = (line: string) => {
-    if (!defaults.length) return ""; // all of them are the user's
-    const d = builtIn.get(key(line));
-    return d === undefined ? "added" : pair && tidy(secondOf(d)) !== tidy(secondOf(line)) ? "changed" : "";
-  };
-  const counts = ["added", "changed"].map((s) => [lines.filter((x) => state(x) === s).length, s] as const).filter(([n]) => n > 0);
 
   const edit = (next: string[], message: string | null) => {
     setSaid(message ? { text: message, before: lines } : null);
@@ -175,9 +167,12 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
     setSecond("");
     find.current?.focus();
   };
-  const remove = (line: string) => {
+  const remove = (line: string, from: HTMLElement) => {
+    // Its button is going: on to the next one, not the box, which would open a phone's keyboard.
+    const item = from.closest("li");
+    const next = (item?.nextElementSibling ?? item?.previousElementSibling)?.querySelector("button") ?? find.current;
+    next?.focus({ preventScroll: true });
     edit(lines.filter((x) => !same(x, line)), `Removed ${named([firstOf(line, pair)])}.`);
-    if (!builtIn.has(key(line))) find.current?.focus(); // its button is gone
   };
   // A row is done with: its new name goes in, and one left with no second part is a tag. False: the name can't be used.
   const finish = (line: string, typedName: string, stay: boolean) => {
@@ -194,29 +189,17 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
     edit(lines.map((x) => (same(x, line) ? next : x)), name === old ? null : `Changed ${named([old])} to ${named([name])}.`);
     return true;
   };
-  const restore = (line: string) => edit(putBack(lines, defaults, line, same), `Put back ${named([firstOf(line, pair)])}.`);
 
   const q = tidy(typed).toLowerCase();
   const filter = commas && q.includes(",") ? "" : pair ? tidy(q.split("=")[0]) : q;
-  const shown = [
-    ...lines.map((line) => ({ line, gone: false })),
-    ...removed.map((line) => ({ line, gone: true })),
-  ].filter((x) => x.line.toLowerCase().includes(filter));
-  if (!ordered) shown.sort((a, b) => firstOf(a.line, pair).localeCompare(firstOf(b.line, pair), undefined, { numeric: true, sensitivity: "base" }));
-  const tags = pair ? shown.filter((x) => pair.optional && !x.line.includes("=")) : shown;
+  const shown = lines.filter((x) => x.toLowerCase().includes(filter));
+  if (!ordered) shown.sort((a, b) => firstOf(a, pair).localeCompare(firstOf(b, pair), undefined, { numeric: true, sensitivity: "base" }));
+  const tags = pair ? shown.filter((x) => pair.optional && !x.includes("=")) : shown;
   const rows = pair ? shown.filter((x) => !tags.includes(x)) : [];
   const different = lines.map(tidy).join("\n") !== defaults.map(tidy).join("\n");
 
-  const button = ({ line, gone }: { line: string; gone: boolean }) => (
-    <button
-      type="button"
-      className="entry-x"
-      title={gone ? "Put back" : "Remove"}
-      aria-label={`${gone ? "Put back" : "Remove"} ${firstOf(line, pair)}`}
-      onClick={() => (gone ? restore(line) : remove(line))}
-    >
-      {gone ? "↺" : "✕"}
-    </button>
+  const button = (line: string) => (
+    <button type="button" className="entry-x" title="Remove" aria-label={`Remove ${firstOf(line, pair)}`} onClick={(e) => remove(line, e.currentTarget)}>✕</button>
   );
   const onEnter = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -230,8 +213,6 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
         <span className="field-label" id={id}>{label}</span>
         <span className="muted small">
           {lines.length} {lines.length === 1 ? "entry" : "entries"}
-          {counts.map(([n, s]) => <span key={s} className="entries-mine"> · {n} {s}</span>)}
-          {removed.length > 0 && ` · ${removed.length} removed`}
         </span>
         <span className="entries-links">
           <button type="button" className="link-btn small" onClick={() => { setSaid(null); setText(text === null ? lines.join("\n") : null); }}>
@@ -283,8 +264,8 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
           {tags.length > 0 && (
             <ul className="entry-tags">
               {tags.map((x) => (
-                <li key={key(x.line)} data-entry={key(x.line)} className={`entry-tag ${x.gone ? "gone" : state(x.line)}`}>
-                  <span>{firstOf(x.line, pair)}</span>
+                <li key={key(x)} data-entry={key(x)} className="entry-tag">
+                  <span>{firstOf(x, pair)}</span>
                   {button(x)}
                 </li>
               ))}
@@ -293,35 +274,20 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
           {rows.length > 0 && pair?.optional && <span className="small muted entries-sub">{pair.second}:</span>}
           {rows.length > 0 && (
             <ul className="entry-rows">
-              {rows.map((x) =>
-                x.gone ? (
-                  <li key={key(x.line)} className="entry-row gone">
-                    <span className="entry-was">{firstOf(x.line, pair)}</span>
-                    <span className="entry-was">{secondOf(x.line)}</span>
-                    {button(x)}
-                  </li>
-                ) : (
-                  <Row
-                    key={key(x.line)}
-                    id={key(x.line)}
-                    className={state(x.line)}
-                    pair={pair!}
-                    first={firstOf(x.line, pair)}
-                    second={secondOf(x.line)}
-                    onSecond={(v) => { setSaid(null); onChange(lines.map((l) => (same(l, x.line) ? `${firstOf(l, pair)} = ${v}` : l))); }}
-                    onDone={(name, stay) => finish(x.line, name, stay)}
-                  >
-                    {button(x)}
-                  </Row>
-                ),
-              )}
+              {rows.map((x) => (
+                <Row
+                  key={key(x)}
+                  id={key(x)}
+                  pair={pair!}
+                  first={firstOf(x, pair)}
+                  second={secondOf(x)}
+                  onSecond={(v) => { setSaid(null); onChange(lines.map((l) => (same(l, x) ? `${firstOf(l, pair)} = ${v}` : l))); }}
+                  onDone={(name, stay) => finish(x, name, stay)}
+                >
+                  {button(x)}
+                </Row>
+              ))}
             </ul>
-          )}
-          {(counts.length > 0 || removed.length > 0) && (
-            <span className="field-hint">
-              {counts.length > 0 && <><span className="entries-mine">Blue</span> entries are ones you added{pair ? " or changed" : ""}. </>}
-              {removed.length > 0 && "Crossed-out entries are built-in ones you removed; ↺ puts them back."}
-            </span>
           )}
           {shown.length === 0 && <span className="muted small">{filter ? `Not in the list. Press Enter${pair && !pair.optional ? " when both boxes are filled in" : ""} to add it.` : "Nothing here yet."}</span>}
           {children}
