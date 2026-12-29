@@ -37,7 +37,9 @@ def test_switches_are_real_settings_and_have_a_place_to_change_them():
     for rule in {*rulebook.OFF, *rulebook.SENTENCES}:
         sw = rulebook.switch(rule)  # whatever can be edited has its place in the sentence
         keys = [x["key"] for kind in ("numbers", "choices", "tables", "texts") for x in sw[kind]]
-        assert re.findall(r"{(\w+)}", sw["sentence"] or "") == keys
+        named = re.findall(r"{(\w+)}", sw["sentence"] or "")
+        others = [f"other_{x['key']}" for x in sw["choices"] if len(x["options"]) == 2]  # the one not picked, in words
+        assert [k for k in named if k not in others] == keys
     for rule in rulebook.OFF:
         assert rulebook.is_on(rule, DEFAULTS) is True and rulebook.is_on(rule, {"rules_off": [rule]}) is False
         assert history.setting(rule)["to"] == f"/rules#{rule}"

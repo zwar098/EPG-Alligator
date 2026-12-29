@@ -141,7 +141,7 @@ SENTENCES = {
     "guess_known": "The show is one of {known_shows}, which some sources send with no category.",
     "read_game": "The league and teams are read from the listing's text, using {league_names}, {added_leagues} and "
                  "{own_team_names}.",
-    "event_note": "What the game is, such as a round or a bowl. Taken from {event_note_source} first, then the other.",
+    "event_note": "What the game is, such as a round or a bowl. Taken from {event_note_source} first, then {other_event_note_source}.",
     "sponsors": "Takes {sponsors_to_drop} out of sports listings.",
     "old_film": "A film loses Premiere when it's older than this many years: {new_film_years}",
 }

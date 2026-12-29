@@ -288,7 +288,10 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
   const leagues = draft.league_names ?? settings.league_names;
 
   // The sentence, with what can be edited in its place.
-  const part = (key: string) => {
+  const part = (key: string): ReactNode => {
+    // "{other_…}": the option of a choice of two that isn't picked.
+    const two = r.switch!.choices.find((x) => key === `other_${x.key}`);
+    if (two) return two.options.find((o) => o.value !== value(two.key))?.label;
     const choice = r.switch!.choices.find((x) => x.key === key);
     if (choice)
       return (
