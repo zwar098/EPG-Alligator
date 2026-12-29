@@ -6,6 +6,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Changed
+
+- Rules page: "Your fix" is gone from the rules, as Your fixes at the top already shows it all. A few details that said
+  the same thing twice are shorter.
+
 ## [0.8.2] - 2026-12-29
 
 Lists are easier to edit, input boxes work the same on every page, and the Rules page is easier to read.

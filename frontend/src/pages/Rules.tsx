@@ -22,7 +22,7 @@ const LONG_LIST = 30; // items: longer lists open with a click
 const listHas = (l: RuleList, words: string) => words.length > 1 && l.items.length > LONG_LIST && l.items.some((x) => x.toLowerCase().includes(words));
 
 const applied = (r: Rule) => r.count === null || r.count > 0;
-const changeable = (r: Rule) => !!r.setting && r.id !== "fixed"; // here or on another page; fixes have their own section
+const changeable = (r: Rule) => !!r.setting; // here or on another page
 const passes = (r: Rule, f: Filter) => f === "all" || (f === "off" ? r.on === false : changeable(r));
 const plain = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).sort().join() : String(v));
 
@@ -239,7 +239,7 @@ function YourFixes({ data, removed, onChange, ...section }: SectionProps & { dat
   const rules = Object.fromEntries(data.groups.flatMap((g) => g.rules.map((r) => [r.id, r.name])));
   const types = Object.fromEntries(data.types.map((t) => [t.id, t.name]));
   return (
-    <Section id="fixes" name="Your fixes" about="Exceptions for one show. Add one with “Fix this listing” in a listing's details in the Guide." {...section}>
+    <Section id="fixes" name="Your fixes" about="Exceptions for one show. Add one with “Fix this listing” in a listing's details in the Guide. The whole title must match." {...section}>
       {data.fixes.length === 0 && <p className="muted small">None yet.</p>}
       <div className="rules">
         {data.fixes.map((f) => {

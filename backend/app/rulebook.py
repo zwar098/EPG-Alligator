@@ -30,7 +30,7 @@ class Group:
 # In the order the build runs them.
 GROUPS = (
     Group("merging", "Merging the sources", "Each channel's sources become one schedule.",
-          ("merged", "desc_tags", "desc_matchup", "left_out", "stale", "tba_sources", "fixed", "same_event")),
+          ("merged", "desc_tags", "desc_matchup", "left_out", "stale", "tba_sources", "same_event")),
     Group("espn", "ESPN and live games", "Games are checked against ESPN's public schedules and results.",
           ("college_league", "espn_teams", "espn_encore", "espn_live", "espn_replay", "espn_joined", "live_title")),
     Group("guessing", "Guessing the category",
@@ -332,9 +332,7 @@ def explain(values: dict) -> dict[str, dict]:
         "Last, a Game or Event marked Repeat or with the category “Classic sport event”, and not Live or New, becomes a Game "
         "Replay or Event Replay.",
     ]
-    years = values.get("new_film_years", 1)
     ads = (types.get("other") or {}).get("rules", {}).get("categories") or []
-    pl = "s" if years != 1 else ""
     majority = values.get("merge_mode") == "majority"
     use = Choices(values)
     unflagged = "Only for a game or event with no New, Live, Premiere or Repeat flag."
@@ -358,12 +356,6 @@ def explain(values: dict) -> dict[str, dict]:
         "desc_matchup": ([
             "Some sources run the matchup into the description: “Tottenham Hotspur v ArsenalBitter north London rivals…”.",
             "Only when the listing has no subtitle, its title names no teams, and ESPN knows both teams.",
-        ],),
-        "fixed": ([
-            "Click a listing in the Guide, then “Fix this listing”: always sort the show as one type, or keep a rule off it.",
-            "A fix is for every airing of the show, on every channel or one, and for a game can be for just those two teams.",
-            "The whole title must match, apart from capitals and “!”: a fix for “Today” doesn't touch “Early Today”.",
-            "When two fixes give a show different types, the one for fewer listings decides.",
         ],),
         "left_out": ([
             f"A source is left out of a channel when it agrees with every other source less than {_pct(engine.OUTLIER_BELOW)} "
@@ -389,8 +381,7 @@ def explain(values: dict) -> dict[str, dict]:
             f"Exactly one college league must have those teams playing within {_time(college.WINDOW)} of the listing.",
         ], [_list("Leagues checked", [sports_name(c) for c in college.LEAGUES])]),
         "espn_teams": ([
-            f"The game must start within {_time(use.tba_window)} of the listing, in its league, on its network when ESPN names one, "
-            "and in the round it names.",
+            "The network counts only when ESPN names one. If the listing names a round, the game must be in it.",
             f"If several games fit, the closest must be at least {_time(tba.CLEAR_LEAD)} closer than the next. Otherwise "
             "nothing changes.",
         ],),
@@ -406,8 +397,8 @@ def explain(values: dict) -> dict[str, dict]:
             "A “Teams TBA” game ESPN fills in is live too, unless the source dates it before that day.",
         ],),
         "espn_replay": ([
-            "For a listing of two teams in a league ESPN covers, when ESPN doesn't have them playing at that time. It becomes a "
-            "Repeat, New comes off, and the day the game was played becomes its air date.",
+            "For a listing of two teams in a league ESPN covers. It becomes a Repeat, New comes off, and the day the game was "
+            "played becomes its air date.",
             f"The game shown is the teams' latest meeting: first in the last {replays.RECENT_DAYS} days, then earlier this "
             "season, then past seasons. A season, date, “Game 7” or venue in the listing picks a particular one.",
             "A game that started more recently could still be on, so its listing is left alone, unless the source calls it New: see "
@@ -417,7 +408,7 @@ def explain(values: dict) -> dict[str, dict]:
             "Listings the source already marks Live, or gives an earlier air date, are left alone.",
         ],),
         "espn_joined": ([
-            "For coverage that joins a game after it started: ESPN has the game under way, and the source calls the listing New.",
+            "For coverage that joins a game after it started.",
         ],),
         "live_title": ([
             "For games and other sports listings, such as “Live EFL: Bolton v Blackburn”.",
@@ -454,8 +445,8 @@ def explain(values: dict) -> dict[str, dict]:
             "setting's country wins, then the more popular one. A show must have been on the air when its episode first aired.",
             "A title that isn't found is also tried without a year or “32nd Annual”, without accents, and by the show's other "
             "names on TMDB. Kids' shows may be made in another language.",
-            "TMDB's details " + ("replace the sources' for a matched episode, as set in Settings."
-                                 if values.get("tmdb_prefer_details") else "only fill what the sources left empty."),
+            *(["TMDB's details replace the sources' for a matched episode, as set in Settings."]
+              if values.get("tmdb_prefer_details") else []),
             f"Up to {tmdb.CAST} cast members are kept. A score needs at least 20 votes.",
             "Episode names that are only a number or a date are ignored.",
         ],),
@@ -485,12 +476,12 @@ def explain(values: dict) -> dict[str, dict]:
             "the show began, so a listing needs a subtitle, an episode number or an episode id.",
         ],),
         "live_news": (["For listings in the News type that are marked New.",
-                       "Shows on the taped list stay New. The words count anywhere in the title."],),
+                       "The words on the taped list count anywhere in the title."],),
         "simulcast": ([
             unflagged,
             f"Another channel has the same title and subtitle within {_time(use.simulcast_within)}, marked Live or New.",
         ],),
-        "dated_game": ([unflagged, "The source's original air date is before the day it airs."],),
+        "dated_game": ([unflagged],),
         "aired_earlier": ([
             unflagged,
             f"The same two teams were on any channel between 30 minutes and {_time(use.aired_earlier_within)} earlier. The first "
@@ -545,8 +536,7 @@ def explain(values: dict) -> dict[str, dict]:
         "hidden": (["Each type has switches for what goes in the guide, such as episode numbers, cast and ratings."],),
         "live_replaces_new": ([],),
         "old_film": ([
-            "Sources call a film's first showing on a channel a premiere, even a decades-old one. "
-            f"Premiere stays on films released up to {years} year{pl} before the showing.",
+            "Sources call a film's first showing on a channel a premiere, even a decades-old one.",
         ],),
         "premiere_replaces_new": (["Runs after the older-film check, so a Premiere that's removed doesn't take New with it."],),
     }

@@ -17,11 +17,11 @@ from app.sportsdata import replays, tba
 
 def test_every_rule_is_in_one_group_and_explained():
     listed = [r for g in rulebook.GROUPS for r in g.rules]
-    assert sorted(listed) == sorted(history.RULES)
+    assert sorted([*listed, "fixed"]) == sorted(history.RULES)  # your fixes have their own section
     assert len({r.name for r in history.RULES.values()}) == len(history.RULES)
     for values in (DEFAULTS, {**DEFAULTS, "merge_mode": "majority", "event_note_source": "espn"}):
         how = rulebook.explain(values)
-        assert set(how) == set(history.RULES)
+        assert set(how) == set(listed)
         for x in how.values():
             assert all(isinstance(p, str) and p.endswith(".") for p in [*x["points"], *x["steps"]] if not p.endswith(":"))
             assert x["steps"] or not any(p.endswith(":") for p in x["points"])  # ":" leads to the numbered steps
