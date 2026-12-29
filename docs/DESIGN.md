@@ -790,8 +790,9 @@ Test") and `broadcast_note` which broadcast it is ("Prime Vision Alt Cast", "Sky
 "Spanish"). Listings write them around the matchup: "SkyCast - SEC Championship: Texas vs.
 Georgia" gives both, "New Zealand v India, 2nd Test" the first. A part of the lead-in (or tail)
 is a broadcast note when it names an alternate feed (Alt Cast, any "-cast" like ManningCast,
-Megacast, Simulcast, Prime Vision, Command Center, Field Pass, Film Room, en Español, a bare
-"Spanish"), and an event note when it says championship, bowl, cup, final, round, leg, game N,
+Megacast, Simulcast, Prime Vision, Command Center, Field Pass, Film Room, MNF Playbook, Peyton and Eli, Funday
+Football, multiview, radio commentary, ASL, en Español, a bare "Spanish", or whose it is, "Rangers
+Broadcast"), and an event note when it says championship, bowl, cup, final, round, leg, game N,
 playoffs, tournament, classic, series, derby, a numbered Test or ODI and the like, beyond the
 league's own name: "Big Ten Championship" is a note, "United Rugby Championship" and "FA Cup" are
 leagues. Lead-ins naming only a league, season or show ("NFL Football", "EFL 26/27", "TSN Raptors
@@ -803,7 +804,8 @@ is the most words at the end that name the game without a broadcast's own "with 
 Show": "Field Pass with The Pat McAfee Show CFP First Round" gives "Field Pass with The Pat
 McAfee Show" and "CFP First Round". A game's
 broadcast note doesn't count for the Sports Shows words either: "Command Center: Indiana at
-BYU" is a game, not a show for its "center".
+BYU" is a game, not a show for its "center". A title over the teams can name the broadcast too
+("Live: Radio Commentary"), but not "The Film Room", which is a show.
 
 A title over a subtitle of just the teams can say what the game is: "2026 MLS Cup" over "New
 England Revolution at Vancouver Whitecaps FC" (`SportsInfo.title_note`), by the same rule, less

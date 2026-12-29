@@ -6,6 +6,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- `{broadcast_note}` recognizes more alternate broadcasts: MNF Playbook with Next Gen Stats, Monday Night Football with
+  Peyton and Eli, Funday Football, multiviews, ASL, radio commentary, and whose broadcast it is ("Rangers Broadcast").
+
 ## [0.8.0] - 2026-12-28
 
 More sports covered: ESPN lookups for rugby and five more leagues, new artwork, and fixes from a full check of the guide's sports listings.

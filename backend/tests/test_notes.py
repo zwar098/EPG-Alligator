@@ -1,5 +1,7 @@
 """{event_note} and {broadcast_note}: from the listing around its matchup, and ESPN's game notes."""
 
+import pytest
+
 from app.formatting.formats import VARIABLES, Formatter, normalize_formats, validate_formats
 from app.formatting.sports import parse_sports
 from app.sportsdata import espn, notes
@@ -186,3 +188,22 @@ def test_a_note_from_the_description():
     assert values(d)["event_note"] == "Last 16"
     assert values({**d, "sub_title": "Round of 16: Serbia U17 vs. France U17"})["event_note"] == "Round of 16"
     assert values({**d, "sub_title": "Serbia U17 Training"})["event_note"] is None  # no game, no note
+
+
+@pytest.mark.parametrize("title, sub, broadcast", [
+    ("NFL Football", "MNF Playbook with Next Gen Stats: New York Giants at Detroit Lions", "MNF Playbook with Next Gen Stats"),
+    ("NFL Football - MNF Playbook with Next Gen Stats: New York Giants at Detroit Lions", None, "MNF Playbook with Next Gen Stats"),
+    ("NFL Football", "Monday Night Football with Peyton and Eli: New York Giants at Detroit Lions", "Monday Night Football with Peyton and Eli"),
+    ("NFL Football", "Star Wars Funday Football: New York Giants at Detroit Lions", "Star Wars Funday Football"),
+    ("NFL Football", "New York Giants at Detroit Lions", None),
+    ("NHL Hockey", "Bruins Multiview - Bruins Alt-Cast: Edmonton Oilers at Boston Bruins", "Bruins Multiview - Bruins Alt-Cast"),
+    ("Hockey: Red Wings vs. Rangers (Rangers Broadcast) (2026-12-29 18:30:30)", None, "Rangers Broadcast"),
+    ("Hockey: Sharks vs. Flames (National Broadcast) (2026-12-29 19:30:00)", None, "National Broadcast"),
+    ("Live: Radio Commentary", "Premier League: Manchester United v Sunderland", "Radio Commentary"),
+    ("The Film Room", "England v India: Lord's 2002", None),
+    ("College Football", "Iowa at Tennessee", None),
+])
+def test_alternate_broadcasts(title, sub, broadcast):
+    info = parse_sports(title, sub, ["Sports"])
+    assert info.home_team and info.away_team and info.broadcast_note == broadcast
+    assert "roadcast" not in info.home_team + info.away_team

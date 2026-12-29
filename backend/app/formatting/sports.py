@@ -266,8 +266,13 @@ _EVENT_WORDS = re.compile(
 _BROADCAST_PAT = (
     r"\b(?:alt(?:ernate)?(?:[- ]?cast| broadcast| telecast| feed| presentation)|"
     r"(?!(?:broad|tele|pod|fore|news|out|type|simul)cast\b)\w+cast|mega-?cast|simulcast|prime vision|"
-    r"command center|field pass|film room|sky ?cam|all-22|hometown radio|watch party|en espa[nñ]ol)\b"
-    r"|^(?:spanish|español)$")
+    r"command center|field pass|film room|sky ?cam|all-22|hometown radio|watch party|en espa[nñ]ol|"
+    r"mnf playbook|playbook with next gen stats|(?:with )?peyton (?:and|&) eli|kay-?rod cast|funday football|"
+    r"dunk the halls|multi-?view|radio (?:commentary|broadcast)|in asl|american sign language)\b"
+    r"|^(?:spanish|español)$"
+    r"|^(?!live )[\w'’&. -]+ broadcast$")  # whose: "Rangers Broadcast", "National Broadcast"
+# A title that names one: "Live: Radio Commentary" over "Premier League: ...". "The Film Room" is a show.
+_FILM_ROOM = re.compile(r"\bfilm room\b", re.I)
 _BROADCAST = re.compile(_BROADCAST_PAT, re.I)
 _BROADCAST_TAIL = re.compile(r"\s+[-–|]\s+(?=[^-–|]*(?:" + _BROADCAST_PAT.split("|^")[0] + r"))[^-–|]*$", re.I)
 _LEADING_RANK = re.compile(r"^(?:No\.\s*\d+\s+|#\d+\s+|\(\d+\)\s*)", re.I)
@@ -283,6 +288,7 @@ _REMATCH = re.compile(r"\s+\d$")  # "Volkanovski vs. Holloway 3"
 _COMBAT = {"ufc", "pfl", "boxing"}
 # "... at 8:15 PM EST", "... on 2026-12-03": when the game is, not part of a team name.
 _AT_TIME = re.compile(r"\s+(?:at|@)\s+\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?(?:\s+[A-Z]{2,4})?\s*$", re.I)
+_BRACKETED_DATE = re.compile(r"\s*\(\d{4}-\d{2}-\d{2}(?:[ T][\d:]+)?\)\s*$")  # "Sharks vs. Flames (Sharks Broadcast) (2026-12-29 19:30:05)"
 _ON_DATE = re.compile(r"\s+on\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}(?:/\d{2,4})?|\w{3,9},?\s+\w{3,9}\.?\s+\d{1,2})\s*$", re.I)
 _LOOKS_LIKE_WHEN = re.compile(r"\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|\b\d{1,2}\s*[ap]\.?m\b", re.I)
 
@@ -428,6 +434,7 @@ def _plausible_team(name: str) -> bool:
 
 
 def _strip_when(text: str) -> str:
+    text = _BRACKETED_DATE.sub("", text)
     for rx in (_AT_TIME, _ON_DATE, _AT_TIME):
         text = rx.sub("", text)
     return text
@@ -613,6 +620,8 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         info.event_note, info.broadcast_note = _notes(lead, _tail(text))
         if in_sub and title and not info.event_note:
             info.title_note = _title_note(title)  # "2026 MLS Cup" over the teams
+        if in_sub and title and not info.broadcast_note and not _FILM_ROOM.search(title):
+            info.broadcast_note = _notes(title, "")[1]
     elif sub_title and info.league:
         # A league's game with the teams not listed yet: "Saudi Super Cup Soccer" over "Final".
         info.event_note, info.broadcast_note = _notes(sub_title, "")
