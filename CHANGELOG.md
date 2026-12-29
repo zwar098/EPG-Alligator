@@ -8,8 +8,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
-- Rules page: "Your fix" is gone from the rules, as Your fixes at the top already shows it all. A few details that said
-  the same thing twice are shorter.
+- Rules page: "Your fix" is gone from the rules, as Your fixes at the top already shows it all. Details that said the
+  same thing twice, or named a page there's already a link to, are shorter.
 - Rules page: "Outdated source not used" and "Paid programming" have buttons to where they're changed.
 - Rules page: "Event note chosen" names both places a note comes from, in order.
 

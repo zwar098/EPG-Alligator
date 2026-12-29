@@ -365,7 +365,7 @@ def explain(values: dict) -> dict[str, dict]:
             "It usually means a wrong mapping or time correction. The Dashboard shows a warning too.",
         ],),
         "stale": ([
-            "Each source has its own “Consider outdated after” time on the Sources page.",
+            "Each source has its own “Consider outdated after” time.",
             "If every source of a channel is outdated, they're used anyway, with a warning.",
         ],),
         "tba_sources": (["Every source that names the teams must name the same ones, and a team the listing already names must match."],),
@@ -418,7 +418,6 @@ def explain(values: dict) -> dict[str, dict]:
         # ---- guessing
         "guess_ad": ([
             "Once any airing of a title is paid programming, every airing of it is.",
-            "The categories that mean paid programming are on the Formats page, under Other.",
         ], [_list("Paid programming categories now", ads)]),
         "guess_slot": ([
             f"The two listings must cover the same time: at least {_pct(engine.ALIGNED)} of the longer one.",
@@ -445,7 +444,7 @@ def explain(values: dict) -> dict[str, dict]:
             "setting's country wins, then the more popular one. A show must have been on the air when its episode first aired.",
             "A title that isn't found is also tried without a year or “32nd Annual”, without accents, and by the show's other "
             "names on TMDB. Kids' shows may be made in another language.",
-            *(["TMDB's details replace the sources' for a matched episode, as set in Settings."]
+            *(["TMDB's details replace the sources' for a matched episode."]
               if values.get("tmdb_prefer_details") else []),
             f"Up to {tmdb.CAST} cast members are kept. A score needs at least 20 votes.",
             "Episode names that are only a number or a date are ignored.",
@@ -520,7 +519,7 @@ def explain(values: dict) -> dict[str, dict]:
             f"If neither has one, another channel's listing of the same game within {_time(SAME_GAME_WITHIN)} can lend its note.",
             "Results and scheduling memos are left out, “College Football Playoff” is shortened to “CFP”, and the current year is dropped.",
         ],),
-        "template": (["Templates are on the Formats page, one set for each type, with a preview."],),
+        "template": (["Each type has its own set of templates, with a preview."],),
         "sponsors": ([
             "For the sports types only: “Edward Jones Big 12 Championship” becomes “Big 12 Championship”, and “… presented by "
             "AT&T” is cut.",
@@ -532,7 +531,7 @@ def explain(values: dict) -> dict[str, dict]:
             "If it would show a different team, the league's picture is used. If it only lacks a team, the matchup is still used.",
             f"Good answers are kept {_time(thumbs.OK_SECONDS)}, and others {_time(thumbs.NOT_OK_SECONDS)} before asking again.",
         ],),
-        "format_category": (["Each type can add one category, which helps players like Plex and Jellyfin. It's on the Formats page."],),
+        "format_category": (["Each type can add one category, which helps players like Plex and Jellyfin."],),
         "hidden": (["Each type has switches for what goes in the guide, such as episode numbers, cast and ratings."],),
         "live_replaces_new": ([],),
         "old_film": ([
