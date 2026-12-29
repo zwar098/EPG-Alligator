@@ -129,6 +129,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   const have = new Set(lines.map(key));
   const removed = defaults.filter((d) => !have.has(key(d)));
   const state = (line: string) => {
+    if (!defaults.length) return ""; // all of them are the user's
     const d = builtIn.get(key(line));
     return d === undefined ? "added" : pair && tidy(secondOf(d)) !== tidy(secondOf(line)) ? "changed" : "";
   };
@@ -315,6 +316,12 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
                 ),
               )}
             </ul>
+          )}
+          {(counts.length > 0 || removed.length > 0) && (
+            <span className="field-hint">
+              {counts.length > 0 && <><span className="entries-mine">Blue</span> entries are ones you added{pair ? " or changed" : ""}. </>}
+              {removed.length > 0 && "Crossed-out entries are built-in ones you removed; ↺ puts them back."}
+            </span>
           )}
           {shown.length === 0 && <span className="muted small">{filter ? `Not in the list. Press Enter${pair && !pair.optional ? " when both boxes are filled in" : ""} to add it.` : "Nothing here yet."}</span>}
           {children}
