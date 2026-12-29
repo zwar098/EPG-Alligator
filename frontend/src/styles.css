@@ -470,7 +470,7 @@ textarea { resize: vertical; }
 .entry-row input { width: 100%; padding: 3px 8px; }
 .entry-row.added .entry-name, .entry-row.changed .entry-name { color: var(--accent); }
 .entry-row.gone { color: var(--muted); }
-.entry-name, .entry-was { overflow-wrap: anywhere; }
+.entry-was { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .entries-links { margin-left: 0; width: 100%; }
   .entries-add.two { flex-wrap: wrap; }
@@ -478,7 +478,10 @@ textarea { resize: vertical; }
   .entry-x { width: 36px; height: 32px; }
   .entry-tag { line-height: 32px; }
   .entries .entry-tags { max-height: 188px; }
-  .entry-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; }
+  .entry-row { grid-template-columns: minmax(0, 1fr) 36px; gap: 4px 8px; padding: 6px 0; }
+  .entry-row > :nth-child(2) { grid-area: 2 / 1; }
+  .entry-row > .entry-x { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+  .entries .entry-rows { max-height: 300px; }
 }
 .league-names { max-width: 900px; }
 .league-table td { vertical-align: middle; }

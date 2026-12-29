@@ -42,6 +42,40 @@ function putBack(lines: string[], defaults: string[], line: string, same: (a: st
   return [line, ...lines];
 }
 
+/** A pair's two boxes. Its name counts once the row is left, or on Enter: it decides where the row goes. */
+function Row({ id, className, pair, first, second, onSecond, onDone, children }: {
+  id: string;
+  className: string;
+  pair: Pair;
+  first: string;
+  second: string;
+  onSecond: (v: string) => void;
+  onDone: (name: string, stay: boolean) => boolean;
+  children: ReactNode;
+}) {
+  const [name, setName] = useState(first);
+  useEffect(() => setName(first), [first]);
+  const done = (stay: boolean) => {
+    if (!onDone(name, stay) || !name.trim()) setName(first);
+  };
+  return (
+    <li
+      data-entry={id}
+      className={`entry-row ${className}`}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && done(false)}
+      onKeyDown={(e) => {
+        if (!(e.target instanceof HTMLInputElement) || e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") { e.preventDefault(); done(true); }
+        if (e.key === "Escape") setName(first);
+      }}
+    >
+      <input className="entry-name" value={name} aria-label={`${pair.first}: ${first}`} onChange={(e) => setName(e.target.value.replace(/=/g, ""))} />
+      <input value={second} aria-label={`${pair.second} for ${first}`} onChange={(e) => onSecond(e.target.value)} />
+      {children}
+    </li>
+  );
+}
+
 export default function EntryList({ label, hint, one, lines, defaults, onChange, pair, commas, exact, ordered, example, go, prefill, children }: Props) {
   const id = useId();
   const [typed, setTyped] = useState("");
@@ -53,6 +87,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   const area = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const added = useRef<string | null>(null); // to scroll to once it shows
+  const renamed = useRef(false); // and to go back to, as it was moved from under the cursor
 
   const key = (line: string) => {
     const name = tidy(firstOf(line, pair));
@@ -85,6 +120,8 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
     const item = added.current === null ? undefined : [...(box.current?.querySelectorAll<HTMLElement>("li") ?? [])].find((x) => x.dataset.entry === added.current);
     added.current = null;
     const list = item?.parentElement;
+    if (renamed.current) item?.querySelector("input")?.focus({ preventScroll: true });
+    renamed.current = false;
     if (item && list) list.scrollTop += item.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - item.offsetHeight) / 2;
   }, [lines.join("\n")]);
 
@@ -140,6 +177,21 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   const remove = (line: string) => {
     edit(lines.filter((x) => !same(x, line)), `Removed ${named([firstOf(line, pair)])}.`);
     if (!builtIn.has(key(line))) find.current?.focus(); // its button is gone
+  };
+  // A row is done with: its new name goes in, and one left with no second part is a tag. False: the name can't be used.
+  const finish = (line: string, typedName: string, stay: boolean) => {
+    const old = firstOf(line, pair);
+    const name = tidy(typedName) || old;
+    if (!same(name, line) && have.has(key(name))) {
+      setSaid({ text: `${named([name])} is already in the list.` });
+      return false;
+    }
+    const next = pair?.optional && !secondOf(line).trim() ? name : `${name} = ${secondOf(line)}`;
+    if (name === old && next.includes("=")) return true;
+    if (stay) added.current = key(next);
+    renamed.current = stay && !same(next, line);
+    edit(lines.map((x) => (same(x, line) ? next : x)), name === old ? null : `Changed ${named([old])} to ${named([name])}.`);
+    return true;
   };
   const restore = (line: string) => edit(putBack(lines, defaults, line, same), `Put back ${named([firstOf(line, pair)])}.`);
 
@@ -240,22 +292,28 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
           {rows.length > 0 && pair?.optional && <span className="small muted entries-sub">{pair.second}:</span>}
           {rows.length > 0 && (
             <ul className="entry-rows">
-              {rows.map((x) => (
-                <li key={key(x.line)} data-entry={key(x.line)} className={`entry-row ${x.gone ? "gone" : state(x.line)}`}>
-                  <span className="entry-name">{firstOf(x.line, pair)}</span>
-                  {x.gone ? (
+              {rows.map((x) =>
+                x.gone ? (
+                  <li key={key(x.line)} className="entry-row gone">
+                    <span className="entry-was">{firstOf(x.line, pair)}</span>
                     <span className="entry-was">{secondOf(x.line)}</span>
-                  ) : (
-                    <input
-                      value={secondOf(x.line)}
-                      aria-label={`${pair!.second} for ${firstOf(x.line, pair)}`}
-                      onChange={(e) => { setSaid(null); onChange(lines.map((l) => (same(l, x.line) ? `${firstOf(l, pair)} = ${e.target.value}` : l))); }}
-                      onBlur={(e) => pair!.optional && !e.target.value.trim() && onChange(lines.map((l) => (same(l, x.line) ? firstOf(l, pair) : l)))}
-                    />
-                  )}
-                  {button(x)}
-                </li>
-              ))}
+                    {button(x)}
+                  </li>
+                ) : (
+                  <Row
+                    key={key(x.line)}
+                    id={key(x.line)}
+                    className={state(x.line)}
+                    pair={pair!}
+                    first={firstOf(x.line, pair)}
+                    second={secondOf(x.line)}
+                    onSecond={(v) => { setSaid(null); onChange(lines.map((l) => (same(l, x.line) ? `${firstOf(l, pair)} = ${v}` : l))); }}
+                    onDone={(name, stay) => finish(x.line, name, stay)}
+                  >
+                    {button(x)}
+                  </Row>
+                ),
+              )}
             </ul>
           )}
           {shown.length === 0 && <span className="muted small">{filter ? `Not in the list. Press Enter${pair && !pair.optional ? " when both boxes are filled in" : ""} to add it.` : "Nothing here yet."}</span>}

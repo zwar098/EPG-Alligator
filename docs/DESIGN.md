@@ -877,7 +877,8 @@ removed them. Before any change is saved, the old comma-separated "Your own spon
 These lists, and the categories and words on the Formats page, share one editor
 (`components/EntryList.tsx`). It works on the entries as lines of text and compares them with the
 built-in list, so removed built-in entries can be shown crossed out and put back in their old place.
-Entries are shown alphabetically, except added leagues, where the first that fits is used.
+A row's name is changed once the row is left, as it decides where the row goes; a renamed built-in
+entry counts as one removed and one added. Entries are shown alphabetically, except added leagues, where the first that fits is used.
 
 Renamed variables: saved templates holding `rating`, `team1` or `team2` get `age_rating`,
 `away_team` and `home_team`; the old Series and Kids default `[{se} · ]{sub_title}` becomes
