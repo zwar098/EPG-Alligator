@@ -4,6 +4,7 @@ import { FormatStyles, FormatType, Formats as FormatsData, FormatsResponse, Prev
 import { Artwork, Badge, ErrorNote, Field, Modal, PageHeader, SaveBar, Toggle, fmtDateTime, useAction, useApi, useLeaveWarning } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { SortHandle, SortSpacer, moved, useSortable } from "../components/Sortable";
+import EntryList from "../components/EntryList";
 import ArtBuilder, { ArtState } from "../components/ArtBuilder";
 import TemplateInput, { VarCatalogContext } from "../components/TemplateInput";
 
@@ -94,7 +95,6 @@ const showAddress = () => {
   box.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
 };
 
-const splitList = (s: string) => s.split(",").map((c) => c.trim()).filter(Boolean);
 const isSportsType = (t: FormatType) => SPORTS_IDS.includes(t.id);
 
 // The list in units that move together: the sports types are one, every other type its own.
@@ -578,16 +578,14 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
   const toggle = ([k, label]: [string, string]) => (
     <Toggle key={k} checked={!!type.options[k]} onChange={(v) => update((t) => void (t.options[k] = v))} label={label} />
   );
-  const [cats, setCats] = useState((type.rules.categories ?? []).join(", "));
+  const builtIn = meta.defaults.types.find((t) => t.id === type.id)?.rules;
+  const categories = (label: string, hint: ReactNode) => (
+    <EntryList label={label} hint={hint} one="category" commas lines={type.rules.categories ?? []} defaults={builtIn?.categories ?? []} onChange={(v) => update((t) => void (t.rules.categories = v))} />
+  );
   const isOther = type.id === "other";
   const isSports = SPORTS_IDS.includes(type.id);
   const isReplays = REPLAY_IDS.includes(type.id);
   const classicsOff = type.id === CLASSICS && type.rules.enabled === false;
-  const joined = (type.rules.categories ?? []).join(", ");
-  useEffect(() => setCats(joined), [joined]); // e.g. after "Reset to default"
-  const joinedWords = (type.rules.words ?? []).join(", ");
-  const [words, setWords] = useState(joinedWords);
-  useEffect(() => setWords(joinedWords), [joinedWords]);
 
   return (
     <section className="panel stack-lg type-editor">
@@ -639,38 +637,28 @@ function TypeEditor({ type, classics, meta, update, onReset, onRemove, artwork }
               Everything no other type matches, and paid programming: a listing with one of these categories comes here before any other type is
               checked, and so do the other airings of its title. Some sources put them at the end of the description, as in "(Consumer, Shopping)".
             </p>
-            <Field label="Paid programming categories" hint="Comma separated, not case sensitive. Leave empty to turn this off.">
-              <input
-                value={cats}
-                onChange={(e) => setCats(e.target.value)}
-                onBlur={() => update((t) => void (t.rules.categories = splitList(cats)))}
-              />
-            </Field>
+            {categories("Paid programming categories", "Remove them all to turn this off.")}
           </>
         ) : (
           <>
-            <Field
-              label={type.id === GAMES ? "Categories that make a listing sport" : "Category is one of"}
-              hint={
-                type.id === GAMES
-                  ? "Comma separated, not case sensitive. A category here, or in any other sports type, makes a listing sport; it's then sorted. These don't make it a Game: two sides named do."
-                  : isSports
-                    ? `Comma separated, not case sensitive. Also makes a listing sport.${
-                        type.id === CLASSICS ? " “Classic sport event” also needs a description of an old game, as some sources give it to any replay." : ""
-                      }`
-                    : "Comma separated, not case sensitive. Compared with each listing's categories."
-              }
-            >
-              <input
-                value={cats}
-                onChange={(e) => setCats(e.target.value)}
-                onBlur={() => update((t) => void (t.rules.categories = splitList(cats)))}
-              />
-            </Field>
+            {categories(
+              type.id === GAMES ? "Categories that make a listing sport" : "Category is one of",
+              type.id === GAMES
+                ? "Any of these, or a category in another sports type, makes a listing sport. It's then sorted into a type."
+                : isSports
+                  ? `Also makes a listing sport.${type.id === CLASSICS ? " “Classic sport event” also needs a description of an old game, as some sources give it to any replay." : ""}`
+                  : undefined,
+            )}
             {isSports && type.id !== GAMES && (
-              <Field label="Words in the title or subtitle" hint="Comma separated, not case sensitive, whole words: “now” matches “NHL Now”, not “Snow”. Reset to default restores the built-in list.">
-                <textarea className="mono" rows={3} value={words} onChange={(e) => setWords(e.target.value)} onBlur={() => update((t) => void (t.rules.words = splitList(words)))} />
-              </Field>
+              <EntryList
+                label="Words in the title or subtitle"
+                hint="Whole words: “now” matches “NHL Now”, not “Snow”."
+                one="word or phrase"
+                commas
+                lines={type.rules.words ?? []}
+                defaults={builtIn?.words ?? []}
+                onChange={(v) => update((t) => void (t.rules.words = v))}
+              />
             )}
             {(type.id === GAMES || type.id === "sports_events") && (
               <Field

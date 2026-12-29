@@ -171,7 +171,7 @@ def test_api_flow(env):
     got = client.put("/api/rules", json={"sponsors_to_drop": text}).json()["sponsors_to_drop"]
     assert "Allstate" not in got.split("\n") and got.endswith("Acme Insurance")
     r = client.put("/api/rules", json={"sponsors_to_drop": "Foo = "})
-    assert r.status_code == 400 and "Foo =" in r.json()["detail"]
+    assert r.status_code == 400 and "“Foo”" in r.json()["detail"]
     client.put("/api/rules", json={"sponsors_to_drop": built_in})
     assert len(client.get("/api/sources").json()) == 2
     chans = client.get("/api/channels").json()

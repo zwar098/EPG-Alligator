@@ -866,13 +866,18 @@ left alone. (This was the `|nosponsor` filter; saved templates lose it when form
   Series"), as do venues ("Capital One Arena", "Emirates Stadium") and the sport ("Cricket World
   Cup").
 
-The Rules page (Sponsor names dropped) shows both lists, one entry per line: a brand ("Allstate") or a
-replacement ("Sky Bet Championship = EFL Championship", case ignored). It starts as the built-in
+The Rules page (Sponsor names dropped) shows both lists: brands ("Allstate") as tags, and replacements
+("Sky Bet Championship = EFL Championship", case ignored) as rows of two boxes. It starts as the built-in
 lists (`notetext.default_lines`). Only the user's changes are saved, as `sponsor_changes`
-(`{"removed": [...], "added": [...]}`; the API reads and writes the box's text as
-`sponsors_to_drop`), so entries added to the built-in lists later reach the user unless they
+(`{"removed": [...], "added": [...]}`; the API reads and writes the list as text, one entry
+per line, as `sponsors_to_drop`), so entries added to the built-in lists later reach the user unless they
 removed them. Before any change is saved, the old comma-separated "Your own sponsors"
 (`own_sponsors`) are the additions. Reset to default puts the built-in lists back.
+
+These lists, and the categories and words on the Formats page, share one editor
+(`components/EntryList.tsx`). It works on the entries as lines of text and compares them with the
+built-in list, so removed built-in entries can be shown crossed out and put back in their old place.
+Entries are shown alphabetically, except added leagues, where the first that fits is used.
 
 Renamed variables: saved templates holding `rating`, `team1` or `team2` get `age_rating`,
 `away_team` and `home_team`; the old Series and Kids default `[{se} · ]{sub_title}` becomes
@@ -890,7 +895,7 @@ shows only the ranked team's badge.
 `|fullteams` (`formatting/teamnames.py`) gives a game's two teams their full names wherever they
 appear in the text: `{matchup|fullteams}` turns "Nott'm Forest v Brighton" into "Nottingham Forest
 v Brighton & Hove Albion". Names come first from the Rules page's Team names ("Plymouth P. =
-Plymouth Parkway", one per line, for rugby, cricket and non-league clubs), then from ESPN's team
+Plymouth Parkway", for rugby, cricket and non-league clubs), then from ESPN's team
 lists (`teamindex.full_name_in`). ESPN's club tags (FC, AFC, SC, …) are dropped unless they're
 part of how the club is known (`teamnames.club_name`): "Adelaide United FC" and "AFC Bournemouth"
 become "Adelaide United" and "Bournemouth", but an MLS, NWSL or A-League club named for its city

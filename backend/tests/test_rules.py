@@ -135,7 +135,7 @@ def test_saving_from_the_page(tmp_path, monkeypatch):
         assert got["added_leagues"] == "WSL = WSL" and got["known_shows"].endswith("\nMy Show = News")
         assert settings_store.get(s, "known_changes") == {"removed": ["wheel of fortune"], "added": ["My Show = News"]}
         for key in lines:
-            with pytest.raises(HTTPException, match="both sides"):
+            with pytest.raises(HTTPException, match="both parts"):
                 api.save(api.RulesBody(**{key: "NFL ="}), s)
         rows = [{"league": " NFL ", "name": "Pro  Football"}, {"league": "NBA", "name": "NBA", "sport": True},
                 {"league": "MLB", "sport": False}, {"league": "", "name": "x"}]

@@ -48,9 +48,9 @@ def problem(text: str | None, words: bool = False) -> str | None:
             continue
         found = pairs(line)
         if not found:
-            return f"“{line.strip()}” needs something on both sides of “=”"
+            return f"“{line.strip(" =")}” needs both parts filled in"
         if words and not (_words(found[0][1]) and all(len(w) >= MIN_WORD for w in _words(found[0][1]))):
-            return f"“{line.strip()}” needs words of at least {MIN_WORD} letters after “=”"
+            return f"“{line.strip()}” needs words of at least {MIN_WORD} letters"
     return None
 
 

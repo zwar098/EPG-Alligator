@@ -98,26 +98,26 @@ CHOICES = {
 TEXTS = {
     "live_news": ((
         "taped_shows", "Taped shows", "taped show",
-        "One per line. A news title with any of these in it isn't marked Live. Shows added to the built-in list "
-        "in later updates appear on their own, unless you deleted them.", ""),),
+        "A news title with any of these in it isn't marked Live. Shows added to the built-in list "
+        "in later updates appear on their own, unless you removed them.", ""),),
     "sponsors": ((
         "sponsors_to_drop", "Sponsors to drop", "sponsor",
-        "One per line. A sponsor (“Allstate”) is taken out when it comes before an event's own name; type it as "
-        "listings write it, capitals and all. A line with “=” replaces a sponsored name (“Sky Bet Championship = "
-        "EFL Championship”). Delete a line to keep that sponsor, or add your own. Sponsors added to the built-in "
-        "list in later updates appear on their own, unless you deleted them.", ""),),
+        "A sponsor (“Allstate”) is taken out when it comes before an event's own name; type it as listings write it, "
+        "capitals and all. Or replace a sponsored name: “Sky Bet Championship” with “EFL Championship”. Remove a "
+        "sponsor to keep it in your guide. Sponsors added to the built-in "
+        "list in later updates appear on their own, unless you removed them.", ""),),
     "guess_known": ((
         "known_shows", "Well-known shows", "well-known show",
-        "One per line: the show = its categories, separated by commas. Use categories your Formats page sorts by, or the "
+        "Separate a show's categories with commas. Use categories your Formats page sorts by, or the "
         "listing stays in Other. Shows added to the built-in list in later updates appear on their own, unless you "
-        "deleted them.", ""),),
+        "removed them.", ""),),
     "read_game": (
         ("added_leagues", "Added leagues", "added league",
-         "For leagues the app doesn't know. One per line: the league = words that mean it, separated by commas. They're "
-         "looked for in the title, subtitle and categories, after the built-in leagues' own words. These leagues have no "
+         "For leagues the app doesn't know, with the words that mean each one, separated by commas. They're looked for "
+         "in the title, subtitle and categories, after the built-in leagues' own words. These leagues have no "
          "ESPN results or league artwork.", "Super League = Super League Rugby, Betfred Super League"),
         ("own_team_names", "Team names", "team name",
-         "One per line: a team as your listings write it = its full name. The |fullteams filter in your formats shows the "
+         "A team as your listings write it, and its full name. The |fullteams filter in your formats shows the "
          "full name, and ESPN's games are matched by it too. These come before ESPN's names.",
          "Plymouth P. = Plymouth Parkway"),
     ),
@@ -242,7 +242,7 @@ def from_text(key: str, text: str) -> tuple[str, Any]:
         return "taped_changes", flags.taped_changes(text)
     if key == "sponsors_to_drop":
         if bad := notetext.bad_lines(text):
-            raise ValueError(f"{label}: “{bad[0]}” needs a name on both sides of “=”")
+            raise ValueError(f"{label}: “{bad[0].strip(" =")}” needs both a sponsor and what replaces it")
         return "sponsor_changes", notetext.changes_from_text(text)
     if bad := lists.problem(text, words=key == "added_leagues"):
         raise ValueError(f"{label}: {bad}")

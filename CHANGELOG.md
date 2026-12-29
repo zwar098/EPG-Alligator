@@ -6,6 +6,13 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Changed
+
+- The lists on the Formats and Rules pages (categories, words, taped shows, sponsors, well-known shows, added leagues and
+  team names) are easier to read and edit. Every entry is shown, and one box finds or adds them. Click ✕ to remove an
+  entry; a removed built-in entry stays, crossed out, so you can put it back. "Edit as text" still gives you a plain
+  text box. Your lists carry over as they are.
+
 ## [0.8.1] - 2026-12-28
 
 More alternate broadcasts are named, MNF Playbook with Next Gen Stats among them.

@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { GuideLeagues, LeagueRow, Rule, RuleList, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
+import EntryList, { Pair, Prefill } from "../components/EntryList";
 import { FixWords, takeListLine } from "../components/FixListing";
 import { LeagueTable, Suggestions, sameLeague } from "../components/LeagueTable";
 import { Tried } from "../components/Tried";
@@ -91,20 +92,16 @@ export default function Rules() {
     seen.current = key;
   }, [key]);
 
-  // A name to add to a list, from a listing's fix window: its line waits for the new name.
-  const [toList, setToList] = useState<{ list: string; n: number } | null>(null);
+  // A name to add to a list, from a listing's fix window: it waits in the list's box for the rest.
+  const [toList, setToList] = useState<ToList | null>(null);
   useEffect(() => {
     const add = saved && takeListLine();
     if (!add) return;
     if (add.list === "league_names") {
       const rows = draft.league_names ?? saved.league_names;
       if (!rows.some((r) => sameLeague(r.league, add.name))) change({ league_names: [...rows, { league: add.name, name: "", sport: true }] });
-    } else {
-      const now = String(draft[add.list] ?? saved[add.list]).trimEnd();
-      const has = now.split("\n").some((t) => sameLeague(t.split("=")[0], add.name));
-      if (!has) change({ [add.list]: `${now}${now ? "\n" : ""}${add.name} = ` });
     }
-    setToList((x) => ({ list: add.list, n: (x?.n ?? 0) + 1 }));
+    setToList((x) => ({ list: add.list, name: add.name, n: (x?.n ?? 0) + 1 }));
   }, [saved, key]);
 
   // "/rules#live_news", from a listing's history: show that rule, whatever was filtered.
@@ -115,7 +112,8 @@ export default function Rules() {
     setQ("");
   }, [target, key]);
   useEffect(() => {
-    if (loaded && target) document.getElementById(target)?.scrollIntoView({ block: "center" });
+    const row = loaded && target ? document.getElementById(target) : null;
+    row?.scrollIntoView({ block: row.offsetHeight > window.innerHeight * 0.8 ? "start" : "center" }); // a long list opens at its top
   }, [loaded, target, key]);
 
   const groups = data.data?.groups ?? [];
@@ -191,6 +189,8 @@ export default function Rules() {
   );
 }
 
+type ToList = { list: string; name: string; n: number }; // a list to open and go to, with a name to add
+
 type RowProps = {
   r: Rule;
   counted: boolean;
@@ -202,7 +202,7 @@ type RowProps = {
   settings: RuleSettings;
   draft: Draft;
   onChange: (d: Draft) => void;
-  toList: { list: string; n: number } | null; // a list to open and go to
+  toList: ToList | null;
 };
 
 // Exceptions for one show, made from its listing. Removing one waits for Save, like any other edit.
@@ -258,7 +258,7 @@ function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: 
 function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, onChange, toList, words }: RowProps) {
   const [open, setOpen] = useState(target);
   const [list, setList] = useState(false);
-  const boxes = useRef<Record<string, HTMLElement | null>>({});
+  const [prefill, setPrefill] = useState<Prefill & { key: string }>({ key: "", first: "", second: "", n: 0 });
   const [toText, setToText] = useState({ key: "", n: 0 }); // the list to go to; n: each click counts
   useEffect(() => {
     if (target) setOpen(true);
@@ -271,11 +271,9 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
   useEffect(() => {
     if (!toList || ![...(r.switch?.texts ?? []), ...(r.switch?.tables ?? [])].some((t) => t.key === toList.list)) return;
     setOpen(true);
-    setToText((x) => ({ key: toList.list, n: x.n + 1 }));
+    if (toList.list === "league_names") setToText((x) => ({ key: toList.list, n: x.n + 1 }));
+    else setPrefill((x) => ({ key: toList.list, first: toList.name, second: lineFor(value(toList.list), toList.name), n: x.n + 1 }));
   }, [toList]);
-  useEffect(() => {
-    if (toText.n) boxes.current[toText.key]?.focus();
-  }, [toText]);
   const off = draft.rules_off ?? settings.rules_off;
   const on = !off.includes(r.id);
   const value = (key: string) => String(draft[key] ?? settings[key]);
@@ -315,7 +313,7 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
     <div id={r.id} className="rule">
       {target && <span key={visit} className="rule-mark" aria-hidden="true" />}
       <div className="rule-main">
-        <button className="rule-name" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button className="rule-name" aria-expanded={open} onClick={() => { setOpen(!open); setToText({ key: "", n: 0 }); setPrefill({ key: "", first: "", second: "", n: 0 }); }}>
           <span className="rule-arrow" aria-hidden="true">{open ? "▾" : "▸"}</span>
           {r.name}
         </button>
@@ -383,22 +381,24 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
             />
           ))}
           {(r.switch?.texts ?? []).map((box) => (
-            <div key={box.key} className="field rule-text">
-              <label className="field-label" htmlFor={`${box.key}-text`}>{box.label}</label>
-              <textarea ref={(el) => { boxes.current[box.key] = el; }} id={`${box.key}-text`} rows={box.default ? 8 : 4} placeholder={box.example} value={value(box.key)} onChange={(e) => onChange({ [box.key]: e.target.value })} />
-              <span className="field-hint">{box.hint}</span>
-              {value(box.key) !== box.default && (
-                <button type="button" className="link-btn small" onClick={() => onChange({ [box.key]: box.default })}>{box.default ? "Reset to default" : "Clear the list"}</button>
-              )}
+            <EntryList
+              key={box.key}
+              label={box.label}
+              hint={box.hint}
+              one={box.noun}
+              lines={toLines(value(box.key))}
+              defaults={toLines(box.default)}
+              onChange={(lines) => onChange({ [box.key]: lines.join("\n") })}
+              example={box.example}
+              go={toText.key === box.key ? toText.n : 0}
+              prefill={prefill.key === box.key ? prefill : null}
+              {...LISTS[box.key]}
+            >
               {box.key in SUGGEST && (
-                <Suggestions key={build} from={SUGGEST[box.key].from} label={SUGGEST[box.key].label} used={value(box.key).split("\n").map((t) => t.split("=")[0])} onAdd={(name) => {
-                  const line = SUGGEST[box.key].line(name);
-                  const now = value(box.key).trimEnd();
-                  onChange({ [box.key]: now ? `${now}\n${line}` : line });
-                  boxes.current[box.key]?.focus();
-                }} />
+                <Suggestions key={build} from={SUGGEST[box.key].from} label={SUGGEST[box.key].label} used={toLines(value(box.key)).map((t) => t.split("=")[0])} onAdd={(name) =>
+                  setPrefill((x) => ({ key: box.key, first: name, second: name, n: x.n + 1 }))} />
               )}
-            </div>
+            </EntryList>
           ))}
           <p>
             {r.switch ? r.switch.off && (
@@ -422,9 +422,19 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
 }
 
 // What the guide has that a list could use, to click into it.
-const SUGGEST: Record<string, { from: keyof GuideLeagues; label: string; line: (name: string) => string }> = {
-  added_leagues: { from: "without", label: "Games in your guide with no league. Click a title to add it, then shorten it:", line: (n) => `${n} = ${n}` },
+const SUGGEST: Record<string, { from: keyof GuideLeagues; label: string }> = {
+  added_leagues: { from: "without", label: "Games in your guide with no league. Click a title to use it, then shorten it:" },
 };
+
+// How each list is edited. The first added league that fits is used, so those keep their order.
+const LISTS: Record<string, { one?: string; pair?: Pair; exact?: boolean; ordered?: boolean }> = {
+  sponsors_to_drop: { pair: { first: "Sponsor", second: "Replace with", optional: true }, exact: true },
+  known_shows: { pair: { first: "Show", second: "Categories" } },
+  added_leagues: { one: "league", pair: { first: "League", second: "Words that mean it" }, ordered: true },
+  own_team_names: { pair: { first: "Name in listings", second: "Full name" } },
+};
+const toLines = (text: string) => text.split("\n").filter((t) => t.trim());
+const lineFor = (text: string, name: string) => toLines(text).find((t) => sameLeague(t.split("=")[0], name))?.split("=").slice(1).join("=").trim() ?? "";
 
 function LongList({ list, words }: { list: RuleList; words: string }) {
   const found = listHas(list, words);

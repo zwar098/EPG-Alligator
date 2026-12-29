@@ -104,7 +104,7 @@ def test_nothing_changed_and_bad_edits(guide):
     with db.session_scope() as s:
         got = api.try_out(api.RulesBody(), s)
         assert got["changed"] == 0 and got["fields"] == [] and got["listings"] == 5
-        with pytest.raises(HTTPException, match="both sides"):
+        with pytest.raises(HTTPException, match="both parts"):
             api.try_out(api.RulesBody(added_leagues="NFL ="), s)
 
 
