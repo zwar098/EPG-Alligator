@@ -1,5 +1,5 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { GuideLeagues, LeagueRow, Rule, RuleList, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
@@ -159,14 +159,11 @@ export default function Rules() {
               <span>{g.about}</span>
               {data.data?.counted && <span>Listings</span>}
             </div>
-            <RuleGroup
-              rules={g.visible}
-              foldable={filter === "all" && !words && !!data.data?.counted}
-              target={target}
-              row={(r) => (
+            <div className="rules">
+              {g.visible.map((r) => (
                 <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} visit={key} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} toList={toList} words={words} />
-              )}
-            />
+              ))}
+            </div>
           </section>
         ))}
         {loaded && shown.length === 0 && <p className="muted">No rules match.</p>}
@@ -233,23 +230,6 @@ function YourFixes({ data, removed, onChange }: { data: RulesData; removed: stri
         })}
       </div>
     </section>
-  );
-}
-
-// A group's rules. Those that can't be changed and changed nothing last time wait behind a button.
-function RuleGroup({ rules, foldable, target, row }: { rules: Rule[]; foldable: boolean; target: string; row: (r: Rule) => ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const idle = foldable ? rules.filter((r) => !applied(r) && !changeable(r)) : [];
-  const folded = idle.some((r) => r.id === target) ? [] : idle; // one linked to shows
-  return (
-    <div className="rules">
-      {rules.filter((r) => open || !folded.includes(r)).map(row)}
-      {folded.length > 0 && (
-        <button className="link-btn small rule-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Hide" : "Show"} {plural(folded.length, "rule")} that didn't apply last time
-        </button>
-      )}
-    </div>
   );
 }
 

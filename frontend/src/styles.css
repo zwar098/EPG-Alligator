@@ -392,7 +392,6 @@ textarea { resize: vertical; }
 .rule-control a { color: var(--muted); display: block; }
 .rule-control a:hover { color: var(--accent); }
 .rule-control svg { display: block; }
-.rule-fold { border-top: 1px solid var(--line); padding: 10px 0 2px 20px; align-self: stretch; text-align: left; }
 .save-bar { position: sticky; bottom: 12px; z-index: 5; margin-top: 16px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--panel-2); border: 1px solid var(--accent); border-radius: var(--radius); }
 .save-bar .link-btn, .link-btn.inline { display: inline; }
 /* Room for the bar under panes that fill the window. */
