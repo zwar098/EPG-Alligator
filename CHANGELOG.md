@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-29
+
+The Rules page is tidier: no repeated information, and more links to where things are changed.
+
 ### Changed
 
 - Rules page: "Your fix" is gone from the rules, as Your fixes at the top already shows it all. Details that said the
@@ -521,7 +525,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.7.0...v0.8.0
