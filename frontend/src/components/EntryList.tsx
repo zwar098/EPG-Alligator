@@ -4,7 +4,6 @@ import { ReactNode, useEffect, useId, useRef, useState } from "react";
 export type Pair = {
   first: string; // what the boxes hold, for their placeholders and labels
   second: string;
-  optional?: { title: string; hint: string }; // the second can be left out: those entries are tags, and the rest go under this heading
 };
 
 /** A name to put in the add box, from a listing or a suggestion; n: each time counts. */
@@ -96,7 +95,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   const same = (a: string, b: string) => key(a) === key(b);
   const split = (s: string) => {
     const seen = new Set<string>();
-    return s.split(commas ? /[,\n]/ : "\n").map(tidy).filter((x) => x && !seen.has(key(x)) && seen.add(key(x)));
+    return s.split(commas ? /[,\n]/ : "\n").map(tidy).map((x) => (pair && x && !x.includes("=") ? `${x} =` : x)).filter((x) => x && !seen.has(key(x)) && seen.add(key(x)));
   };
 
   useEffect(() => {
@@ -128,8 +127,8 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   const builtIn = new Map(defaults.map((d) => [key(d), d]));
   const have = new Set(lines.map(key));
 
-  const edit = (next: string[], message: string | null) => {
-    setSaid(message ? { text: message, before: lines } : null);
+  const edit = (next: string[], message: string) => {
+    setSaid({ text: message, before: lines });
     onChange(next);
   };
   const add = (raw: string, secondRaw = second) => {
@@ -137,12 +136,12 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
     if (pair) {
       const first = tidy(firstOf(raw, pair));
       const rest = tidy(raw.includes("=") ? secondOf(raw) : secondRaw); // "A = B" typed in one go
-      if (!first || (!rest && !pair.optional)) {
-        setSaid({ text: first ? `Fill in the ${pair.second.toLowerCase()} too.` : `Type the ${pair.first.toLowerCase()} first.` });
+      if (!first || !rest) {
+        setSaid({ text: first ? `Fill in “${pair.second}” too.` : `Type a ${one} first.` });
         (first ? other : find).current?.focus();
         return;
       }
-      found = [rest ? `${first} = ${rest}` : first];
+      found = [`${first} = ${rest}`];
     } else found = split(raw);
     if (!found.length) return setSaid({ text: `Type a ${one} first.` });
     let next = lines;
@@ -175,7 +174,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
     next?.focus({ preventScroll: true });
     edit(lines.filter((x) => !same(x, line)), `Removed ${named([firstOf(line, pair)])}.`);
   };
-  // A row is done with: its new name goes in, and one left with no second part is a tag. False: the name can't be used.
+  // A row is done with: its new name goes in. False: the name can't be used.
   const finish = (line: string, typedName: string, stay: boolean) => {
     const old = firstOf(line, pair);
     const name = tidy(typedName) || old;
@@ -183,11 +182,11 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
       setSaid({ text: `${named([name])} is already in the list.` });
       return false;
     }
-    const next = pair?.optional && !secondOf(line).trim() ? name : `${name} = ${secondOf(line)}`;
-    if (name === old && next.includes("=")) return true;
+    if (name === old) return true;
+    const next = `${name} = ${secondOf(line)}`;
     if (stay) added.current = key(next);
     renamed.current = stay && !same(next, line);
-    edit(lines.map((x) => (same(x, line) ? next : x)), name === old ? null : `Changed ${named([old])} to ${named([name])}.`);
+    edit(lines.map((x) => (same(x, line) ? next : x)), `Changed ${named([old])} to ${named([name])}.`);
     return true;
   };
 
@@ -195,9 +194,10 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
   const filter = commas && q.includes(",") ? "" : pair ? tidy(q.split("=")[0]) : q;
   const shown = lines.filter((x) => x.toLowerCase().includes(filter));
   if (!ordered) shown.sort((a, b) => firstOf(a, pair).localeCompare(firstOf(b, pair), undefined, { numeric: true, sensitivity: "base" }));
-  const tags = pair ? shown.filter((x) => pair.optional && !x.includes("=")) : shown;
-  const rows = pair ? shown.filter((x) => !tags.includes(x)) : [];
-  const different = lines.map(tidy).join("\n") !== defaults.map(tidy).join("\n");
+  const tags = pair ? [] : shown;
+  const rows = pair ? shown : [];
+  const plain = (list: string[]) => (ordered ? list.map(tidy) : list.map(tidy).sort()).join("\n");
+  const different = plain(lines) !== plain(defaults);
 
   const button = (line: string) => (
     <button type="button" className="entry-x" title="Remove" aria-label={`Remove ${firstOf(line, pair)}`} onClick={(e) => remove(line, e.currentTarget)}>✕</button>
@@ -213,7 +213,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
       <div className="entries-head">
         <span className="field-label" id={id}>{label}</span>
         <span className="muted small">
-          {entries(lines.filter((x) => text !== null || !pair?.optional || !x.includes("=")).length)}
+          {entries(lines.length)}
         </span>
         <span className="entries-links">
           <button type="button" className="link-btn small" onClick={() => { setSaid(null); setText(text === null ? lines.join("\n") : null); }}>
@@ -236,7 +236,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
             spellCheck={false}
             onChange={(e) => { setText(e.target.value); onChange(split(e.target.value)); }}
           />
-          <span className="field-hint">{pair ? `One per line: ${pair.first.toLowerCase()} = ${pair.second.toLowerCase()}.${pair.optional ? ` The “=” part is optional.` : ""}` : "One per line."}</span>
+          <span className="field-hint">{pair ? `One per line: ${pair.first.toLowerCase()} = ${pair.second.toLowerCase()}.` : "One per line."}</span>
         </>
       ) : (
         <>
@@ -255,7 +255,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
                 add(pasted);
               }}
             />
-            {pair && <input ref={other} value={second} placeholder={pair.second + (pair.optional ? " (optional)" : "")} aria-label={pair.second} onChange={(e) => { setSecond(e.target.value); setSaid(null); }} onKeyDown={onEnter} />}
+            {pair && <input ref={other} value={second} placeholder={pair.second} aria-label={pair.second} onChange={(e) => { setSecond(e.target.value); setSaid(null); }} onKeyDown={onEnter} />}
             <button type="button" className="btn small" onClick={() => add(typed)}>Add</button>
           </div>
           <div className="small muted entries-said" aria-live="polite">
@@ -271,15 +271,6 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
                 </li>
               ))}
             </ul>
-          )}
-          {pair?.optional && (rows.length > 0 || !filter) && (
-            <div className="entries-sub">
-              <div className="entries-head">
-                <span className="field-label">{pair.optional.title}</span>
-                <span className="muted small">{entries(lines.filter((x) => x.includes("=")).length)}</span>
-              </div>
-              <span className="field-hint">{pair.optional.hint}</span>
-            </div>
           )}
           {rows.length > 0 && (
             <ul className="entry-rows">
@@ -298,7 +289,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
               ))}
             </ul>
           )}
-          {shown.length === 0 && <span className="muted small">{filter ? `Not in the list. Press Enter${pair && !pair.optional ? " when both boxes are filled in" : ""} to add it.` : "Nothing here yet."}</span>}
+          {shown.length === 0 && <span className="muted small">{filter ? `Not in the list. Press Enter${pair ? " when both boxes are filled in" : ""} to add it.` : "Nothing here yet."}</span>}
           {children}
         </>
       )}

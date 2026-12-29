@@ -380,7 +380,9 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
               go={toText.key === t.key ? toText.n : 0}
             />
           ))}
-          {(r.switch?.texts ?? []).map((box) => (
+          {(r.switch?.texts ?? []).map((box) => box.key === "sponsors_to_drop" ? (
+            <SponsorLists key={box.key} box={box} text={value(box.key)} saved={String(settings[box.key] ?? "")} go={toText.key === box.key ? toText.n : 0} onChange={(text) => onChange({ [box.key]: text })} />
+          ) : (
             <EntryList
               key={box.key}
               label={box.label}
@@ -421,24 +423,50 @@ function RuleRow({ r, counted, target, visit, build, onOpen, settings, draft, on
   );
 }
 
+// The sponsors are saved as one list; those to replace are the ones with "=".
+function SponsorLists({ box, text, saved, go, onChange }: { box: { label: string; hint: string; noun: string; default: string }; text: string; saved: string; go: number; onChange: (text: string) => void }) {
+  const [drop, swap] = [(t: string) => !t.includes("="), (t: string) => t.includes("=")];
+  const lines = toLines(text);
+  const defaults = toLines(box.default);
+  // In the saved order, so a change taken back leaves nothing to save.
+  const save = (next: string[]) => {
+    const at = new Map(toLines(saved).map((t, i) => [t, i]));
+    onChange(next.sort((a, b) => (at.get(a) ?? at.size) - (at.get(b) ?? at.size)).join("\n"));
+  };
+  return (
+    <>
+      <EntryList
+        label={box.label}
+        hint={box.hint}
+        one={box.noun}
+        exact
+        lines={lines.filter(drop)}
+        defaults={defaults.filter(drop)}
+        // "A = B" typed here goes to the other list; an "=" with nothing after it is dropped.
+        onChange={(next) => save([...new Set([...next.map((t) => t.replace(/^\s*=|=\s*$/g, "").trim()).filter(Boolean), ...lines.filter(swap)])])}
+        go={go}
+      />
+      <EntryList
+        label="Sponsored names to replace"
+        hint="The name on the left becomes the one on the right."
+        one="sponsored name"
+        exact
+        pair={{ first: "Sponsored name", second: "Replace with" }}
+        lines={lines.filter(swap)}
+        defaults={defaults.filter(swap)}
+        onChange={(next) => save([...lines.filter(drop), ...next])}
+      />
+    </>
+  );
+}
+
 // What the guide has that a list could use, to click into it.
 const SUGGEST: Record<string, { from: keyof GuideLeagues; label: string }> = {
   added_leagues: { from: "without", label: "Games in your guide with no league. Click a title to use it, then shorten it:" },
 };
 
 // How each list is edited. The first added league that fits is used, so those keep their order.
-const LISTS: Record<string, { one?: string; pair?: Pair; exact?: boolean; ordered?: boolean }> = {
-  sponsors_to_drop: {
-    pair: {
-      first: "Sponsor",
-      second: "Replace with",
-      optional: {
-        title: "Sponsored names to replace",
-        hint: "The name on the left becomes the one on the right. To add one, fill in both boxes above.",
-      },
-    },
-    exact: true,
-  },
+const LISTS: Record<string, { one?: string; pair?: Pair; ordered?: boolean }> = {
   known_shows: { pair: { first: "Show", second: "Categories" } },
   added_leagues: { one: "league", pair: { first: "League", second: "Words that mean it" }, ordered: true },
   own_team_names: { pair: { first: "Name in listings", second: "Full name" } },

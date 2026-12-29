@@ -449,7 +449,6 @@ textarea { resize: vertical; }
 .entries-add { display: flex; gap: 8px; max-width: 640px; }
 .entries-add input { flex: 1 1 0; min-width: 0; }
 .entries-said:empty { display: none; }
-.entries-sub { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
 /* About four rows, then it scrolls; the half row shows there's more. */
 .entries :is(.entry-tags, .entry-rows) { list-style: none; margin: 0; padding: 8px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .entries .entry-tags { max-height: 152px; }

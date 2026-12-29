@@ -866,7 +866,7 @@ left alone. (This was the `|nosponsor` filter; saved templates lose it when form
   Series"), as do venues ("Capital One Arena", "Emirates Stadium") and the sport ("Cricket World
   Cup").
 
-The Rules page (Sponsor names dropped) shows both lists: brands ("Allstate") as tags, and replacements
+The Rules page (Sponsor names dropped) shows both lists: brands ("Allstate") as tags and, in a list of their own, replacements
 ("Sky Bet Championship = EFL Championship", case ignored) as rows of two boxes. It starts as the built-in
 lists (`notetext.default_lines`). Only the user's changes are saved, as `sponsor_changes`
 (`{"removed": [...], "added": [...]}`; the API reads and writes the list as text, one entry
