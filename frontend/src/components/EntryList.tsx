@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useId, useRef, useState } from "react";
 export type Pair = {
   first: string; // what the boxes hold, for their placeholders and labels
   second: string;
-  optional?: boolean; // the second can be left out: those entries are tags
+  optional?: { title: string; hint: string }; // the second can be left out: those entries are tags, and the rest go under this heading
 };
 
 /** A name to put in the add box, from a listing or a suggestion; n: each time counts. */
@@ -31,7 +31,8 @@ const firstOf = (line: string, pair?: Pair) => (pair ? line.split("=")[0] : line
 // As typed, so a space at the end isn't lost while more is coming.
 const secondOf = (line: string) => (line.includes("=") ? line.slice(line.indexOf("=") + 1).replace(/^ /, "") : "");
 const tidy = (s: string) => s.trim().replace(/\s+/g, " ");
-const named = (names: string[]) => (names.length > 3 ? `${names.length} entries` : names.map((x) => `“${x}”`).join(", "));
+const entries = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
+const named = (names: string[]) => (names.length > 3 ? entries(names.length) : names.map((x) => `“${x}”`).join(", "));
 
 /** The lines with a built-in one back where it was, after the last one before it that's still there. */
 function putBack(lines: string[], defaults: string[], line: string, same: (a: string, b: string) => boolean) {
@@ -212,7 +213,7 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
       <div className="entries-head">
         <span className="field-label" id={id}>{label}</span>
         <span className="muted small">
-          {lines.length} {lines.length === 1 ? "entry" : "entries"}
+          {entries(lines.filter((x) => text !== null || !pair?.optional || !x.includes("=")).length)}
         </span>
         <span className="entries-links">
           <button type="button" className="link-btn small" onClick={() => { setSaid(null); setText(text === null ? lines.join("\n") : null); }}>
@@ -271,7 +272,15 @@ export default function EntryList({ label, hint, one, lines, defaults, onChange,
               ))}
             </ul>
           )}
-          {rows.length > 0 && pair?.optional && <span className="small muted entries-sub">{pair.second}:</span>}
+          {pair?.optional && (rows.length > 0 || !filter) && (
+            <div className="entries-sub">
+              <div className="entries-head">
+                <span className="field-label">{pair.optional.title}</span>
+                <span className="muted small">{entries(lines.filter((x) => x.includes("=")).length)}</span>
+              </div>
+              <span className="field-hint">{pair.optional.hint}</span>
+            </div>
+          )}
           {rows.length > 0 && (
             <ul className="entry-rows">
               {rows.map((x) => (

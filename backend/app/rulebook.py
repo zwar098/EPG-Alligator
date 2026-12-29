@@ -102,10 +102,8 @@ TEXTS = {
         "in later updates appear on their own, unless you removed them.", ""),),
     "sponsors": ((
         "sponsors_to_drop", "Sponsors to drop", "sponsor",
-        "A sponsor (“Allstate”) is taken out when it comes before an event's own name; type it as listings write it, "
-        "capitals and all. Or replace a sponsored name: “Sky Bet Championship” with “EFL Championship”. Remove a "
-        "sponsor to keep it in your guide. Sponsors added to the built-in "
-        "list in later updates appear on their own, unless you removed them.", ""),),
+        "Taken out when it comes before an event's own name. Type it as listings write it, capitals and all. Sponsors "
+        "added to the built-in list in later updates appear on their own, unless you removed them.", ""),),
     "guess_known": ((
         "known_shows", "Well-known shows", "well-known show",
         "Separate a show's categories with commas. Use categories your Formats page sorts by, or the "

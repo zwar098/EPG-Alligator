@@ -428,7 +428,17 @@ const SUGGEST: Record<string, { from: keyof GuideLeagues; label: string }> = {
 
 // How each list is edited. The first added league that fits is used, so those keep their order.
 const LISTS: Record<string, { one?: string; pair?: Pair; exact?: boolean; ordered?: boolean }> = {
-  sponsors_to_drop: { pair: { first: "Sponsor", second: "Replace with", optional: true }, exact: true },
+  sponsors_to_drop: {
+    pair: {
+      first: "Sponsor",
+      second: "Replace with",
+      optional: {
+        title: "Sponsored names to replace",
+        hint: "The name on the left becomes the one on the right. To add one, fill in both boxes above.",
+      },
+    },
+    exact: true,
+  },
   known_shows: { pair: { first: "Show", second: "Categories" } },
   added_leagues: { one: "league", pair: { first: "League", second: "Words that mean it" }, ordered: true },
   own_team_names: { pair: { first: "Name in listings", second: "Full name" } },
