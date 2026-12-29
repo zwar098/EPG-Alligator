@@ -1,5 +1,5 @@
 // Every rule that can change a listing: what it does, how it decides, and what it did last build.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { GuideLeagues, LeagueRow, Rule, RuleList, RuleListings, RuleSettings, RuleTrial, RulesData, api } from "../api";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
@@ -121,6 +121,20 @@ export default function Rules() {
   const words = q.trim().toLowerCase();
   const found = (r: Rule) =>
     !words || [r.name, r.about, ...r.points, ...r.steps, ...r.lists.flatMap((l) => [l.label, ...l.items]), ...(r.switch?.texts ?? []).map((t) => saved?.[t.key]), ...(r.switch?.tables.length ? (saved?.league_names ?? []).flatMap((x) => [x.league, x.name]) : [])].join(" ").toLowerCase().includes(words);
+
+  // Sections closed by a click on their name. A search opens them all, and a link its own; during the
+  // render, so that what's linked to can be scrolled to.
+  const [closed, setClosed] = useState<string[]>([]);
+  const [showing, setShowing] = useState({ words, key });
+  if (showing.words !== words || showing.key !== key) {
+    const linked = target === "fixes" ? target : groups.find((g) => g.rules.some((r) => r.id === target))?.id;
+    setShowing({ words, key });
+    setClosed(words && showing.words !== words ? [] : closed.filter((id) => showing.key === key || id !== linked));
+  }
+  const section = (id: string) => ({
+    open: !closed.includes(id),
+    onToggle: () => setClosed((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id])),
+  });
   const shown = groups.map((g) => ({ ...g, visible: g.rules.filter((r) => passes(r, filter) && found(r)) })).filter((g) => g.visible.length > 0);
 
   return (
@@ -150,21 +164,16 @@ export default function Rules() {
       {!data.data && !data.error && <p className="muted">Loading…</p>}
       <div className="stack-lg">
         {data.data && saved && !words && filter !== "off" && (data.data.fixes.length > 0 || target === "fixes") && (
-          <YourFixes data={data.data} removed={draft.remove_fixes ?? []} onChange={(remove_fixes) => change({ remove_fixes })} />
+          <YourFixes {...section("fixes")} data={data.data} removed={draft.remove_fixes ?? []} onChange={(remove_fixes) => change({ remove_fixes })} />
         )}
         {shown.map((g) => (
-          <section key={g.id} className="panel">
-            <h3>{g.name}</h3>
-            <div className="rule-head muted small">
-              <span>{g.about}</span>
-              {data.data?.counted && <span>Listings</span>}
-            </div>
+          <Section key={g.id} name={g.name} about={g.about} counted={data.data?.counted} {...section(g.id)}>
             <div className="rules">
               {g.visible.map((r) => (
                 <RuleRow key={r.id} r={r} counted={!!data.data?.counted} target={r.id === target} visit={key} build={data.data?.built ?? 0} onOpen={setDetail} settings={saved!} draft={draft} onChange={change} toList={toList} words={words} />
               ))}
             </div>
-          </section>
+          </Section>
         ))}
         {loaded && shown.length === 0 && <p className="muted">No rules match.</p>}
       </div>
@@ -202,16 +211,35 @@ type RowProps = {
   toList: ToList | null;
 };
 
+type SectionProps = { open: boolean; onToggle: () => void };
+
+// A group of rules under a name that closes and opens it. Closed, it's only hidden, so what's typed in it stays.
+function Section({ id, name, about, counted, open, onToggle, children }: SectionProps & { id?: string; name: string; about: string; counted?: boolean; children: ReactNode }) {
+  return (
+    <section className="panel rule-section" id={id}>
+      <h3>
+        <button className="rule-name" aria-expanded={open} onClick={onToggle}>
+          <span className="rule-arrow" aria-hidden="true">{open ? "▾" : "▸"}</span>
+          {name}
+        </button>
+      </h3>
+      <div hidden={!open}>
+        <div className="rule-head muted small">
+          <span>{about}</span>
+          {counted && <span>Listings</span>}
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 // Exceptions for one show, made from its listing. Removing one waits for Save, like any other edit.
-function YourFixes({ data, removed, onChange }: { data: RulesData; removed: string[]; onChange: (keys: string[]) => void }) {
+function YourFixes({ data, removed, onChange, ...section }: SectionProps & { data: RulesData; removed: string[]; onChange: (keys: string[]) => void }) {
   const rules = Object.fromEntries(data.groups.flatMap((g) => g.rules.map((r) => [r.id, r.name])));
   const types = Object.fromEntries(data.types.map((t) => [t.id, t.name]));
   return (
-    <section className="panel" id="fixes">
-      <h3>Your fixes</h3>
-      <div className="rule-head muted small">
-        <span>Exceptions for one show. Add one with “Fix this listing” in a listing's details in the Guide.</span>
-      </div>
+    <Section id="fixes" name="Your fixes" about="Exceptions for one show. Add one with “Fix this listing” in a listing's details in the Guide." {...section}>
       {data.fixes.length === 0 && <p className="muted small">None yet.</p>}
       <div className="rules">
         {data.fixes.map((f) => {
@@ -229,7 +257,7 @@ function YourFixes({ data, removed, onChange }: { data: RulesData; removed: stri
           );
         })}
       </div>
-    </section>
+    </Section>
   );
 }
 

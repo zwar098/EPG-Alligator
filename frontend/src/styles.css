@@ -374,6 +374,8 @@ textarea { resize: vertical; }
 .output-box img { width: 200px; max-height: 260px; height: auto; flex-shrink: 0; align-self: flex-start; object-fit: contain; border-radius: 6px; }
 @media (max-width: 760px) { .output-box { flex-direction: column; } .output-box img { align-self: flex-start; } }
 /* Rules page */
+.rule-section h3 { margin-bottom: 0; }
+.rule-section h3 + div { margin-top: 10px; }
 .rules { display: flex; flex-direction: column; }
 .rule-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; padding: 0 50px 8px 0; }
 .rule-reset { margin-left: 8px; }
