@@ -199,10 +199,14 @@ class Sponsors:
         # Premiership Rugby" -> "Premiership Rugby", not "Premiership Rugby Rugby".
         self._renames = [(re.compile(r"(?<![\w&'-])" + re.escape(a) + r"(?:\s+" + re.escape(b.split()[-1]) + r")?"
                                      + r"(?![\w&'-])", re.I), b) for a, b in renames]
+        # Most texts have none of the names, so they're ruled out with one search.
+        self._any_rename = re.compile(r"(?<![\w&'-])(?:" + _alternation(a for a, _ in renames) + ")", re.I) \
+            if renames else None
 
     def _common(self, text: str) -> str:
-        for rx, plain in self._renames:
-            text = rx.sub(plain, text)
+        if self._any_rename and self._any_rename.search(text):
+            for rx, plain in self._renames:
+                text = rx.sub(plain, text)
         return self._brand.sub("", text) if self._brand else text
 
     def note(self, note: str | None) -> str | None:

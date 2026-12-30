@@ -353,6 +353,7 @@ class SportsSorter:
         self.classics_on, self.classic_seasons = classic_rules((types.get(CLASSICS) or {}).get("rules"))
         self.words = {tid: words(tid) for tid in (EVENTS, CLASSICS, SHOWS)}
         self.all_cats = set().union(*self.cats.values())
+        self.sport_cats = self.all_cats - NOT_ALONE
 
         def short(tid):
             try:
@@ -367,7 +368,7 @@ class SportsSorter:
         self.title_pattern = re.compile(pat, re.I) if pat else None
 
     def is_sports(self, d: dict, cats: set[str]) -> bool:
-        if cats & (self.all_cats - NOT_ALONE) or _SPORT_TITLES.search(d.get("title") or ""):
+        if cats & self.sport_cats or _SPORT_TITLES.search(d.get("title") or ""):
             return True
         return bool(self.title_pattern and d.get("title") and self.title_pattern.search(d["title"]))
 

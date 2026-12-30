@@ -525,14 +525,15 @@ class Formatter:
         if other and cats & other["_cats"]:
             return other, f"category “{sorted(cats & other['_cats'])[0]}”: paid programming"
         has_sports = GAMES in self.by_id
-        if has_sports and not self.sorter.is_sports(d, cats) and \
+        sport = has_sports and self.sorter.is_sports(d, cats)
+        if has_sports and not sport and \
                 is_game(d.get("title"), d.get("sub_title"), d.get("categories"), d.get("_league")):
             return self._sports(d, start, stop)  # "Boston Bruins vs. Florida Panthers", with no category to say it's sport
         for t in self.types:
             if t["id"] == "other":
                 continue
             if t["id"] in SPORTS_TYPES:
-                if has_sports and self.sorter.is_sports(d, cats):
+                if sport:
                     return self._sports(d, start, stop)
                 continue
             if t["_cats"] and cats & t["_cats"]:

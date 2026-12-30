@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import selectinload
 
 from . import errors, fixes, history, logos, preview, progress, rulebook, search, settings_store
@@ -278,6 +278,7 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
     with load_lock, session_scope() as s:
         if not trial:
             _inputs["saves"] = ingest.saves()
+        sports.make_room(s.scalar(select(func.count()).select_from(SourceProgramme)))
         sources = {src.id: src for src in s.scalars(select(Source))}
         channels = s.scalars(
             select(OutputChannel)

@@ -45,6 +45,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - A rebuild waits at most 2 minutes for source updates, then uses the copies there are. One slow or silent source no
   longer holds up the guide. It's rebuilt when that source finishes.
 - A download is stopped after 30 minutes, and tried again later.
+- The guide rebuilds faster, most of all with hundreds of channels. The README says how much memory to allow for them.
 - A full disk, a cut-off or damaged download, and an address that can't be found are explained in plain words.
 - Sources failing in Dispatcharr aren't ticked for import, and adding an address another source already has asks first.
 

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from ..sportsdata import teamindex
 from . import countries
+from .needles import Finder
 
 # Categories that make a listing a sports one (the Sports format's rule, and the condition for
 # telling the league from the team names).
@@ -220,6 +221,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("nll", "NLL", r"\bNLL\b"),
 ]
 _LEAGUE_RES = [(code, name, re.compile(pat, re.I)) for code, name, pat in LEAGUES]
+_LEAGUE_FINDER = Finder(_LEAGUE_RES, lambda league: league[2])
 
 # National-team tournaments (football unless _SPORT_OF_NAME says), and the Club World Cup: {league_title} is the tournament's name and
 # the year the listing gives ("2026 CONCACAF W Championship"), with no sport after it. The value is
@@ -534,12 +536,50 @@ def _find_league(*texts: str | None) -> tuple[str, str, re.Pattern] | None:
     return _search_leagues(_added_version, " | ".join(t for t in texts if t))
 
 
-@functools.lru_cache(maxsize=1 << 16)  # ~200 patterns per call, for the same titles again and again
-def _search_leagues(_version: int, blob: str) -> tuple[str, str, re.Pattern] | None:
-    for league in (*_LEAGUE_RES, *_added):
-        if league[2].search(blob):
-            return league
-    return None
+class Remembered:
+    """Answers kept for the same questions later, in two halves: when the newer one is full, only the
+    older one is forgotten. Forgetting everything would make each pass over a guide with more
+    listings than it holds work them all out again."""
+
+    def __init__(self, half: int):
+        self.least = self.half = half
+        self.clear()
+
+    def clear(self) -> None:
+        self.new, self.old = {}, {}
+
+    def __len__(self) -> int:
+        return len(self.new) + len(self.old)
+
+    def get(self, key):
+        found = self.new.get(key)
+        if found is None and (found := self.old.get(key)) is not None:
+            self.put(key, found)  # still in use
+        return found
+
+    def put(self, key, value) -> None:
+        if len(self.new) >= self.half:
+            self.new, self.old = {}, self.new
+        self.new[key] = value
+
+
+def make_room(listings: int) -> None:
+    """Remember enough for a guide this size, which a build goes through several times. Not more:
+    the app runs for months, and what's remembered of old guides only takes up memory."""
+    for kept in (_parsed, _leagues_found):
+        kept.half = max(kept.least, listings)
+
+
+_leagues_found = Remembered(1 << 15)  # ~200 patterns per search, for the same titles again and again
+_NONE_FOUND = object()
+
+
+def _search_leagues(version: int, blob: str) -> tuple[str, str, re.Pattern] | None:
+    found = _leagues_found.get((version, blob))
+    if found is None:
+        found = _LEAGUE_FINDER.first(blob) or next((league for league in _added if league[2].search(blob)), _NONE_FOUND)
+        _leagues_found.put((version, blob), found)
+    return None if found is _NONE_FOUND else found
 
 
 _LEAGUE_NAMES: dict[str, str] = {}
@@ -607,9 +647,8 @@ def _strip_league(team: str, rx: re.Pattern | None) -> str:
 
 # parse_sports' answers, while the leagues learned from shows and the team index stay the same:
 # a build asks about each listing several times (sorting, notes, replays, college games...).
-_parsed: dict[tuple, SportsInfo] = {}
+_parsed = Remembered(50_000)
 _parsed_for: tuple[int, ...] = ()
-PARSED_LIMIT = 100_000
 
 
 def parse_sports(title: str | None, sub_title: str | None, categories: list[str] | None = None,
@@ -617,10 +656,11 @@ def parse_sports(title: str | None, sub_title: str | None, categories: list[str]
     """`league_code`: the league ESPN found these teams playing in at the listing's time (college
     games whose listing doesn't say). `hints`: use the leagues learned from the show's other listings.
     Each call gets its own copy, which the caller may change."""
-    global _parsed, _parsed_for
+    global _parsed_for
     state = (_show_leagues_version, _added_version, teamindex.version())
-    if state != _parsed_for or len(_parsed) >= PARSED_LIMIT:
-        _parsed, _parsed_for = {}, state
+    if state != _parsed_for:
+        _parsed.clear()
+        _parsed_for = state
     try:
         key = (title, sub_title, tuple(categories) if categories else None, league_code, hints)
         info = _parsed.get(key)
@@ -629,7 +669,7 @@ def parse_sports(title: str | None, sub_title: str | None, categories: list[str]
     if info is None:
         info = _parse_sports(title, sub_title, categories, league_code, hints)
         if state == (_show_leagues_version, _added_version, teamindex.version()):  # unless the index loaded meanwhile
-            _parsed[key] = info
+            _parsed.put(key, info)
     return dataclasses.replace(info)
 
 
@@ -645,7 +685,10 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
 
     # (text that may be the matchup, the lead-in before it, whether it's the subtitle's)
     candidates: list[tuple[str, str, bool]] = []
-    tennis = sport_of(*(league[:2] if league else (None, None)), categories, title, sub_title) == "Tennis"
+    # Its sport by the words of its categories and titles, worked out once, and only when needed.
+    words = functools.cache(lambda: _sport_in_words(categories, title, sub_title))
+    said = (_sport_of_league(*league[:2]) if league else None) or words()
+    tennis = said == "Tennis"
     tennis_notes: dict[bool, str] = {}
     for text in (sub_title, title):
         if not text:
@@ -668,8 +711,7 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
                 lead, rest = text.rsplit(sep, 1)
                 candidates.append((rest, lead, in_sub))
         candidates.append((text, "", in_sub))
-    if (league and league[1] in _ROUND_LEAD_LEAGUES) or \
-            sport_of(*(league[:2] if league else (None, None)), categories, title, sub_title) in _ROUND_LEAD_SPORTS:
+    if (league and league[1] in _ROUND_LEAD_LEAGUES) or said in _ROUND_LEAD_SPORTS:
         candidates = [_round_lead(*c, league[2] if league else None) for c in candidates]
     elif tennis:
         candidates = [t for c in candidates if (t := _tennis(*c, league, title))]
@@ -698,15 +740,15 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         # A league's game with the teams not listed yet: "Saudi Super Cup Soccer" over "Final".
         info.event_note, info.broadcast_note = _notes(sub_title, "")
     if teams:
+        sport = _sport_of_league(info.league, info.league_name) or words()
         if info.league in _COMBAT:
             teams = tuple(_REMATCH.sub("", t) for t in teams)
         if info.league_name == "Cricket":  # "SA V BAN"
             teams = tuple(_CRICKET_DAY.sub("", t) for t in teams)
             teams = tuple(countries.CRICKET_SHORT.get(t, t) if t.isupper() else t for t in teams)
-        elif info.league_name in ("AFL", "AFLW") or \
-                sport_of(info.league, info.league_name, categories, title, sub_title) == "Australian Rules Football":
+        elif info.league_name in ("AFL", "AFLW") or sport == "Australian Rules Football":
             teams = tuple(_AFL_SHORT.get(t, t) for t in teams)
-        elif sport_of(info.league, info.league_name, categories, title, sub_title) == "Basketball":
+        elif sport == "Basketball":
             teams = tuple(_NBL_SHORT.get(t, t) for t in teams)
         info.away_team, info.home_team = teams
         if info.league is None and league_code:
@@ -735,7 +777,7 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
             info.league, info.league_name = "country", info.league_name or "International"
         elif not info.league and info.tournament and all(countries.country(countries.senior(t)) for t in teams):
             info.league = "country"  # "Canada U20": Canada's flag, under the name the listing gives
-    info.sport = sport_of(info.league, info.league_name, categories, title, sub_title)
+    info.sport = _sport_of_league(info.league, info.league_name) or words()
     return info
 
 
@@ -808,7 +850,7 @@ def _is_event(part: str) -> bool:
     if not _EVENT_WORDS.search(part):
         return False
     rest = part
-    for _, _, rx in (*_LEAGUE_RES, *_added):
+    for _, _, rx in (*_LEAGUE_RES, *_added) if _LEAGUE_FINDER.first(part) else _added:
         rest = rx.sub("", rest)
     return bool(_EVENT_WORDS.search(rest))
 
@@ -1026,17 +1068,35 @@ def sport_of(league: str | None, league_name: str | None, categories: list[str] 
              title: str | None = None, sub_title: str | None = None) -> str | None:
     """The sport: from the league ("nfl" -> "Football", "epl" -> "Soccer"), else the first sport
     the categories name, else one the title or subtitle names."""
+    return _sport_of_league(league, league_name) or _sport_in_words(categories, title, sub_title)
+
+
+def _sport_of_league(league: str | None, league_name: str | None) -> str | None:
     if league_name in _SPORT_OF_NAME:
         return _SPORT_OF_NAME[league_name]
     if league_name and league_name.removesuffix(" Qualifying") in TOURNAMENTS:
         return "Soccer"
-    if league in _SPORT_OF_LEAGUE:
-        return _SPORT_OF_LEAGUE[league]
-    for text in [*(categories or []), " | ".join(x for x in (title, sub_title) if x)]:
-        for rx, name in _SPORT_WORDS:
-            if rx.search(text):
-                return name
-    return None
+    return _SPORT_OF_LEAGUE.get(league)
+
+
+# Any of the words above: most titles have none, so they're ruled out with one search.
+_ANY_SPORT_WORD = re.compile("|".join(rx.pattern for rx, _ in _SPORT_WORDS), re.I)
+
+
+def _sport_named(text: str) -> str | None:
+    if not _ANY_SPORT_WORD.search(text):
+        return None
+    return next((name for rx, name in _SPORT_WORDS if rx.search(text)), None)
+
+
+_category_sport = functools.lru_cache(maxsize=4096)(_sport_named)  # the same few hundred again and again
+
+
+def _sport_in_words(categories: list[str] | None, title: str | None, sub_title: str | None) -> str | None:
+    for category in categories or []:
+        if found := _category_sport(category):
+            return found
+    return _sport_named(" | ".join(x for x in (title, sub_title) if x))
 
 
 HOME_FIRST_SPORTS = {"Soccer", "Rugby", "Rugby League", "Cricket", "Australian Rules Football", "Netball", "Kabaddi"}

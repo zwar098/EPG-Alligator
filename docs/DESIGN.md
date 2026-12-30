@@ -149,6 +149,10 @@ that unzips the next pieces with zlib in big steps while the scanner works on th
 During a build, `parse_sports` remembers its answers while the leagues learned from shows and
 the team index stay the same (each has a version counter), and each ESPN `Team` remembers how
 well listing names matched it: a build asks the same questions about a listing many times.
+The room for remembered answers follows the guide's size (`sports.make_room`); when it runs out,
+only the older half is forgotten. Which league a title names is about 150 patterns, so each is
+searched only when the title has one of the plain words it needs, which are read from the pattern
+(`needles.py`).
 
 A download's new channels are mapped as soon as its channel list is read (`parse_file`'s
 `on_channels`; XMLTV lists channels first), so the same read keeps the new mappings' programmes.

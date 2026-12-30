@@ -69,6 +69,19 @@ To build it yourself instead, clone this repository and run `docker compose up -
 Open `http://<host>:8080` and follow the setup wizard. The merged guide is served at
 `http://<host>:8080/epg.xml` (and `/epg.xml.gz`).
 
+### Memory
+
+What the app needs depends on how many channels you give a guide and how many listings they have. Measured with
+made-up guides of about 300 listings a channel, for 7 days from two sources:
+
+| Channels | Listings | Memory to allow |
+| --- | --- | --- |
+| up to 300 | 90,000 | 1 GB |
+| 600 | 180,000 | 1.5 GB |
+| 1,000 | 290,000 | 2 GB |
+
+A bigger guide also takes longer to build. Channels you leave unselected don't count.
+
 ### Security
 
 - The app has no login until you turn one on, in setup or in Settings › Login. Do that before others can
