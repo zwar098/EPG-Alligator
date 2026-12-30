@@ -190,7 +190,7 @@ def test_description_genres_sort_into_types():
         return f.classify(guessing.from_description({"title": "Saturday Afternoon", "desc": desc}), start, stop)["id"]
     assert tid("x (Crime drama, Action, Thriller)") == "series"
     assert tid("x (Game show, Comedy)") == "series"
-    assert tid("x (Anthology)") == "sports_shows"  # Plays of the Month, SC
+    assert tid("x (Anthology)") == "other"  # sport only on a sports channel, or with another sports category
     assert tid("Relive the final. (Classic sport event, Football)") == "sports_classics"
     assert tid("x (Consumer)") == "other"
     assert tid("x (family) - 2023-06-05") == "kids"
@@ -236,3 +236,23 @@ def test_classic_categories_arent_borrowed_by_title():
     assert out[2] == (["Sports", "Sports event", "Soccer"], guessing.SAME_TITLE)
     # Without the per-airing list it would have been borrowed whole.
     assert "Classic Sport Event" in _guess(listings, f)[2][0]
+
+
+def test_a_news_channels_bare_listings_are_news():
+    f = _fmt()
+    listings = [("aaj", {"title": "आज सुबह", "sub_title": "x", "episode": 3}), ("aaj", {"title": "A Film", "categories": ["Movie"]}),
+                ("star", {"title": "आज सुबह 2", "episode": 3}), ("star", {"title": "10 मिनट 50 ख़बर"}), ("star", {"title": "खबरदार"})]
+    out = guessing.guess(listings, _kind(f), news_channels={"aaj"})
+    assert out == {0: (["News"], guessing.NEWS_CHANNEL_WHY), 3: (["News"], guessing.NEWS_TITLE)}
+
+
+def test_which_channels_are_news_channels():
+    yes = ["Aaj Tak", "NDTV 24x7", "Republic TV", "US: Fox News HD", "Sky News", "ABC News AU", "CNN International"]
+    no = ["Fox Sports News HD", "ESPNews", "Newsmax Sports", "Colors HD", "FOX 25", "Sony SAB HD"]
+    assert [n for n in yes + no if guessing.NEWS_CHANNEL.search(n)] == yes
+
+
+def test_an_anthology_on_a_sports_channel_is_sport():
+    games = [("espn", {"title": f"G{i}", "categories": ["Hockey"]}) for i in range(10)]
+    out = _guess(games + [("espn", {"title": "Plays of the Month", "categories": ["Series", "Anthology"]})])
+    assert out[10] == (["Series", "Anthology", "Sports"], guessing.SPORTS_CHANNEL)

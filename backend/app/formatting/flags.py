@@ -402,12 +402,37 @@ def dated_replay(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
     return _repeat(d)
 
 
+_DAYS_PLAY = re.compile(r"\b(?:day (?:\d|one|two|three|four|five)|session \d|s\d)\b", re.I)
+PLAY_BREAK = 60 * 60  # lunch, tea or a rain delay, between two sessions
+PLAY_DAY = 9 * 3600  # a day's play, breaks and all
+
+
+def _same_play(i: int, listings: list[tuple[dict, int]], where: list[tuple[object, int]], earlier: list[int]) -> bool:
+    """Whether a listing carries on a day's play: the same title and subtitle on the same channel,
+    session after session with only a break between them, all within a day's play."""
+    def name(j: int) -> str:
+        return _norm(f"{listings[j][0].get('title') or ''} {listings[j][0].get('sub_title') or ''}")
+
+    if not _DAYS_PLAY.search(f"{listings[i][0].get('title') or ''} {listings[i][0].get('sub_title') or ''}"):
+        return False
+    first = listings[i][1]
+    for j in sorted(earlier, key=lambda j: -listings[j][1]):
+        if where[j][0] != where[i][0] or name(j) != name(i):
+            continue
+        if first - where[j][1] > PLAY_BREAK:
+            return False  # a showing that ended long before: this is a replay of it
+        first = listings[j][1]
+    return first != listings[i][1] and where[i][1] - first <= PLAY_DAY
+
+
 def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool],
-                  lenders: dict[int, set[int]] | None = None, within: int = REAIRED_WITHIN) -> dict[int, tuple[dict, list[str]]]:
+                  lenders: dict[int, set[int]] | None = None, within: int = REAIRED_WITHIN,
+                  where: list[tuple[object, int]] | None = None) -> dict[int, tuple[dict, list[str]]]:
     """Eligible games (data, start) with no flags whose two teams had a showing that started half
     an hour to 12 hours earlier: index -> (the data marked Repeat, the fields that changed). Not
     the first showing, which nothing says is live or not; and not a game the next day (a series
-    plays the same teams on consecutive days)."""
+    plays the same teams on consecutive days). `where`: each listing's channel and end, to tell a
+    day's play that carries on after a break ("Day 5" after lunch) from a replay."""
     shown: dict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)  # teams -> (start, index)
     teams = {}
     for i, ((d, start), ok) in enumerate(zip(listings, eligible)):
@@ -421,7 +446,7 @@ def reaired_games(listings: list[tuple[dict, int]], eligible: list[bool],
     for i, key in teams.items():
         d, start = listings[i]
         earlier = [(t, j) for t, j in shown[key] if start - within <= t <= start - 30 * 60]
-        if earlier and _unflagged(d):
+        if earlier and _unflagged(d) and not (where and _same_play(i, listings, where, [j for _, j in earlier])):
             out[i] = _repeat(d)
             if lenders is not None:
                 lenders[i] = {max(earlier)[1]}

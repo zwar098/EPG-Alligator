@@ -597,3 +597,24 @@ def test_new_show_words_reach_a_saved_list():
     assert saved([*old, "bardown"]) == [*old, "bardown", *NEW_SHOW_WORDS]
     assert saved(old[1:]) == old[1:]  # one was taken out: the list is the user's own
     assert saved([*old, NEW_SHOW_WORDS[0]]) == [*old, NEW_SHOW_WORDS[0]]
+
+
+@pytest.mark.parametrize("title,sub,extra,expected", [
+    ("1990's Classic Matches - 1994 GF West Coast v Geelong", None, {}, CLASSICS),
+    ("Test Classic - 2024 NZL v AUS 2nd Test", None, {"year": 2025}, CLASSICS),  # the title's year, not the guide's
+    ("Open Mike - Dane Swan", None, {}, SHOWS),
+    ("US Open", "Round 1", {}, EVENTS),
+    ("LIVE: BBL - Post Game Scorchers v Thunder", None, {"is_live": True}, SHOWS),
+    ("LIVE: Test - Pre Game AUS v NZL", None, {"is_live": True}, SHOWS),
+    ("LIVE: BBL - Scorchers v Thunder", None, {"is_live": True}, GAMES),
+    ("Test Wrap - AUS v NZ Third Test", None, {}, SHOWS),
+    ("Live - Women's T20: South Africa vs. India; Adidas Cricket Pre Show", None, {"is_live": True}, SHOWS),
+    ("NFL Films Presents", "The Arctic Challenge", {}, SHOWS),
+])
+def test_shows_and_classics_that_read_like_games(fm, title, sub, extra, expected):
+    assert kind(fm, title, sub, ["Sport"], **extra) == expected
+
+
+def test_anthology_alone_isnt_sport(fm):
+    assert kind(fm, "Top of the Pops", "Review of the Year", ["Episode", "Series", "Music", "Anthology"]) == "series"
+    assert kind(fm, "Plays of the Month", None, ["Sports", "Anthology"]) == SHOWS

@@ -107,3 +107,23 @@ def test_the_channel_list_filters_by_profile_and_source(synced):
     assert names(profile="Default", source="none") == []
     assert names(profile="Testing", source=ganja_id) == ["TSN 1"]
     assert client.get("/api/channels", params={"source": "guru"}).status_code == 400
+
+
+def test_a_channel_made_again_keeps_its_setup(synced, monkeypatch):
+    """Deleted in Dispatcharr and made again there: a new id, the same name."""
+    with db.session_scope() as s:
+        was = {c.name: c.id for c in s.query(OutputChannel)}
+    now = [{"id": 1, "name": "TSN 1", "channel_number": 1}, {"id": 9, "name": "tsn  2", "channel_number": 7},
+           {"id": 10, "name": "TSN 5", "channel_number": 5}]
+    monkeypatch.setattr(synced, "list_channels", lambda: now)
+    assert sync.sync_channels() == {"added": 1, "updated": 2, "removed": 1, "total": 3}
+    with db.session_scope() as s:
+        got = {c.dispatcharr_id: (c.id, c.selected, c.present) for c in s.query(OutputChannel)}
+    assert got[9] == (was["TSN 2"], True, True) and 2 not in got
+    assert got[10][1] is False and got[3] == (was["TSN 3"], True, False)
+    now.append({"id": 11, "name": "TSN 3", "channel_number": 3})  # one gone since an earlier sync
+    now.append({"id": 12, "name": "TSN 3", "channel_number": 30})  # and a second of that name: the number tells
+    sync.sync_channels()
+    with db.session_scope() as s:
+        got = {c.dispatcharr_id: (c.id, c.selected) for c in s.query(OutputChannel)}
+    assert got[11] == (was["TSN 3"], True) and got[12][1] is False

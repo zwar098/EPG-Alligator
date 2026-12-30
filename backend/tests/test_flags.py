@@ -239,3 +239,16 @@ def test_premiere_replaces_new():
         t["options"]["include_premiere"] = False
     out = Formatter(formats, "UTC", "").format(d, T0, T0 + 3600)
     assert not out.get("is_premiere") and out.get("is_new")
+
+
+def test_a_days_play_after_a_break_isnt_a_repeat():
+    day = {"title": "Test Cricket", "sub_title": "Australia v New Zealand: Test 3 - Day 5", "categories": ["Sport"]}
+    h = 3600
+    spans = [("seven", 0, 2 * h), ("seven", 2.6 * h, 4.6 * h), ("seven", 5 * h, 7.5 * h), ("seven", 10 * h, 17 * h),
+             ("fox", 3 * h, 5 * h)]
+    out = flags.reaired_games([(dict(day), int(T0 + a)) for _, a, _ in spans], [True] * 5,
+                              where=[(ch, int(T0 + b)) for ch, _, b in spans])
+    assert sorted(out) == [3, 4]  # that evening's replay, and another channel's later showing
+    game = {"title": "BBL", "sub_title": "Perth v Sydney Thunder", "categories": ["Sport"]}  # a game has no sessions
+    out = flags.reaired_games([(game, T0), (dict(game), T0 + 4 * h)], [True] * 2, where=[("a", T0 + 3 * h), ("a", T0 + 7 * h)])
+    assert sorted(out) == [1]

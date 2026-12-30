@@ -56,7 +56,7 @@ _inputs: dict[str, float] = {}
 GUESS_RULES = {
     guessing.SAME_SLOT: "guess_slot", guessing.SAME_TITLE: "guess_title", guessing.KNOWN_SHOW: "guess_known",
     guessing.SPORTS_CHANNEL: "guess_sports_channel", guessing.SPORTS_TITLE_WHY: "guess_sports_title",
-    guessing.NEWS_TITLE: "guess_news_title", guessing.AD_TITLE: "guess_ad",
+    guessing.NEWS_CHANNEL_WHY: "guess_news_channel", guessing.NEWS_TITLE: "guess_news_title", guessing.AD_TITLE: "guess_ad",
 }
 
 
@@ -524,8 +524,9 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         return "sport" if tid in sportsort.SPORTS_TYPES else "typed"
 
     classic_cats = formatter.sorter.cats[sportsort.CLASSICS]  # one airing's, not the title's
+    news_channels = {ch.id for ch, *_ in ready if guessing.NEWS_CHANNEL.search(ch.name or "")}
     for i, (cats, why) in guessing.guess([(ch.id, data) for ch, _, _, data, _ in ready], kind,
-                                         classic_cats, choices.known).items():
+                                         classic_cats, choices.known, news_channels).items():
         ch, number, mp, data, prov = ready[i]
         history.record(mp.steps, GUESS_RULES[why], data, {**data, "categories": cats},
                        source=(data.get("_aligned") or {}).get("source") if why == guessing.SAME_SLOT else None)
@@ -562,7 +563,8 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
                                         lent["simulcast"], choices.simulcast_within) if choices.on("simulcast") else {}
     reaired = flags.reaired_games([(data, mp.start) for _, _, mp, data, _ in ready],
                                   [t == sportsort.GAMES for t in types], lent["aired_earlier"],
-                                  choices.aired_earlier_within) if choices.on("aired_earlier") else {}
+                                  choices.aired_earlier_within,
+                                  [(ch.id, mp.stop) for ch, _, mp, _, _ in ready]) if choices.on("aired_earlier") else {}
     shared = flags.share_episodes([(data, mp.start) for _, _, mp, data, _ in ready],
                                   [t not in sportsort.SPORTS_TYPES and t != "news" for t in types],
                                   lent["same_episode"]) if choices.on("same_episode") else {}

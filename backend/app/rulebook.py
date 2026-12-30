@@ -36,8 +36,8 @@ GROUPS = (
     Group("guessing", "Guessing the category",
           "For listings whose own categories don't say what they are. The clues are tried in this order, and the "
           "first that works is used.",
-          ("guess_ad", "guess_slot", "guess_title", "guess_known", "guess_sports_channel", "guess_sports_title",
-           "guess_news_title")),
+          ("guess_ad", "guess_slot", "guess_title", "guess_known", "guess_sports_channel", "guess_news_channel",
+           "guess_sports_title", "guess_news_title")),
     Group("tmdb", "TMDB", "Shows and films are looked up on The Movie Database.", ("tmdb_split", "tmdb_fill")),
     Group("flags", "New, Live, Premiere and Repeat", "Flags and dates, beyond what the sources say.",
           ("previous_showing", "repeat_date", "same_episode", "placeholder_repeat", "timed_news", "aired_live",
@@ -437,6 +437,7 @@ def explain(values: dict) -> dict[str, dict]:
             f"are sport, and there are at least {guessing.SPORTS_MIN} of those.",
             "On such a channel, listings with no useful category become sport, and so do shows filed only under a general one.",
         ], [_list("General categories", sorted(guessing.GENERIC))]),
+        "guess_news_channel": (["For channels with “News” in the name, and others known for it, such as CNN, Al Jazeera and Aaj Tak."],),
         "guess_sports_title": ([], [_list("Titles it matches, for example", EXAMPLES["guess_sports_title"])]),
         "guess_news_title": ([], [_list("Titles it matches, for example", EXAMPLES["guess_news_title"])]),
         # ---- TMDB
@@ -505,6 +506,7 @@ def explain(values: dict) -> dict[str, dict]:
             unflagged,
             f"The same two teams were on any channel between 30 minutes and {_time(use.aired_earlier_within)} earlier. The first "
             "showing stays as it is, and a game the next day is a new one.",
+            "A day's play that carries on after a break, such as Test cricket after lunch, isn't a repeat.",
         ],),
         "classic": ([
             unflagged,

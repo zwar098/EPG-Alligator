@@ -204,6 +204,7 @@ def numbered(meetings: list[espn.Event], n: int, same_day=None) -> espn.Event | 
     return post[n - 1] if 0 < n <= len(post) else None
 
 
+_ROUND_N = re.compile(r"\b(?:round|rnd|r)\s?(\d{1,2})\b", re.I)  # "Round 7", "RND2", "R10"
 _LIVE_TITLE = re.compile(r"^\s*live\b", re.I)  # "Live EFL: …", "LIVE: …", "Live Bundesliga …"
 
 
@@ -330,8 +331,11 @@ class ReplayFinder:
         hint = season_hint(text, now_year) or (season_hint(text, now_year + 1) if archive else None)
         title = " | ".join(x for x in (d.get("title"), d.get("sub_title")) if x)
         number = int(m[1]) if (m := _GAME_N.search(title)) else None
+        round_no = int(m[1]) if espn.has_rounds(targets[0][0]) and (m := _ROUND_N.search(title)) else None
         if hint:
             meetings, year = self._season_meetings(targets, away, home, hint)
+            if round_no is not None:
+                meetings = [e for e in meetings if e.round == round_no]
             chosen, day, left = self._pick_in_season(meetings, d.get("desc"), title, home, away, hint, number)
             return self._mark(d, chosen, day, left, year, away, home)
 
@@ -371,6 +375,15 @@ class ReplayFinder:
             return found
 
         meetings = played(self._scoreboards(targets, self._days_before(start)) or [])
+        if round_no is not None:
+            # That round's game, not a final since: this season's, else last season's.
+            when = datetime.fromtimestamp(start, espn.DAY_TZ)
+            for season in (None, *_earlier_seasons(targets[0][0], when)):
+                meetings += played(self._schedule_meetings(targets, away, home, season, start))
+            meetings = [e for e in meetings if e.round == round_no]
+            if not meetings:
+                self.last_reason = "no_meeting"
+                return None
         if not meetings:
             meetings = played(self._schedule_meetings(targets, away, home, None, start))
         since = this_season_named(text, datetime.fromtimestamp(start, espn.DAY_TZ))
@@ -474,7 +487,7 @@ class ReplayFinder:
             if espn.by_season(path):
                 if season is None:
                     when = datetime.fromtimestamp(now or datetime.now().timestamp(), espn.DAY_TZ)
-                    year = when.year if when.month >= 7 else when.year - 1
+                    year = when.year if when.month >= 7 or espn.by_year(path) else when.year - 1
                 else:
                     year = season
                 meetings = [e for e in espn.season_games(path, year) or [] if e.has(away, home)]

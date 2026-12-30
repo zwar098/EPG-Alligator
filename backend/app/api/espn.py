@@ -73,7 +73,7 @@ def game_url(event_id: str | None, path: str | None) -> str | None:
     if not event_id or not path or "/" not in path:
         return None
     sport, league = path.split("/", 1)
-    if sport not in _GAME_SPORTS:
+    if sport not in _GAME_SPORTS or league == "nbl":  # Australia's basketball has no pages there
         return None
     if sport == "soccer":
         return f"https://www.espn.com/soccer/match/_/gameId/{event_id}"

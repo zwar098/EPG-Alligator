@@ -45,6 +45,9 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("the100w", "The Hundred (Women's)", r"\bThe Hundred\b.*\bWomen'?s\b"),
     ("the100m", "The Hundred", r"\bThe Hundred\b"),
     ("ipl", "Indian Premier League", r"\bIPL\b|Indian Premier League"),
+    # Not women's rugby or football of the same name.
+    ("", "Women's Premier League", r"(?:\bWomen'?s Premier League\b|\bWPL\b)(?=.*\bcricket\b)|\bTATA WPL\b"
+                                   r"|\bcricket\b.*\b(?:Women'?s Premier League|WPL)\b"),
     ("", "Women's Big Bash League", r"Women'?s Big Bash|\bWBBL\b|\bBig Bash\b.*\bWomen'?s\b"),
     ("bbl", "Big Bash League", r"(?<!Nashville's )\bBig Bash\b|\bBBL\b"),
     ("psl", "Pakistan Super League", r"Pakistan Super League|\bPSL\b"),
@@ -60,6 +63,17 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("", "Women's Six Nations", r"Women'?s Six Nations|Six Nations\b.*\bWomen'?s\b"),
     ("6n", "Six Nations", r"\bSix Nations\b|\b6 Nations\b"),
     ("", "Rugby League World Cup", r"Rugby League World Cup"),
+    # Australian leagues, the women's first. The AFL isn't America's arena or 1960s one.
+    ("", "State of Origin", r"\bState of Origin\b"),
+    ("", "NRLW", r"\bNRLW\b|\bNRL\b.*\bWomen'?s\b"),
+    ("nrl", "NRL", r"\bNRL\b|\bNational Rugby League\b"),
+    ("", "Arena Football", r"\barena football\b"),
+    ("", "AFLW", r"\bAFLW\b|\bAFL\b.*\bWomen'?s\b"),
+    ("afl", "AFL", r"(?<!196\d )\bAFL\b(?!-CIO)(?!.*\b(?:NFL|american football)\b)|\bAustralian Football League\b"),
+    ("", "WNBL", r"\bWNBL\b"),
+    ("nbl", "NBL", r"(?<!NZ )(?<!Zealand )(?<!Sal's )\bNBL\b(?! Canada)"),
+    ("", "Super Netball", r"\bSuper Netball\b"),
+    ("", "Pro Kabaddi League", r"\bPro Kabaddi\b|\bPKL\b(?=.*\bkabaddi\b)"),
     ("", "Women's Rugby World Cup", r"Women'?s Rugby World Cup"),
     ("rwc", "Rugby World Cup", r"Rugby World Cup"),
     ("urc", "United Rugby Championship", r"United Rugby Championship|\bURC\b"),
@@ -117,6 +131,8 @@ LEAGUES: list[tuple[str, str, str]] = [
     # ESPN league ids. The women's first: most clubs play in both.
     ("aus.w.1", "A-League Women", r"\bA-?League Women(?:'?s)?\b|\bWomen'?s A-?League\b"),
     ("aus.1", "A-League", r"\bA-?League\b"),
+    ("ind.1", "Indian Super League", r"\bIndian Super League\b|\bHero ISL\b"),  # ESPN league id
+    ("", "I-League", r"(?<![\w-])I-League\b"),
     # Super cups before their leagues: Inter and Lazio both play in Serie A, but "Italian Super Cup
     # Soccer" isn't a Serie A game. ESPN league ids (no ESPN league for the Saudi one).
     ("ita.super_cup", "Italian Super Cup", r"Italian Super ?Cup|Supercoppa(?: Italiana)?"),
@@ -124,7 +140,7 @@ LEAGUES: list[tuple[str, str, str]] = [
     ("ksa.super_cup", "Saudi Super Cup", r"Saudi Super ?Cup"),
     ("ksa.1", "Saudi Pro League", r"Saudi (?:Pro )?League|Roshn Saudi"),  # ESPN league id
     ("usa.nwsl", "NWSL", r"\bNWSL\b"),  # ESPN league id; game-thumbs looks those up directly
-    ("epl", "English Premier League", r"(?<!Welsh )(?<!Irish )Premier League(?! Darts)|\bEPL\b|\bPL\b|\bPrem Classics\b"),
+    ("epl", "English Premier League", r"(?<!Welsh )(?<!Irish )(?<!Bowls )Premier League(?! Darts)|\bEPL\b|\bPL\b|\bPrem Classics\b"),
     ("uefa", "UEFA Champions League", r"Champions League|\bUCL\b"),
     ("europa", "UEFA Europa League", r"Europa League|\bUEL\b"),
     ("segunda", "Segunda División", r"Segunda Divisi[oó]n|La ?Liga ?2\b|LaLiga Hypermotion"),
@@ -237,9 +253,10 @@ TOURNAMENT_LEAGUES = {code for code, name, _ in LEAGUES if code and name in TOUR
 
 _AT = re.compile(r"^(?P<a>.+?)\s+(?P<sep>at|@)\s+(?P<b>.+)$", re.I)
 _VS = re.compile(r"^(?P<a>.+?)\s+(?P<sep>vs\.?|v\.?|versus)\s+(?P<b>.+)$", re.I)
-_TRAILING = re.compile(r"\s*(?:\([^)]*\)|\[[^\]]*\]|[-–,:]\s*(?:game|week|round|match|leg)\b.*)$", re.I)
+_TRAILING = re.compile(r"\s*(?:\([^)]*\)|\[[^\]]*\]|[-–,:]\s*(?:(?:game|week|round|match|leg)\b|test\s+\d).*)$", re.I)
+_CRICKET_DAY = re.compile(r"\s*[-–,:]\s*day\s+\d.*$", re.I)  # "New Zealand - Day 5"; a fishing event keeps its day
 # "England - 5th T20", "India, 1st Test: Best Batting", "NZ 2nd Test": which match, not the team.
-_MATCH_NUMBER = re.compile(r"\s*[-–,:]?\s*\b\d+(?:st|nd|rd|th)\s+(?:T20I?|ODI|Test|game|match|leg|round)\b.*$", re.I)
+_MATCH_NUMBER = re.compile(r"\s*[-–,:]?\s*\b\d+(?:st|nd|rd|th)\s+(?:T20I?|ODI|Test|game|match|leg|round|(?:semi|quarter)[- ]?final)\b.*$", re.I)
 # "Man Utd 2009/10", "Spurs 2007", "QPR '12": the season of an old game. ("Schalke 04" stays.)
 _SEASON_TAIL = re.compile(r"(?:\s+(?:(?:19|20)?\d{2}/(?:19|20)?\d{2}|(?:19|20)\d{2})|\s*'\d{2})$")
 # "Chelsea/Man Utd 1999": home team first, as with "v". Only taken when both sides are known
@@ -261,7 +278,7 @@ _EVENT_WORDS = re.compile(
     r"tournament|classic|invitational|showcase|challenge|shootout|series|wild ?card|divisional|derby|rivalry|"
     r"all-?star|tip-?off|regionals?|knockouts?|group stage|group\s+[a-l]|last\s+(?:4|8|16|32|64)|"
     r"\d+(?:st|nd|rd|th)\s+(?:test|odi|t20i?|match)|"
-    r"only test)\b", re.I)
+    r"only test|test\s+\d)\b", re.I)
 # Which broadcast it is: "Prime Vision Alt Cast", "SkyCast", "ManningCast", "(Spanish)".
 _BROADCAST_PAT = (
     r"\b(?:alt(?:ernate)?(?:[- ]?cast| broadcast| telecast| feed| presentation)|"
@@ -283,6 +300,28 @@ _SHOW_WORDS = re.compile(
     r"pre-?game|post-?game|rewind|full game)\b.*$",
     re.I,
 )
+# Which round it is, run into the first team in Australian listings: "Round 7 Port Adelaide vs Geelong",
+# "RND2 MEL v GWS", "2014 R21 CAR v GEE", "1994 GF West Coast v Geelong". Only for these leagues and
+# sports: elsewhere "SF" is San Francisco.
+_ROUND_LEAD = re.compile(
+    r"^(?:(?:19|20)\d\d\s+)?(?:(?:round|rnd|r)\s?(?P<round>\d{1,2})|"
+    r"(?P<final>(?:grand|semi|preliminary|qualifying|elimination|quarter)[- ]?finals?(?:\s+\d)?)|"
+    r"(?P<short>(?-i:GF|QF|PF|SF|EF)))\b\s*[-–:]?\s*(?=\S)", re.I)
+_FINALS = {"GF": "Grand Final", "QF": "Qualifying Final", "PF": "Preliminary Final", "SF": "Semi Final",
+           "EF": "Elimination Final"}
+_ROUND_LEAD_LEAGUES = {"AFL", "AFLW", "NRL", "NRLW", "State of Origin", "NBL", "WNBL", "Super Netball"}
+_ROUND_LEAD_SPORTS = {"Australian Rules Football", "Rugby League", "Netball"}
+# "STK v WC": the AFL's clubs, as its broadcaster shortens them.
+_AFL_SHORT = {
+    **dict.fromkeys(("ADE", "ADEL"), "Adelaide"), **dict.fromkeys(("BL", "BRI", "BRIS"), "Brisbane"),
+    **dict.fromkeys(("CAR", "CARL"), "Carlton"), **dict.fromkeys(("COL", "COLL"), "Collingwood"),
+    "ESS": "Essendon", **dict.fromkeys(("FRE", "FREO"), "Fremantle"),
+    **dict.fromkeys(("GC", "GCS", "GCFC"), "Gold Coast"), **dict.fromkeys(("GEE", "GEEL"), "Geelong"),
+    "GWS": "GWS Giants", "HAW": "Hawthorn", **dict.fromkeys(("MEL", "MELB"), "Melbourne"),
+    **dict.fromkeys(("NM", "NTH", "NMFC"), "North Melbourne"), **dict.fromkeys(("PA", "PORT"), "Port Adelaide"),
+    **dict.fromkeys(("RIC", "RICH"), "Richmond"), "STK": "St Kilda", "SYD": "Sydney", "WB": "Western Bulldogs",
+    **dict.fromkeys(("WC", "WCE"), "West Coast"),
+}
 _PLACEHOLDER_TEAM = re.compile(r"^(?:TBA|TBD|TBC|to be (?:announced|determined|confirmed))$", re.I)
 _REMATCH = re.compile(r"\s+\d$")  # "Volkanovski vs. Holloway 3"
 _COMBAT = {"ufc", "pfl", "boxing"}
@@ -329,7 +368,7 @@ class SportsInfo:
         """Whether `matchup` names the home team first, so artwork can show the teams in the same
         order: "Texas vs. Georgia" has Texas (home) on the left, "Drake at Michigan State" Drake."""
         if style == "sport":
-            return self.sport in HOME_FIRST_SPORTS and not (
+            return (self.sport in HOME_FIRST_SPORTS or self.league_name in HOME_FIRST_LEAGUES) and not (
                 naming == "league" and self.league in NORTH_AMERICAN_LEAGUES)
         return self.separator not in (None, "at")
 
@@ -495,11 +534,12 @@ _LEAGUE_NAMES.update({"cfl": "CFL", "aus.1": "A-League"})
 
 # The sport of each league the team index covers (soccer unless listed).
 _SPORT = {"nfl": "football", "cfl": "football", "ufl": "football", "nba": "basketball", "wnba": "basketball",
-          "nhl": "hockey", "mlb": "baseball"}
+          "nhl": "hockey", "mlb": "baseball", "nbl": "basketball", "afl": "aussie rules"}
 # Sports a category names: a "Rugby" or "Cricket" listing is no NBA game, whatever its teams are called.
 _CATEGORY_SPORTS = [
     (re.compile(r"american football|gridiron", re.I), {"football"}),
-    (re.compile(r"\bfootball\b", re.I), {"football", "soccer"}),
+    (re.compile(r"australian rules", re.I), {"aussie rules"}),
+    (re.compile(r"(?<!australian rules )\bfootball\b", re.I), {"football", "soccer", "aussie rules"}),
     (re.compile(r"\bsoccer\b", re.I), {"soccer"}),
     (re.compile(r"\bhockey\b", re.I), {"hockey"}),
     (re.compile(r"\bbasketball\b", re.I), {"basketball"}),
@@ -596,6 +636,9 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         in_sub = text is sub_title
         text = _strip_when(text.strip())
         text = re.sub(r"(?<=\S):(?=[^\s\d/])", ": ", text)  # "EFL 15/16:AFC Wimbledon v Plymouth"
+        head, semi, _ = text.partition("; ")
+        if semi and _split_matchup(head):
+            text = head  # "Mumbai City FC vs Inter Kashi; Indian Super League Highlights"
         # "SEC Championship: Texas vs. Georgia", "College Football - North Texas at UTSA":
         # try the part after a lead-in first, so the lead-in doesn't end up in a team name.
         for sep in (": ", " - ", " – ", " | "):
@@ -603,6 +646,9 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
                 lead, rest = text.rsplit(sep, 1)
                 candidates.append((rest, lead, in_sub))
         candidates.append((text, "", in_sub))
+    if (league and league[1] in _ROUND_LEAD_LEAGUES) or \
+            sport_of(*(league[:2] if league else (None, None)), categories, title, sub_title) in _ROUND_LEAD_SPORTS:
+        candidates = [_round_lead(*c, league[2] if league else None) for c in candidates]
 
     def found(split, known_only=False):
         for text, lead, in_sub in candidates:
@@ -629,7 +675,11 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         if info.league in _COMBAT:
             teams = tuple(_REMATCH.sub("", t) for t in teams)
         if info.league_name == "Cricket":  # "SA V BAN"
+            teams = tuple(_CRICKET_DAY.sub("", t) for t in teams)
             teams = tuple(countries.CRICKET_SHORT.get(t, t) if t.isupper() else t for t in teams)
+        elif info.league_name in ("AFL", "AFLW") or \
+                sport_of(info.league, info.league_name, categories, title, sub_title) == "Australian Rules Football":
+            teams = tuple(_AFL_SHORT.get(t, t) for t in teams)
         info.away_team, info.home_team = teams
         if info.league is None and league_code:
             info.league, info.league_name = league_code, _LEAGUE_NAMES.get(league_code, league_code)
@@ -659,6 +709,17 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
             info.league = "country"  # "Canada U20": Canada's flag, under the name the listing gives
     info.sport = sport_of(info.league, info.league_name, categories, title, sub_title)
     return info
+
+
+def _round_lead(text: str, lead: str, in_sub: bool, rx: re.Pattern | None) -> tuple[str, str, bool]:
+    """A candidate matchup with the round before its first team moved to the lead-in: "AFL - Round 7
+    Geelong v Carlton" -> "Geelong v Carlton" after "Round 7"."""
+    rest = _strip_league(text, rx)
+    m = _ROUND_LEAD.match(rest)
+    if not m:
+        return text, lead, in_sub
+    note = f"Round {m['round']}" if m["round"] else m["final"] or _FINALS[m["short"]]
+    return rest[m.end():], f"{lead} - {note}" if lead else note, in_sub
 
 
 def _tournament(info: SportsInfo, rx: re.Pattern, title: str | None, sub_title: str | None) -> None:
@@ -816,12 +877,14 @@ def _separator(text: str) -> str:
 # "Soccer".
 _LEAGUE_SPORTS = {
     "Football": "nfl ufl cfl ncaaf",
-    "Basketball": "nba wnba nbag ncaam ncaaw",
+    "Basketball": "nba wnba nbag ncaam ncaaw nbl",
     "Baseball": "mlb milb ncaabb",
     "Softball": "ncaasbw",
     "Hockey": "nhl ahl pwhl iihf ncaah ncaawh",
     "Field Hockey": "ncaawfh",
-    "Soccer": "mls aus.1 aus.w.1 ksa.1 ksa.super_cup ita.super_cup esp.super_cup usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
+    "Australian Rules Football": "afl",
+    "Rugby League": "nrl",
+    "Soccer": "mls ind.1 aus.1 aus.w.1 ksa.1 ksa.super_cup ita.super_cup esp.super_cup usa.nwsl epl uefa europa segunda copadelrey laliga ned.1 bundesliga seriea ligue1 "
               "fifa.wworld.u17 fifa.world.u17 fifa.world.u20 fifa.cwc fifa.wwc worldcup championship league-one "
               "league-two engleaguecup engfa scup slcup sch sl1 sl2 spfl ncaas ncaaws",
     "Rugby": "6n rwc urc prem",
@@ -840,7 +903,10 @@ _SPORT_OF_NAME = {
     "Women's Six Nations": "Rugby", "Women's Rugby World Cup": "Rugby", "Rugby Nations Championship": "Rugby",
     "Rugby League World Cup": "Rugby League", "TGL": "Golf", "EFL": "Soccer", "FIFA Youth World Cup": "Soccer",
     "International Friendly": "Soccer", "Women's International Friendly": "Soccer",
-    "Women's Big Bash League": "Cricket", "League One Volleyball": "Volleyball",
+    "Women's Big Bash League": "Cricket", "Women's Premier League": "Cricket", "Arena Football": "Football",
+    "AFLW": "Australian Rules Football", "NRLW": "Rugby League", "State of Origin": "Rugby League",
+    "WNBL": "Basketball", "Super Netball": "Netball", "Pro Kabaddi League": "Kabaddi", "I-League": "Soccer",
+    "League One Volleyball": "Volleyball",
     "FIS Ski Jumping World Cup": "Ski Jumping", "IBU Biathlon World Cup": "Biathlon", "IBSF World Cup": "Bobsled",
     "FIL Luge World Cup": "Luge", "UCI Cyclo-Cross World Cup": "Cycling", "UCI Mountain Bike World Cup": "Cycling",
     "FEI Jumping World Cup": "Equestrian", "ISU Speed Skating World Cup": "Speed Skating",
@@ -866,6 +932,8 @@ _SPORT_WORDS = [(re.compile(p, re.I), name) for p, name in [
     (r"\brugby league\b", "Rugby League"),
     (r"\brugby\b", "Rugby"),
     (r"\bcricket\b", "Cricket"),
+    (r"\bnetball\b", "Netball"),
+    (r"\bkabaddi\b", "Kabaddi"),
     (r"\bpickleball\b", "Pickleball"),
     (r"\btennis\b", "Tennis"),
     (r"\bgolf\b", "Golf"),
@@ -923,13 +991,14 @@ def sport_of(league: str | None, league_name: str | None, categories: list[str] 
     return None
 
 
-HOME_FIRST_SPORTS = {"Soccer", "Rugby", "Rugby League", "Cricket", "Australian Rules Football"}
+HOME_FIRST_SPORTS = {"Soccer", "Rugby", "Rugby League", "Cricket", "Australian Rules Football", "Netball", "Kabaddi"}
+HOME_FIRST_LEAGUES = {"NBL", "WNBL"}  # by name: Australia's basketball too
 # Leagues of the US and Canada among the soccer and cricket ones: named where they play, it's
 # still "Soccer", and their matchups go "Away at Home".
 NORTH_AMERICAN_LEAGUES = {"mls", "usa.nwsl", "ncaas", "ncaaws", "mlc"}
 SPORT_NAMINGS = ("viewer", "league")
 # Leagues {league_title} gives by name alone: the sport would read oddly after them.
-_NAME_ONLY = {"International Friendly", "Women's International Friendly"}
+_NAME_ONLY = {"International Friendly", "Women's International Friendly", "AFL", "AFLW", "NRL", "NRLW"}
 # And ones it leaves empty: "World Cup" is every other sport's ("Biathlon World Cup"), so the
 # listing's own title says more.
 _NO_LEAGUE_TITLE = {"World Cup", *(name for code, name, _ in LEAGUES if not code and name.endswith(" World Cup")

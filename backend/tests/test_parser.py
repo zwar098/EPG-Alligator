@@ -87,3 +87,20 @@ def test_tiny_letter_tags_become_flags():
     assert split_title_tags("Seinfeld ᴺᵉʷ") == ("Seinfeld", ["new"])
     assert split_title_tags("Plain Title") == ("Plain Title", [])
     assert split_title_tags("ᴸᶦᵛᵉ") == ("ᴸᶦᵛᵉ", [])  # never empty a title
+
+
+def test_a_providers_number_isnt_a_category():
+    from lxml import etree
+
+    from app.sources.xmltv_parser import normalize_programme
+    el = etree.fromstring("<programme><title>x</title><category>178</category><category>News</category></programme>")
+    assert normalize_programme(el)["categories"] == ["News"]
+
+
+def test_a_guide_that_calls_everything_a_premiere():
+    from app.sources.ingest import _all_premieres
+    every = {"a": [(0, 1, {"title": "x", "is_premiere": True}) for _ in range(60)]}
+    assert _all_premieres(every) and not any("is_premiere" in d for _, _, d in every["a"])
+    some = {"a": [(0, 1, {"title": "x", "is_premiere": i < 40}) for i in range(60)]}
+    assert not _all_premieres(some) and some["a"][0][2]["is_premiere"]
+    assert not _all_premieres({"a": [(0, 1, {"is_premiere": True})] * 10})  # too few to say

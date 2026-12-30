@@ -49,6 +49,9 @@ def _not_dispatcharr(base: str) -> str:
     return f"Something answered at {base}, but it isn't Dispatcharr. Check the address and port"
 
 
+_STARTING = "Dispatcharr isn't ready ({}). It may still be starting up. Try again in a minute"
+
+
 def _reason(r: httpx.Response) -> str:
     """What a refusal says, without a web page's code."""
     if "json" in r.headers.get("content-type", ""):
@@ -108,6 +111,8 @@ class DispatcharrClient:
             raise DispatcharrError("Dispatcharr didn't accept the username and password")
         if r.status_code in (404, 405):
             raise DispatcharrError(_not_dispatcharr(self.base))
+        if r.status_code in (502, 503, 504):
+            raise DispatcharrError(_STARTING.format(r.status_code))
         if r.status_code != 200:
             raise DispatcharrError(f"Dispatcharr couldn't log in ({r.status_code}){_reason(r)}")
         try:
@@ -153,6 +158,8 @@ class DispatcharrClient:
         r = self._send(method, path, **kw)
         if r.status_code in (401, 403):
             raise DispatcharrError(f"Dispatcharr refused the request ({r.status_code}); check the credentials")
+        if r.status_code in (502, 503, 504):  # its web server is up, the rest of it isn't
+            raise DispatcharrError(_STARTING.format(r.status_code))
         if r.status_code >= 400:
             if r.status_code == 404 and path == CHANNELS:  # every Dispatcharr has these
                 raise DispatcharrError(_not_dispatcharr(self.base))

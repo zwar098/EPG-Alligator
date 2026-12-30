@@ -245,7 +245,7 @@ team index knows as different teams count.
    ESPN replay check trusts such a date and leaves it alone: NFL Network's and Sportsnet 360's
    replays); a game whose teams were shown 30 minutes to 12 hours earlier is a Repeat (TSN 2's
    four airings of one NLL game a night; the first stays as it is, and the same teams the next
-   day are another game of a series); and a Classic is a Repeat. These show on the Guide page as
+   day are another game of a series, and a day's play that carries on after lunch or tea isn't a repeat); and a Classic is a Repeat. These show on the Guide page as
    guesses. With "Live replaces New" (on by default) a live listing isn't also marked New in the
    guide file, and with "Premiere replaces New" (on by default) neither is a premiere. A premiere
    the guide doesn't show (its type's Premiere flag is off, or an old film's) keeps New.
@@ -345,8 +345,14 @@ Each selected channel is matched to one source channel per source, in three pass
      exact-id hits and existing mappings have: a channel mapped to `USANetwork(USA).us` never
      gets `USANetwork(USA).ca`, even with no Dispatcharr pick (a fresh install or a restore).
    - A call sign found as a word in a name beats any whole-name match.
-   - Ties are broken by how close the candidate's id is. A tie that still can't be broken
-     is left unmapped, because no data beats the wrong channel's data.
+   - Ties are broken by how close the candidate's id is, then by the name as it's written: "BBC
+     One London" over "BBC One London HD", else the copy closest in quality (a plain name takes
+     HD over 4K). Two with the same name and logo are one channel listed twice. Network names
+     every affiliate carries ("ABC", "FOX HD") are never settled this way. A tie that still
+     can't be broken is left unmapped, because no data beats the wrong channel's data.
+   - Names too short to compare ("E4", "Channel 4") must be the same, quality aside.
+   - When nothing fits, a country at the end of the name is left off: "ESPN 2 AU" finds
+     "ESPN2", but not another country's.
 
 Mappings are filled in again after each source refresh and Dispatcharr sync, for
 sources a channel has no mapping in yet. That covers team channels that only appear in
@@ -637,7 +643,8 @@ stop the next one:
    Counted like that, ESPN, ESPNews, FS1, SEC and ACC Network, MLB and NHL Network, TSN,
    Sportsnet, Sky Sports and TNT Sports are at 86–100%, local network stations at 70% or less
    (mostly 15–50%). A show with a real genre stays what it is (TrueSouth, travel and cooking,
-   on SEC Network).
+   on SEC Network). On a **news channel**, known by its name ("Sky News", Aaj Tak, CNN), listings
+   without any category get "News".
 5. **Sports titles** elsewhere: "sports", pregame, postgame, all access, highlights
    ("Front Office Sports Tonight", "Patriots All Access").
 6. **News titles**: news, eyewitness, good morning, mornings, nightly, "at 11pm", Meet the
@@ -659,7 +666,8 @@ Type lists that came with this: Kids is children, kids, family (not "animated", 
 Simpsons too, or "educational", which is travel and how-to shows); Series takes Gracenote's
 non-fiction genres (travel, cooking, how-to, nature, religious and so on), game shows, soaps
 and crime dramas; News politics and bus./financial; Sports Shows "anthology" (Gracenote's
-highlight packages: "Plays of the Month", "SC"); Events motorcycle racing, curling, bull
+highlight packages: "Plays of the Month", "SC"; not sport on its own, as the BBC's "Top of the
+Pops" is one too); Events motorcycle racing, curling, bull
 riding, pro wrestling and a few more.
 
 ### Sorting sports (`sportsort.py`)
@@ -994,11 +1002,20 @@ Until sports data providers exist, league and teams are read from the listing it
     Nations League, qualifiers without a confederation) get flags. National teams are named as
     their country ("Jamaica").
   - Friendlies: "International Friendly", or "Women's International Friendly", with flags.
+  - Australia and India: AFL (`afl`), NRL (`nrl`), NBL (`nbl`) and Indian Super League (`ind.1`) have art and ESPN;
+    AFLW, NRLW, State of Origin, WNBL, Super Netball, I-League, Pro Kabaddi League and the Women's Premier League
+    (cricket) are names only. In the Australian ones, a round run into the first team ("R10 Cowboys v Eels", "1994 GF
+    West Coast v Geelong") becomes the game's note, and the AFL's short names ("STK v WC") are spelled out. A "; show"
+    after a matchup isn't part of the team, in any league. ESPN and game-thumbs know NRL clubs by nickname only, and
+    game-thumbs shows the Broncos for any full name, so it's asked for the nickname (`espn.nrl_club`).
+    ESPN numbers AFL and NRL rounds, so a repeat that names one ("AFL - Round 7 BRI v ADE") is dated by that game,
+    or not at all.
 - **League from the teams** (`sportsdata/teamindex.py`): when the listing doesn't name a league
   ("Boston Bruins vs. Florida Panthers", "All-Time Games | 1998: Minnesota Twins at New York
   Yankees", "Sydney FC v Melbourne Victory"), it is the one league that has both teams. The
   index is built from ESPN's team lists (NFL, CFL, UFL, NBA, WNBA, NHL, MLB, MLS, NWSL, A-League,
-  English leagues 1 to 4, Scottish Premiership, La Liga, Bundesliga, Serie A, Ligue 1, Eredivisie),
+  English leagues 1 to 4, Scottish Premiership, La Liga, Bundesliga, Serie A, Ligue 1, Eredivisie, Indian
+  Super League, AFL, and Australia's NBL by full names only, as its nicknames are the NBA's; not the NRL),
   kept in `DATA_DIR/team_index.json` and refreshed by a build once a week. Safeguards:
   - Full names, nicknames and soccer short names count; a city alone doesn't ("Washington at
     Indiana" may be a college game). Cups and European competitions aren't indexed, so "Real

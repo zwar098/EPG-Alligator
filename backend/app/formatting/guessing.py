@@ -21,6 +21,7 @@ the first that gets the listing out of Other:
    Bristol Bears"); the sports sorter then decides Games, Events, Classics or Sports Shows.
    There, shows typed only by a generic category ("Series", "News", `GENERIC`) are sport as
    well: "The Herd With Colin Cowherd", "SEC Now". Generic shows don't count towards the share.
+   On a news channel (by its name, `NEWS_CHANNEL`), listings with no categories at all are news.
 4. **Sports titles** on other channels: "Front Office Sports Tonight", "Patriots All Access".
 5. **News titles**: "NewsChannel 8 at 6PM", "Eyewitness News", "Meet the Press".
 
@@ -51,7 +52,14 @@ NEWS = re.compile(
     r"\bnews(channel|center|room)?\b|\beyewitness\b|\bgood morning\b|\bgood day\b|\bmornings on\b|\bnightly\b"
     r"|\bmeet the press\b|\bface the nation\b|\b60 minutes\b|\b48 hours\b|\bdateline\b|\bthis week with\b"
     r"|^the national$|\bnewsmagazine\b|\bmornings\b|^today( |$)|\bgood night new york\b|\bpolitics\b"
-    r"|\bat \d{1,2}(:\d\d)? ?(am|pm|a|p)\b",  # "10 Tampa Bay at 11pm"
+    r"|\bat \d{1,2}(:\d\d)? ?(am|pm|a|p)\b"  # "10 Tampa Bay at 11pm"
+    r"|समाचार|न्यूज़|न्यूज|(?:ख़बर|खबर)(?!दार)",  # "news" in Hindi, each way it's typed
+    re.I,
+)
+# Channels that show news around the clock, by name. Not "ABC News Sports" and the like.
+NEWS_CHANNEL = re.compile(
+    r"(?<!sports )\bnews ?(?:\d+|channel|network|nation|max|x)?\b(?!.*\bsports?\b)|\baaj ?tak\b|\bndtv\b|\brepublic (?:tv|bharat)\b"
+    r"|\btimes now\b|\bindia today\b|\bal jazeera\b|\bcnn\b|\bcnbc\b|\bmsnbc\b|\bms now\b|\bbloomberg\b|\bfrance 24\b|\beuronews\b",
     re.I,
 )
 SPORTS_TITLE = re.compile(
@@ -79,8 +87,8 @@ _KNOWN = {
 }
 KNOWN = {title: list(cats) for cats, titles in _KNOWN.items() for title in titles}
 
-SAME_SLOT, SAME_TITLE, KNOWN_SHOW, SPORTS_CHANNEL, SPORTS_TITLE_WHY, NEWS_TITLE, AD_TITLE = (
-    "another source's listing at the same time", "same title elsewhere", "well-known show", "sports channel",
+SAME_SLOT, SAME_TITLE, KNOWN_SHOW, SPORTS_CHANNEL, NEWS_CHANNEL_WHY, SPORTS_TITLE_WHY, NEWS_TITLE, AD_TITLE = (
+    "another source's listing at the same time", "same title elsewhere", "well-known show", "sports channel", "news channel",
     "sports title", "news title", "same title is paid programming")
 
 
@@ -124,11 +132,13 @@ Kind = str  # "sport", "typed" (another type), "other", or "ad" (Other by an ad 
 
 
 def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind],
-          per_airing: Iterable[str] = (), known: dict[str, list[str]] | None = None) -> dict[int, tuple[list[str], str]]:
+          per_airing: Iterable[str] = (), known: dict[str, list[str]] | None = None,
+          news_channels: Iterable[object] = ()) -> dict[int, tuple[list[str], str]]:
     """Categories for listings among (channel, data) pairs that would fall in Other:
     {index: (all its categories, where from)}. `kind(data)` says how a listing is typed now.
     `per_airing`: categories not borrowed from the same title elsewhere (the Classics ones).
     `known`: the well-known shows, by title_key (KNOWN unless the user changed them).
+    `news_channels`: the channels, as in `listings`, that NEWS_CHANNEL names.
     A guess is kept only if it gets the listing out of Other, so a guide's own categories that
     no type knows ("Anthology", "Special") don't stop the next clue from being tried."""
     known = KNOWN if known is None else known
@@ -185,6 +195,12 @@ def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind],
             if kind({**d, "categories": cats}) == "sport":
                 out[i] = (cats, SPORTS_CHANNEL)
 
+    news_channels = set(news_channels) - sporty
+    for i, ((ch, d), k) in enumerate(zip(listings, kinds)):
+        if ch in news_channels and k in ("typed", "other") and i not in out and not d.get("categories") \
+                and not is_placeholder(d.get("title")) and kind({**d, "categories": ["News"]}) == "typed":
+            out[i] = (["News"], NEWS_CHANNEL_WHY)
+
     for i in todo:
         if i in out:
             continue
@@ -199,7 +215,7 @@ def guess(listings: list[tuple[object, dict]], kind: Callable[[dict], Kind],
 # Categories that say what kind of programme, not what about: sports channels file their
 # studio shows under them.
 GENERIC = {"series", "news", "talk", "talk show", "show", "special", "specials", "episode", "entertainment",
-           "documentary", "interview", "newsmagazine"}
+           "documentary", "interview", "newsmagazine", "anthology"}
 
 
 def _generic(d: dict) -> bool:

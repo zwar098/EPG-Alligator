@@ -197,7 +197,7 @@ def normalize_programme(prog, start: int | None = None) -> dict:
     cats: list[str] = []
     for c in prog.iterfind("category"):
         t = _text(c)
-        if t and t not in cats:
+        if t and t not in cats and not t.isdecimal():  # "178": a provider's own code, which says nothing
             cats.append(t)
     data["categories"] = cats
     data["keywords"] = [t for t in (_text(k) for k in prog.iterfind("keyword")) if t]

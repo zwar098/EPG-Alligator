@@ -372,6 +372,20 @@ def _check_copy(source_id: int, result, candidate: Path, fetched: dict, now: int
     return f"{NO_LISTINGS}, and the last copy that had some has run out." if said_so else None
 
 
+PREMIERES_MIN = 50  # listings, before a guide's premieres are doubted
+PREMIERES_SHARE = 0.9
+
+
+def _all_premieres(per_channel: dict[str, list[tuple[int, int, dict]]]) -> bool:
+    """Some guides mark every listing a premiere, which says nothing: takes the mark off all of them."""
+    every = [data for progs in per_channel.values() for _, _, data in progs]
+    if len(every) < PREMIERES_MIN or sum(bool(d.get("is_premiere")) for d in every) < PREMIERES_SHARE * len(every):
+        return False
+    for d in every:
+        d.pop("is_premiere", None)
+    return True
+
+
 def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: int, fetched: dict | None,
           map_channels: Callable[[], int] | None = None) -> bool:
     """Parse the downloaded (or cached) copy and replace the source's data. Call with load_lock held.
@@ -423,6 +437,8 @@ def _load(source_id: int, download: bool, candidate: Path, tmp: Path, offset: in
                 s.execute(insert(SourceChannel), old_channels)
         raise
 
+    if _all_premieres(per_channel):
+        log.info("Source %s calls nearly everything a premiere; leaving that out", source_id)
     progress.update(stage="Saving")
     rows = []
     for cid, progs in per_channel.items():

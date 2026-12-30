@@ -14,8 +14,12 @@ Matching works in three passes for each channel:
    a vague "ABC" into "WCVB"; a leading channel number such as "219 FS1" is dropped). Numbers
    must agree ("Fox Sports 1" never matches "Fox Sports 2"), placeholder entries are skipped, a known country rules out other countries' feeds
    (the country of the hint's or channel's id, else the one most of its exact-id hits and
-   existing mappings have: "USANetwork(USA).us" rules out "USANetwork(USA).ca"), and a tie
-   that nothing breaks is left unmapped: no data beats the wrong channel's data.
+   existing mappings have: "USANetwork(USA).us" rules out "USANetwork(USA).ca"). A tie goes to
+   the channel spelled the same ("BBC One London", not "BBC One London HD"), else the copy closest
+   in quality, except for network names every affiliate carries ("ABC"). One that nothing breaks
+   is left unmapped: no data beats the wrong channel's data. Names too short to compare ("E4",
+   "Channel 4") must be the same, and when nothing fits, a country at the end of the name is left
+   off ("ESPN 2 AU").
 
 `explain` says in words what this came to for each source, for the Channels page. It asks the same
 functions, so it can't disagree with them.
@@ -46,6 +50,17 @@ _BRACKETED = re.compile(r"\(([^()]{4,})\)")
 _DIGITS = re.compile(r"\d+")
 _CALL_SIGN = re.compile(r"\(([A-Z][A-Z0-9-]{2,7})\)")  # "FOX - Boston, MA (WFXT)"
 _CHANNEL_NUMBER = re.compile(r"^\s*\d{3,}(?:\s*[.|:\-]\s*|\s+)(?=\D)")  # "219 FS1", "242 | USA"
+_PREFIX = re.compile(r"^\s*[a-z]{2,3}\s*[:|\-]\s*", re.I)
+_QUALITY = re.compile(r"\b(hd|fhd|uhd|sd|4k|hevc|h265|1080p?|720p?|backup|raw|vip)\b", re.I)
+# Names many different stations go by: how one is spelled says nothing about which it is.
+_NETWORKS = {"abc", "cbs", "nbc", "fox", "cw", "thecw", "pbs", "mynetwork", "mynetworktv", "mytv", "telemundo", "univision",
+             "unimas", "ctv", "cbc", "global", "citytv"}
+# A country at the end of a channel's name. Not "CA" or "IN", which are American states too.
+_NAME_COUNTRY = re.compile(r"\s+\(?(?:(?P<code>AU|UK|GB|US|USA|NZ|IE)|(?P<name>(?i:Australia|United Kingdom|India|Canada|New Zealand|"
+                           r"Ireland|South Africa)))\)?(?=(?:\s+(?i:f?hd|sd|uhd|4k))?\s*$)")
+_COUNTRY_CODES = {"gb": "uk", "usa": "us", "australia": "au", "united kingdom": "uk", "india": "in", "canada": "ca",
+                  "new zealand": "nz", "ireland": "ie", "south africa": "za"}
+BARE_ALIKE = 95  # how alike a name must be to the channel's without its country
 _FEED = re.compile(r"(hd|sd|uhd|4k|alt)\d*$")
 
 
@@ -65,6 +80,23 @@ def compact_name(name: str) -> str:
     n = _TAGS.sub(" ", name or "").lower()
     n = n.replace("&", "and").replace("+", "plus")
     return re.sub(r"[^a-z0-9]", "", n)
+
+
+def _spelled(name: str) -> str:
+    """'IN: Colors HD' -> 'colorshd': the name as it is, without a country in front."""
+    return _key(_PREFIX.sub("", _CHANNEL_NUMBER.sub("", name or "")).replace("&", "and").replace("+", "plus"))
+
+
+def _plain(name: str) -> str:
+    """'Channel 4 HD' -> 'channel4': the same without its quality."""
+    return _spelled(_QUALITY.sub(" ", _PREFIX.sub("", _CHANNEL_NUMBER.sub("", name or ""))))
+
+
+def _quality(name: str) -> int:
+    """0 plain or SD, 1 HD, 2 4K."""
+    if re.search(r"\b(?:uhd|4k)\b", name or "", re.I):
+        return 2
+    return int(bool(re.search(r"\b(?:f?hd|1080p?|720p?)\b", name or "", re.I)))
 
 
 def country_of(xmltv_id: str | None) -> str | None:
@@ -91,6 +123,7 @@ class CandidateIndex:
         self.by_id = {c.xmltv_id.lower(): c for c in self.candidates}
         self.names: list[str] = []
         self.owner: list[int] = []
+        self.plain: dict[str, list[int]] = {}  # _plain names, for ones too short to compare
         self.words: dict[str, set[int]] = {}  # words of 4+ characters -> candidates, for call signs
         self.stations: dict[str, list[int]] = {}  # "KGO(ABC)(KGO).us" -> "kgo"
         self.leads: dict[str, list[int]] = {}  # ... and the name in front, also "kgo"
@@ -105,6 +138,8 @@ class CandidateIndex:
                 if cn:
                     self.names.append(cn)
                     self.owner.append(i)
+                if (p := _plain(n)) and i not in self.plain.setdefault(p, []):
+                    self.plain[p].append(i)
                 for w in re.findall(r"[a-z0-9]{4,}", n.lower()):
                     self.words.setdefault(w, set()).add(i)
 
@@ -181,6 +216,45 @@ class CandidateIndex:
         tied = [i for i in ranked if (k := key(i))[:3] == top[:3] and top[3] - k[3] < 10]
         return [(self.candidates[i], int(top[1])) for i in tied]
 
+    def same_name(self, called: list[str], country: str | None = None) -> list[tuple[SourceChannel, int]]:
+        """The channels with one of these names exactly, quality aside: for names too short to
+        compare. "Channel 5" is also "5"."""
+        for name in called:
+            p = _plain(name)
+            for key in (p, p.removeprefix("channel")):
+                hits = [self.candidates[i] for i in self.plain.get(key, ())] if key else []
+                hits = [c for c in hits if not (country and (cc := country_of(c.xmltv_id)) and cc != country)]
+                if hits:
+                    return [(c, 100) for c in hits]
+        return []
+
+    @staticmethod
+    def settle(tied: list[tuple[SourceChannel, int]], called: list[str] | None) -> list[tuple[SourceChannel, int]]:
+        """A tie between copies of one channel, down to the one to use: the name spelled the same,
+        else the copy closest in quality. Two with the same name and logo are one channel listed
+        twice. Not for a network's name, which is a different station each time."""
+        if len(tied) < 2:
+            return tied
+        for name in called or []:
+            if not _plain(name) or compact_name(name) in _NETWORKS or _plain(name) in _NETWORKS:
+                continue
+            left = [x for x in tied if _spelled(name) in {_spelled(n) for n in x[0].names or []}]
+            if not left:
+                copies = [(x, n) for x in tied for n in x[0].names or [] if _plain(n) == _plain(name)]
+                want = _quality(name)
+                # As good as asked for, else HD, plain, then 4K, which not every guide fills in.
+                rank = lambda n: (_quality(n) != want, (1, 0, 2)[_quality(n)])  # noqa: E731
+                best = min((rank(n) for _, n in copies), default=None)
+                left = [x for x, n in copies if rank(n) == best]
+            if not left:
+                continue
+            first = left[0][0]
+            if len(left) > 1 and first.icon and all(
+                    x.icon == first.icon and _spelled((x.names or [""])[0]) == _spelled((first.names or [""])[0]) for x, _ in left):
+                left = [min(left, key=lambda x: (len(x[0].xmltv_id), x[0].xmltv_id))]
+            return left
+        return tied
+
     def best_match(self, channel: OutputChannel, threshold: int) -> tuple[SourceChannel, int] | None:
         """Match one channel against this source alone."""
         hit = self.by_ids([channel.tvg_id] if channel.tvg_id else [])
@@ -190,7 +264,8 @@ class CandidateIndex:
         hit = self.by_station(_station_keys(channel, None), country)
         if hit:
             return hit, 100
-        return self.fuzzy(_targets(channel, None, []), threshold, country_of(channel.tvg_id))
+        top = _named(self, _targets(channel, None, []), _called_names(channel, None), threshold, country)
+        return top[0] if len(top) == 1 else None
 
 
 def _station_keys(ch: OutputChannel, hint: dict | None) -> list[str]:
@@ -204,6 +279,34 @@ def _station_keys(ch: OutputChannel, hint: dict | None) -> list[str]:
         if len(k) >= 3 and not k.isdigit() and k not in out:  # "11207" is Dispatcharr's own number
             out.append(k)
     return out
+
+
+def _called_names(ch: OutputChannel, hint: dict | None) -> list[str]:
+    """What the channel is called, as written: by the guide entry it had, then by Dispatcharr."""
+    return [n for n in ((hint or {}).get("name"), ch.name) if n]
+
+
+def _named(idx: CandidateIndex, targets: list[str], called: list[str], threshold: int, country: str | None,
+           call_signs: list[str] | None = None) -> list[tuple[SourceChannel, int]]:
+    """The channel a source has by this name, or several when nothing tells them apart: by how alike
+    the names are, then the same name when it's too short for that, then without its country."""
+    top = idx.closest(targets, threshold, country, call_signs)
+    if not top and not targets:
+        top = idx.same_name(called, country)
+    if top:
+        return idx.settle(top, called)
+    for name in called:
+        m = _NAME_COUNTRY.search(name)
+        bare = name[:m.start()] + name[m.end():] if m else ""
+        if not bare.strip():
+            continue
+        said = (m["code"] or m["name"]).lower()
+        where, t = country or _COUNTRY_CODES.get(said, said), compact_name(bare)
+        top = idx.closest([t], max(threshold, BARE_ALIKE), where) if len(t) >= 3 and not t.isdigit() \
+            else idx.same_name([bare], where)
+        if top:
+            return idx.settle(top, [bare])
+    return []
 
 
 def _targets(ch: OutputChannel, hint: dict | None, found: list[SourceChannel]) -> list[str]:
@@ -234,6 +337,7 @@ class Clues:
     targets: list[str]  # names, most specific first
     keys: list[str]  # what a station-style id could be called
     call_signs: list[str]
+    called: list[str]  # its names as written
 
 
 def _clues(ch: OutputChannel, sources: list[Source], indexes: dict[int, CandidateIndex]) -> Clues:
@@ -266,7 +370,8 @@ def _clues(ch: OutputChannel, sources: list[Source], indexes: dict[int, Candidat
         ids = [f.xmltv_id for f in found.values()] + [m.xmltv_id for m in ch.mappings]
         seen = Counter(c for c in map(country_of, ids) if c)
         country = seen.most_common(1)[0][0] if seen else None
-    return Clues(found, how, country, _targets(ch, hint, list(found.values())), _station_keys(ch, hint), call_signs)
+    return Clues(found, how, country, _targets(ch, hint, list(found.values())), _station_keys(ch, hint), call_signs,
+                 _called_names(ch, hint))
 
 
 def _by_text(idx: CandidateIndex, c: Clues, threshold: int) -> tuple[SourceChannel, int | None] | None:
@@ -274,7 +379,8 @@ def _by_text(idx: CandidateIndex, c: Clues, threshold: int) -> tuple[SourceChann
     the names are (None: by station)."""
     if hit := idx.by_station(c.keys, c.country):
         return hit, None
-    return idx.fuzzy(c.targets, threshold, c.country, c.call_signs)
+    top = _named(idx, c.targets, c.called, threshold, c.country, c.call_signs)
+    return top[0] if len(top) == 1 else None  # several equally good candidates; don't guess
 
 
 def match_channel(ch: OutputChannel, sources: list[Source], indexes: dict[int, CandidateIndex], threshold: int) -> dict[int, SourceChannel]:
@@ -339,7 +445,7 @@ def _miss(idx: CandidateIndex, c: Clues, threshold: int) -> tuple[str, list[Sour
     """Why a source has no match, and the channels that came closest."""
     if not idx.candidates:
         return "This source has no channels yet", []
-    tied = [x for x, _ in idx.closest(c.targets, threshold, c.country, c.call_signs)] or idx.stations_like(c.keys, c.country)
+    tied = [x for x, _ in _named(idx, c.targets, c.called, threshold, c.country, c.call_signs)] or idx.stations_like(c.keys, c.country)
     if tied:
         return "Couldn't choose between these, so it left them", tied
     if c.country:

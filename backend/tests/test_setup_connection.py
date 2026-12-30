@@ -208,3 +208,11 @@ def test_a_restore_keeps_a_connection_whole(web, data, first_run, url):
     mode, key = ("api_key", "KEY") if url == "http://new:9191" else ("password", "KEY")
     assert (v["dispatcharr_url"], v["dispatcharr_auth_mode"], v["dispatcharr_api_key"]) == (url, mode, key)
     assert web.synced[-1]["dispatcharr_url"] == url
+
+
+@pytest.mark.parametrize("mode", ["password", "api_key"])
+def test_dispatcharr_still_starting(mode):
+    c = DispatcharrClient("http://d:9191", mode, "key", "starting-user", "x")
+    c._http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(502, text="<html>Bad Gateway</html>")))
+    with pytest.raises(DispatcharrError, match="may still be starting up"):
+        c.list_channels()

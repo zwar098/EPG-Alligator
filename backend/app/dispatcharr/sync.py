@@ -44,6 +44,40 @@ def _epg_hints(client: DispatcharrClient, values: dict) -> dict[int, dict] | Non
     return hints
 
 
+def _made_again(channels: list[dict], existing: dict[int, OutputChannel]) -> dict[int, OutputChannel]:
+    """Channels deleted in Dispatcharr and made again there: new id -> the channel it was, which keeps
+    its selection, sources and logo. By name, when just one new channel and one that's gone have it;
+    the number, then the tvg-id, tell several apart."""
+    def name(x: str | None) -> str:
+        return " ".join((x or "").lower().split())
+
+    here = {ch.get("id") for ch in channels}
+    new: dict[str, list[dict]] = defaultdict(list)
+    for ch in channels:
+        if ch.get("id") is not None and ch["id"] not in existing and name(_eff(ch, "name")):
+            new[name(_eff(ch, "name"))].append(ch)
+    gone: dict[str, list[OutputChannel]] = defaultdict(list)
+    for did, row in existing.items():
+        if did not in here:
+            gone[name(row.name)].append(row)
+    out: dict[int, OutputChannel] = {}
+    for key, made in new.items():
+        rows = gone.get(key, [])
+        if len(made) == len(rows) == 1:
+            out[made[0]["id"]] = rows[0]
+            continue
+        for ch in made if rows else ():
+            number, tvg = _eff(ch, "channel_number"), _eff(ch, "tvg_id")
+            for same in (lambda r: number is not None and r.number == float(number), lambda r: tvg and r.tvg_id == tvg):
+                hits = [r for r in rows if same(r) and r not in out.values()]
+                rivals = [c for c in made if c is not ch and c["id"] not in out
+                          and (_eff(c, "channel_number"), _eff(c, "tvg_id")) == (number, tvg)]
+                if len(hits) == 1 and not rivals:
+                    out[ch["id"]] = hits[0]
+                    break
+    return out
+
+
 def sync_channels(values: dict | None = None) -> dict:
     """Pull channels from Dispatcharr into output_channels. Selection is preserved. `values`: the
     settings to use instead of the saved ones (an import syncs with the connection it brings)."""
@@ -73,6 +107,12 @@ def sync_channels(values: dict | None = None) -> dict:
     with session_scope() as s:
         existing = {c.dispatcharr_id: c for c in s.scalars(select(OutputChannel))}
         seen: set[int] = set()
+        back = _made_again(channels, existing)
+        for did, row in back.items():
+            existing.pop(row.dispatcharr_id)
+            row.dispatcharr_id = did
+            existing[did] = row
+        s.flush()
         for ch in channels:
             did = ch.get("id")
             if did is None:
@@ -112,7 +152,8 @@ def sync_channels(values: dict | None = None) -> dict:
         apply_ignore_rules(s, values)
         settings_store.set_many(s, {"dispatcharr_last_sync": int(time.time())})
     log.info("Dispatcharr sync: %d added, %d updated, %d removed", added, updated, removed)
-    progress.set_result(message=f"{len(channels)} channels ({added} new, {removed} removed)")
+    again = f", {len(back)} made again" if back else ""
+    progress.set_result(message=f"{len(channels)} channels ({added} new, {removed} removed{again})")
     return {"added": added, "updated": updated, "removed": removed, "total": len(channels)}
 
 

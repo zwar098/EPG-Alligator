@@ -28,7 +28,8 @@ from . import espn
 log = logging.getLogger(__name__)
 
 REFRESH_SECONDS = 7 * 86400
-FORMAT = 2  # each team's names, its full name first; an older file is rebuilt at the next build
+FORMAT = 3  # each team's names, its full name first; an older file is rebuilt at the next build
+            # 3: Australian and Indian leagues
 # League code (as the sports parser names leagues) -> ESPN path. Domestic leagues only: cups and
 # European competitions share their teams with the leagues, so they can't be told from the teams.
 LEAGUES: dict[str, str] = {
@@ -38,7 +39,12 @@ LEAGUES: dict[str, str] = {
     "epl": "soccer/eng.1", "championship": "soccer/eng.2", "league-one": "soccer/eng.3", "league-two": "soccer/eng.4",
     "spfl": "soccer/sco.1", "laliga": "soccer/esp.1", "bundesliga": "soccer/ger.1", "seriea": "soccer/ita.1",
     "ligue1": "soccer/fra.1", "ned.1": "soccer/ned.1",
+    "ind.1": "soccer/ind.1", "afl": "australian-football/afl", "nbl": "basketball/nbl",
 }
+# Leagues whose nicknames are a bigger one's: "Kings vs. Hawks" is the NBA's unless the listing says
+# NBL, though "Sydney Kings" is Australia's. (The NRL isn't here at all: ESPN has only nicknames,
+# most of them the NFL's.)
+FULL_NAMES_ONLY = {"nbl"}
 
 _lock = threading.Lock()
 _index: dict[str, frozenset[str]] | None = None  # normalized name -> league codes
@@ -48,7 +54,7 @@ _in_league: dict[str, dict[str, frozenset[str]]] = {}  # league code -> normaliz
 _teams: dict[str, list[str]] = {}  # league code -> its teams' full names
 # The sport a league plays, as the sports parser names sports ("Soccer", "Football", ...).
 SPORT_OF_PATH = {"soccer": "Soccer", "football": "Football", "basketball": "Basketball", "hockey": "Hockey",
-                 "baseball": "Baseball"}
+                 "baseball": "Baseball", "australian-football": "Australian Rules Football"}
 _updated = 0
 _given: dict[str, list[list[str]]] = {}  # what set_index was last given
 _version = 0  # counts changes of the index, so results worked out from it can be thrown away
@@ -88,9 +94,11 @@ def set_index(leagues: dict[str, list[list[str]]], updated: float | None = None)
     for code, teams in leagues.items():
         for names in teams:
             for n in names:
-                found.setdefault(espn.norm_name(n), set()).add(code)
+                if code not in FULL_NAMES_ONLY or n == names[0]:
+                    found.setdefault(espn.norm_name(n), set()).add(code)
+                    if names[0]:
+                        display.setdefault(espn.norm_name(n), set()).add(names[0])
                 if names[0]:
-                    display.setdefault(espn.norm_name(n), set()).add(names[0])
                     in_league.setdefault(code, {}).setdefault(espn.norm_name(n), set()).add(names[0])
             if names:
                 full.add(espn.norm_name(names[0]))
@@ -157,7 +165,8 @@ def _codes(league: str | None, sport: str | None) -> list[str] | None:
     if league in LEAGUES:
         return [league]
     if sport:
-        return [c for c, path in LEAGUES.items() if SPORT_OF_PATH.get(path.split("/")[0]) == sport]
+        return [c for c, path in LEAGUES.items()
+                if SPORT_OF_PATH.get(path.split("/")[0]) == sport and c not in FULL_NAMES_ONLY]
     return None
 
 

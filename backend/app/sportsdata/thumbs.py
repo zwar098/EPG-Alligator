@@ -237,7 +237,7 @@ def _names(team: str, league: str) -> list[str]:
         full = None
     if league in ("country", "iihf"):
         team = countries.senior(team)  # "Canada U20"
-    names = [team, THEIR_NAMES.get(league, {}).get(team.lower()), full, _ST.sub("State", team)]
+    names = [team, THEIR_NAMES.get(league, {}).get(team.lower()), espn.nrl_club(team) if league == "nrl" else None, full, _ST.sub("State", team)]
     if league in SPONSORED_NAMES and len(words := team.split()) > 1:
         names += [w for w in words if len(w) >= 4 and w.isalpha() and w.lower() not in _GENERIC]
     try:

@@ -165,3 +165,49 @@ def test_existing_mappings_tell_the_country():
     assert 3 in match_channel(ch, srcs, idx, 85)  # nothing says which country: the Canadian feed fits
     ch.mappings.append(ChannelMapping(source_id=2, xmltv_id="USANetwork(USA).us"))
     assert set(match_channel(ch, srcs, idx, 85)) == {1, 2}
+
+
+def _pick(name, *chans, **kw):
+    hit = CandidateIndex(list(chans)).best_match(OutputChannel(name=name, **kw), 88)
+    return hit and hit[0].xmltv_id
+
+
+def test_copies_of_one_channel():
+    """Guides list HD, SD and 4K copies of a channel, which look the same without their quality."""
+    colors = [sc("hd", "Colors HD"), sc("sd", "Colors SD")]
+    assert _pick("IN: Colors HD", *colors) == "hd"
+    assert _pick("Colors", *colors) == "sd"
+    assert _pick("Star Sports 2", sc("SS2.HD.in", "STAR SPORTS 2 HD"), sc("SS2.in", "STAR SPORTS 2")) == "SS2.in"
+    assert _pick("BBC One London", sc("BBC1HD", "BBC One London HD"), sc("BBC1", "BBC One London")) == "BBC1"
+    assert _pick("Sky Sports Main Event", sc("SSME4", "Sky Sports Main Event UHD"), sc("SSME1", "Sky Sports Main Event HD")) == "SSME1"
+    assert _pick("Sky Sports Main Event 4K", sc("SSME4", "Sky Sports Main Event UHD"), sc("SSME1", "Sky Sports Main Event HD")) == "SSME4"
+
+
+def test_a_channel_listed_twice():
+    def twice(*icons):
+        out = [sc("TNTSports1(TNTSP1UK).uk", "TNT Sports 1"), sc("TNTSports1(TNTSPORT1).uk", "TNT Sports 1")]
+        for c, icon in zip(out, icons):
+            c.icon = icon
+        return out
+    assert _pick("TNT Sports 1", *twice("http://x/1.png", "http://x/1.png")) == "TNTSports1(TNTSP1UK).uk"
+    assert _pick("TNT Sports 1", *twice("http://x/1.png", "http://x/2.png")) is None
+    assert _pick("TNT Sports 1", *twice()) is None
+
+
+def test_a_networks_name_is_never_settled_by_spelling():
+    assert _pick("ABC", sc("a", "ABC"), sc("b", "ABC HD")) is None
+    assert _pick("US: FOX HD", sc("a", "FOX"), sc("b", "FOX HD")) is None
+
+
+def test_names_too_short_to_compare():
+    uk = [sc("4", "Channel 4"), sc("4+1", "Channel 4 +1"), sc("e4", "E4"), sc("e4x", "E4 Extra"), sc("5", "5"), sc("f4", "Film4")]
+    assert [_pick(n, *uk) for n in ("Channel 4", "E4 HD", "Channel 5")] == ["4", "e4", "5"]
+    assert _pick("E5", *uk) is None
+
+
+def test_a_country_at_the_end_of_the_name():
+    assert _pick("ESPN 2 AU", sc("ESPN.au", "ESPN"), sc("ESPN2.au", "ESPN2")) == "ESPN2.au"
+    assert _pick("ABC News AU", sc("n", "ABC NEWS")) == "n"
+    assert _pick("ESPN Australia HD", sc("ESPN.us", "ESPN"), sc("ESPN.au", "ESPN")) == "ESPN.au"
+    assert _pick("Sky News Australia", sc("SkyNews.uk", "Sky News")) is None  # the British one
+    assert _pick("Zee Cinema USA", sc("a", "Zee Cinema USA"), sc("b", "Zee Cinema")) == "a"  # its own name first

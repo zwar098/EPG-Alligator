@@ -44,7 +44,7 @@ CLASSIC_SEASONS = 2  # a classic was played at least this many seasons ago: befo
 
 # Leagues whose season is a calendar year; everything else with a league runs from July to June.
 CALENDAR_LEAGUES = {"mlb", "milb", "mls", "usa.nwsl", "wnba", "cfl", "ufl", "ncaabb", "aus.w", "the100m", "the100w",
-                    "ipl", "psl", "cpl", "t20blast", "mlc", "ksa.1", "country", *TOURNAMENT_LEAGUES} - {"iihf"}  # the World Juniors: December 26 to January 5
+                    "afl", "nrl", "ipl", "psl", "cpl", "t20blast", "mlc", "ksa.1", "country", *TOURNAMENT_LEAGUES} - {"iihf"}  # the World Juniors: December 26 to January 5
 
 SHOW_WORDS = [
     "highlights", "hlts", "highlight", "review", "preview", "recap", "pregame", "pre-game", "pre game", "postgame",
@@ -75,11 +75,17 @@ NEW_SHOW_WORDS = ["wrap-up", "lookahead", "curtain call", "motogp films", "racin
                   "all in: indycar", "greatest solheim cup"]
 _OLD_SHOW_WORDS = SHOW_WORDS
 SHOW_WORDS = [*_OLD_SHOW_WORDS, *NEW_SHOW_WORDS]
+# Shows whose titles read like an event's or a game's: "Open Mike - Dane Swan", "Test Wrap - AUS v NZ".
+_SHOW_TITLES = re.compile(r"\bopen mi(?:ke|c)\b|\bnfl films\b|\b(?:test|match) wrap\b|\bcricket daily\b|\bpre[- ]show\b", re.I)
+# "BBL - Post Game Scorchers v Thunder": the show around a game, not the game.
+_AROUND = re.compile(r"\b(?:pre|post)[- ]?(?:game|match)\b", re.I)
 # Films about sport, whatever their title says: "Keep Calm and Slalom", "30 for 30".
 DOCUMENTARY = ("documentary", "biography", "docudrama")
 # Sport whose sources file it as something else ("Exercise").
 _SPORT_TITLES = re.compile(r"\bcrossfit games\b|\brogue invitational\b", re.I)
 # "Anthology": what Gracenote calls highlight packages ("Plays of the Month", "SC").
+# Not sport on its own: the BBC's "Top of the Pops" and "Saturday Kitchen" are anthologies too.
+NOT_ALONE = {"anthology"}
 SHOW_CATEGORIES = ["sports non-event", "sports talk", "anthology"]
 CLASSIC_CATEGORIES = ["classic sport event", "classic sports event"]
 # What a description says of an old game: "Relive Man City and Tottenham's quarter-final", "a classic
@@ -97,7 +103,7 @@ EVENT_CATEGORIES = [
 ]
 
 
-_YEAR = re.compile(r"(?<![\d/])((?:19[5-9]|20[0-3])\d)(?![\d/])")
+_YEAR = re.compile(r"(?<![\d/])((?:19[5-9]|20[0-3])\d)(?![\d/]|['’]?s\b)")  # not a decade, "1990's"
 # "A look back at UFC 204 from 2016", "UFC Fight Night in Dublin from October 2015".
 _FROM_YEAR = re.compile(r"\bfrom (?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?((?:19[5-9]|20[0-3])\d)\b", re.I)
 # "EFL 15/16: Huddersfield v Reading", "SPFL 2017/18", "EFL P/O 99-00": a season, by its two years.
@@ -257,6 +263,8 @@ def played_on(d: dict, today: date | None = None) -> tuple[date | None, int | No
     except ValueError:
         year = None
     told = _told_when(d)
+    if year and told and told[2] < year:
+        year = told[2]  # "Test Classic - 2024 NZL v AUS", from a guide that says 2025
     if told and told[3] and (today is None or told[3] < today):
         return told[3], None  # "From Sept. 17, 1996."
     # The year of the showing, from a source that also gave the showing as the air date: no help.
@@ -359,7 +367,7 @@ class SportsSorter:
         self.title_pattern = re.compile(pat, re.I) if pat else None
 
     def is_sports(self, d: dict, cats: set[str]) -> bool:
-        if cats & self.all_cats or _SPORT_TITLES.search(d.get("title") or ""):
+        if cats & (self.all_cats - NOT_ALONE) or _SPORT_TITLES.search(d.get("title") or ""):
             return True
         return bool(self.title_pattern and d.get("title") and self.title_pattern.search(d["title"]))
 
@@ -418,6 +426,10 @@ class SportsSorter:
             teams or bool(_TEAMS_TBA.search(text)) or named_only)
         if want:
             game = want == GAMES
+        said = " | ".join(x for x in (d.get("title"), d.get("sub_title")) if x)
+        if not want and (m := _SHOW_TITLES.search(said) or _AROUND.search(said)) and (
+                m.re is _SHOW_TITLES or self.words[SHOWS] and self.words[SHOWS].search(m.group(0))):
+            return SHOWS, f"“{m.group(0)}” in the title", game
         if not want and (w := word(SHOWS)):
             return SHOWS, f"“{w}” in the title", game
         if not want and not d.get("is_live") and (c := next((c for c in DOCUMENTARY if c in cats), None)):

@@ -59,6 +59,7 @@ Target = tuple[str, tuple[tuple[str, str], ...]]
 _PREM, _URC, _SIX, _CHAMPIONS, _CHALLENGE, _TOP14, _SUPER = (
     f"rugby/{n}" for n in (267979, 270557, 180659, 271937, 272073, 270559, 242041))
 _WBC = "baseball/world-baseball-classic"
+_NRL = "rugby-league/3"
 RUGBY_NAMES = {_PREM: "Premiership Rugby", _URC: "United Rugby Championship", _SIX: "Six Nations",
                _CHAMPIONS: "European Rugby Champions Cup", _CHALLENGE: "European Rugby Challenge Cup",
                _TOP14: "Top 14", _SUPER: "Super Rugby Pacific"}
@@ -127,6 +128,10 @@ _BY_CODE: dict[str, list[Target]] = {
     "6n": [(_SIX, ())],
     "aus.1": [("soccer/aus.1", ())],
     "aus.w.1": [("soccer/aus.w.1", ())],
+    "ind.1": [("soccer/ind.1", ())],
+    "afl": [("australian-football/afl", ())],
+    "nrl": [(_NRL, ())],
+    "nbl": [("basketball/nbl", ())],
     "fifa.world.u17": [("soccer/fifa.world.u17", ())],
     "fifa.wworld.u17": [("soccer/fifa.wworld.u17", ())],
     "fifa.world.u20": [("soccer/fifa.world.u20", ())],
@@ -152,13 +157,40 @@ _EFL_TARGETS: list[Target] = [("soccer/eng.2", ()), ("soccer/eng.3", ()), ("socc
 def home_first(path: str) -> bool:
     """Whether listings of the sport name the home side first ("Rangers v Celtic" is at Ibrox). Not
     US colleges' ("Virginia vs. North Carolina", at neither's)."""
-    return path.startswith(("soccer/", "rugby/", "cricket/")) and ".ncaa." not in path
+    return ".ncaa." not in path and path.startswith(
+        ("soccer/", "rugby/", "rugby-league/", "cricket/", "australian-football/"))
 
 
 def by_season(path: str) -> bool:
     """Whether ESPN has no team schedules for the sport, only whole years (`season_games`). The World
     Baseball Classic's schedules lack its semifinals and final."""
-    return path.startswith(("rugby/", "cricket/")) or path == _WBC
+    return path.startswith(("rugby/", "cricket/")) or path in _YEARLY
+
+
+# Of those, the ones whose season is within a calendar year.
+_YEARLY = {_WBC, _NRL}
+
+
+def has_rounds(path: str) -> bool:
+    """Whether ESPN numbers the league's rounds as listings do: "AFL - Round 7 BRI v ADE"."""
+    return path in (_NRL, "australian-football/afl")
+
+
+def by_year(path: str) -> bool:
+    return path in _YEARLY
+
+
+# Clubs ESPN and game-thumbs know by nickname alone ("Cowboys"): the places listings put before it.
+_NRL_PLACES = {
+    "Broncos": ("Brisbane",), "Bulldogs": ("Canterbury", "Canterbury Bankstown", "Canterbury-Bankstown"),
+    "Cowboys": ("North Queensland", "NQ"), "Dolphins": ("Redcliffe",),
+    "Dragons": ("St George Illawarra", "St. George Illawarra", "St George"), "Eels": ("Parramatta",),
+    "Knights": ("Newcastle",), "Panthers": ("Penrith",), "Rabbitohs": ("South Sydney", "Souths"),
+    "Raiders": ("Canberra",), "Roosters": ("Sydney", "Eastern Suburbs"),
+    "Sea Eagles": ("Manly", "Manly Warringah", "Manly-Warringah"),
+    "Sharks": ("Cronulla", "Cronulla Sutherland", "Cronulla-Sutherland"), "Storm": ("Melbourne",),
+    "Titans": ("Gold Coast",), "Warriors": ("New Zealand", "NZ"),
+}
 
 
 def targets_for(text: str, league_code: str | None) -> list[Target]:
@@ -204,6 +236,7 @@ _ALIASES = {
     # Sky's live listings: "Sheff Utd v West Ham Utd", "Burnley v Preston NE", "B'ham".
     "sheff united": "sheffield united", "man united": "manchester united", "preston ne": "preston north end",
     "bham": "birmingham city",
+    "jjumpers": "tasmania jackjumpers",  # Australia's NBL
 }
 
 
@@ -250,6 +283,18 @@ def _plain(name: str) -> str:
 
 
 MATCH_SCORE = 90
+# "North Melbourne" isn't Melbourne, nor "Port Adelaide" Adelaide: a word before the name that makes
+# it another club.
+_ELSEWHERE = {"north", "south", "east", "west", "port"}
+_NRL_CLUBS = {_plain(f"{place} {club}"): _plain(club) for club, places in _NRL_PLACES.items() for place in places}
+
+
+def nrl_club(name: str) -> str | None:
+    """The nickname of an NRL club named in full ("North Queensland Cowboys" -> "Cowboys") or by its
+    place ("Penrith" -> "Panthers"); None for any other name."""
+    key = _plain(name)
+    return next((club for club, places in _NRL_PLACES.items()
+                 for place in places if key in (_plain(place), _plain(f"{place} {club}"))), None)
 _CAMPUS = re.compile(r"^([A-Za-z][A-Za-z.' ]*?)\s*-\s*([A-Za-z][A-Za-z.' ]*)$")
 
 
@@ -301,7 +346,7 @@ class Team:
         if len(n) < 3 or self.tbd:
             return 0
         names = {norm_name(x) for x in self.names()} - {""}
-        if n in names:
+        if n in names or _NRL_CLUBS.get(n) == norm_name(self.display):
             return 100
         if names & campus_forms(name):
             return 98  # "Texas-San Antonio" is UTSA
@@ -311,6 +356,8 @@ class Team:
         longer, shorter = (full, n) if len(full) > len(n) else (n, full)
         extra = longer.removeprefix(shorter + " ") if longer.startswith(shorter + " ") else \
             longer.removesuffix(" " + shorter) if longer.endswith(" " + shorter) else None
+        if extra in _ELSEWHERE and longer.startswith(extra):
+            return int(fuzz.ratio(n, full))
         if extra is not None and len(shorter) >= 4 and " " not in extra:
             return 95
         return int(max(fuzz.ratio(n, x) for x in names if len(x) >= 3)) if names else 0
@@ -337,6 +384,7 @@ class Event:
     time_valid: bool = True  # False while ESPN shows a placeholder time (kickoff not set yet)
     postseason: bool = False
     called_off: bool = False  # postponed or canceled: ESPN keeps the entry beside the rescheduled game
+    round: int | None = None  # of a regular-season AFL or NRL game
 
     @property
     def soccer(self) -> bool:
@@ -378,9 +426,13 @@ def _rugby_team(team: Team) -> Team:
     return dataclasses.replace(team, display=now, short=team.display) if now else team
 
 
+_SHOUTED = {"GWS GIANTS": "GWS Giants", "Gold Coast SUNS": "Gold Coast Suns", "FC GOA": "FC Goa"}
+
+
 def _team(competitor: dict) -> Team:
     t = competitor.get("team") or {}
     display = _clean(t.get("displayName") or t.get("name"))
+    display = _SHOUTED.get(display, display)
     return Team(
         display=display,
         location=_clean(t.get("location")),
@@ -415,10 +467,14 @@ def parse_events(payload: dict, path: str) -> list[Event]:
         note = "; ".join(n.get("headline", "") for n in comp.get("notes") or [] if n.get("headline"))
         venue = ((comp.get("venue") or {}).get("fullName") or "").strip()
         # Schedules give "seasonType", scoreboards "season"; type 3 is the postseason.
-        season_type = (e.get("seasonType") or {}).get("type") or (e.get("season") or {}).get("type")
+        season = e.get("season") or {}
+        season_type = (e.get("seasonType") or {}).get("type") or season.get("type")
+        # The round of a regular-season game (the NRL's season types are its own: 1, then 2 for finals).
+        regular = "-reg-" in str(season.get("slug")) if path == _NRL else str(season_type) == "2"
+        number = (e.get("week") or {}).get("number") if has_rounds(path) and regular else None
         events.append(Event(str(e.get("id")), path, start, sides["home"], sides["away"], networks, note, venue,
                             comp.get("timeValid") is not False, str(season_type) == "3",
-                            ((comp.get("status") or {}).get("type") or {}).get("name") in _CALLED_OFF))
+                            ((comp.get("status") or {}).get("type") or {}).get("name") in _CALLED_OFF, number))
     return events
 
 
@@ -705,7 +761,7 @@ def schedule(path: str, team_id: str, season: int | None = None, postseason: boo
 
 def season_games(path: str, season: int) -> list[Event] | None:
     """A rugby or cricket competition's matches from July of `season` to the next June, or the World
-    Baseball Classic's in that year. ESPN has no
+    Baseball Classic's or NRL's in that year. ESPN has no
     team schedules for them, but its scoreboard gives a whole calendar year at once."""
     def year(y: int):
         def load():
@@ -715,7 +771,7 @@ def season_games(path: str, season: int) -> list[Event] | None:
         keep = PAST_SEASON_CACHE_SECONDS if y < datetime.now().year else SCHEDULE_CACHE_SECONDS
         return _cached(("year", path, y), keep, load)
 
-    if path == _WBC:
+    if path in _YEARLY:
         return year(season)
     years = [year(y) for y in (season, season + 1)]
     if all(got is None for got in years):

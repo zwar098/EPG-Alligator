@@ -29,6 +29,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   this app and offers one that does.
 - Local newscasts a source calls repeats are marked Live when they're on at the time in their title, such as "News at
   6PM". It works for stations in other time zones too.
+- Australian and Indian leagues: the AFL, NRL, NBL and Indian Super League, with artwork and ESPN's times and repeats.
+  AFLW, NRLW, State of Origin, WNBL, Super Netball, the I-League, Pro Kabaddi and cricket's Women's Premier League are
+  recognized by name; there's no artwork for them.
 - A live game listed only as "College Basketball" and the like gets its teams from ESPN, when exactly one game is on that
   network at that time.
 
@@ -70,6 +73,18 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - A space around the Dispatcharr API key is ignored, and an error never shows the key.
 - Dashboard: the count of linked channels includes the ones that were linked already, instead of saying 0.
 - A Dispatcharr URL with a page at the end, such as `/login`, says so instead of "Internal Server Error".
+- Auto-mapping finds channels a guide lists in HD, SD and 4K, very short names such as "E4" and "Channel 4", and names
+  that end in a country, such as "ESPN 2 AU".
+- Team names no longer include the round, league or show around them, as in "R10 Cowboys" and "Inter Kashi; Indian Super
+  League".
+- A channel deleted and made again in Dispatcharr under the same name keeps its selection, sources and logo.
+- A day of Test cricket is no longer marked as a repeat after lunch and tea.
+- "Top of the Pops" and the like are no longer sorted as sport. Shows before and after a game, and old matches from
+  titles such as "1990's Classic Matches", are no longer sorted as games.
+- Listings without a category on news channels, such as Aaj Tak, are sorted as news.
+- A guide that marks nearly every listing as a premiere no longer has that passed on, and categories that are only
+  a number are left out.
+- Syncing while Dispatcharr is starting up says so.
 
 ## [0.8.3] - 2026-12-29
 
