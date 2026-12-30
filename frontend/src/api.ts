@@ -12,7 +12,7 @@ export class ApiError extends Error {
 const QUIET_PATHS = ["/api/formats/preview", "/api/formats/check", "/api/backup/preview", "/api/auth/", "/api/dispatcharr/test", "/api/address/", "/api/alerts/"];
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, credentials: "same-origin", headers: {} };
+  const init: RequestInit = { method, credentials: "same-origin", headers: { "X-EPG-Alligator": "1" } }; // says it's this app's page (guard.py)
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {

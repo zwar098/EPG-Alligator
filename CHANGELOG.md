@@ -13,8 +13,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - Logging out ends the session, also for a copy of its cookie. Changing the username or password logs out every other
   device. **You'll have to log in again once after this update.**
 - Passwords and keys in sources' addresses are hidden in the log, and left out of an exported setup file unless you
-  include passwords and keys.
-- Changes sent by another website are refused. Behind a reverse proxy, it has to pass on the `Host` header.
+  include passwords and keys. A source restored without its password says so.
+- Changes sent by another website are refused.
 - An upload is refused before it's received when it's from someone who isn't logged in, or is over 1 GB.
 - A damaged or hostile guide file can't use up the memory any more.
 - Other sites can't show the app in a frame, unless you name them (`EPGAGG_FRAME_ANCESTORS`). Over https, the login
@@ -47,7 +47,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 ### Fixed
 
 - Channels can be opened with the keyboard, and so can setup's earlier steps. In a pop-up window, Tab stays in the window.
-- On a phone, choosing a channel scrolls to its sources, and setup's Merging step fits the screen.
+- On a phone, choosing a channel scrolls to its sources, and setup's Merging step and TMDB's
+  match window fit the screen.
 - White text on blue buttons and Live tags is easier to read.
 - Rebuilds and updates no longer stop when the clocks go back in autumn. The rebuild schedule got stuck in the hour
   that happens twice, until a restart.

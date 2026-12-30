@@ -73,8 +73,9 @@ Open `http://<host>:8080` and follow the setup wizard. The merged guide is serve
 
 - The app has no login until you turn one on, in setup or in Settings › Login. Do that before others can
   reach it. The guide itself (`/epg.xml`) never needs a login, so Dispatcharr can read it.
-- Behind a reverse proxy, pass on the `Host` header (nginx: `proxy_set_header Host $http_host;`), or
-  changes are refused as coming from another site. For https, pass on `X-Forwarded-Proto` too.
+- Behind a reverse proxy, pass on `X-Forwarded-Proto` (https) and `X-Forwarded-For` (so one device's wrong
+  passwords don't make the others wait). nginx refuses uploads over 1 MB unless you raise its limit, for example
+  `client_max_body_size 1g;`.
 - Other sites can't show the app in a frame. For a dashboard that does, name it:
   `EPGAGG_FRAME_ANCESTORS=https://dash.example.com`.
 

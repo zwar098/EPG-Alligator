@@ -24,6 +24,7 @@ IMPORT_LIMIT = 200 * MB  # a setup file, with uploaded logos in it
 BODY_LIMIT = 20 * MB  # anything else
 OPEN = {"/api/auth/login": 64 << 10, "/api/auth/logout": 64 << 10}  # need no login, and how big they may be
 SAFE = {"GET", "HEAD", "OPTIONS"}
+OURS = "x-epg-alligator"
 # Which other sites may show the app in a frame, e.g. "https://dash.example.com" for a dashboard.
 FRAMES = " ".join(["'self'", *os.environ.get("EPGAGG_FRAME_ANCESTORS", "").replace(";", " ").replace(",", " ").split()])
 
@@ -37,7 +38,11 @@ def limit(path: str) -> int:
 
 
 def from_other_site(headers: Headers) -> str | None:
-    """The other website a browser sent this for, if one did. Programs send neither header."""
+    """The other website a browser sent this for, if one did. Programs send no such headers."""
+    # This app's own pages say so (api.ts). Another site's can't: a browser asks first (CORS) before
+    # sending a header of a page's own making, and this app never agrees. Works behind any proxy.
+    if headers.get(OURS):
+        return None
     origin, site = headers.get("origin"), headers.get("sec-fetch-site")
     if site:  # the browser's own word (over https, and for localhost)
         return None if site in ("same-origin", "none") else origin or "another site"
@@ -84,8 +89,8 @@ class Guard:
             return await self.app(scope, receive, send_safely)
         headers = Headers(scope=scope)
         if other := from_other_site(headers):
-            return await refuse(403, f"This request came from another site ({other}), so it was refused. If you open "
-                                     "the app through a reverse proxy, have it pass on the Host header")
+            return await refuse(403, f"This request came from another site ({other}), so it was refused. If "
+                                     "it's the app's own page, reload it")
         if path not in OPEN and not await run_in_threadpool(auth.allowed, Request(scope)):
             return await refuse(401, "Login required")
         most, got = limit(path), 0

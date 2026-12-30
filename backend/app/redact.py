@@ -19,6 +19,14 @@ def hide(text: str) -> str:
     return _PARAM.sub(rf"\g<1>{HIDDEN}", text) if "=" in text else text
 
 
+_LEFT_OUT = re.compile(r"[:=]" + re.escape(HIDDEN) + r"(?=[@&;#]|$)")
+
+
+def left_out(address: str) -> bool:
+    """Whether it's an address from a file exported without its passwords."""
+    return bool(_LEFT_OUT.search(address))
+
+
 class _Formatter(logging.Formatter):
     """Another formatter's lines, tracebacks included, with passwords hidden."""
 

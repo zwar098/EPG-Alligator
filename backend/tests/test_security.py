@@ -108,11 +108,19 @@ def test_the_cookie_over_https(locked):
     ({"origin": "http://nas:8181", "host": "nas:8181"}, True), ({"origin": "http://nas:9000", "host": "nas:8181"}, False),
     ({"origin": "https://epg.example", "host": "app:8080", "x-forwarded-host": "epg.example"}, True),
     ({"origin": "https://epg.example", "host": "app:8080", "sec-fetch-site": "same-origin"}, True),
+    ({"origin": "http://epg.lan", "host": "app:8080"}, False),  # nginx passing nothing on: told apart by the app's own header
+    ({"origin": "http://epg.lan", "host": "app:8080", "x-epg-alligator": "1"}, True),
     ({"origin": "http://testserver", "sec-fetch-site": "cross-site"}, False), ({"sec-fetch-site": "same-site"}, False)])
 def test_changes_from_other_sites(client, headers, ok):
     r = client.post("/api/auth/logout", headers=headers)
     assert r.status_code == (200 if ok else 403)
     assert client.get("/api/status", headers=headers).status_code == 200  # reading is the browser's to guard
+
+
+def test_another_site_cant_send_the_apps_own_header(client):
+    r = client.options("/api/auth/logout", headers={"origin": "http://evil.example", "access-control-request-method": "POST",
+                                                    "access-control-request-headers": "x-epg-alligator"})
+    assert r.status_code == 405 and not [h for h in r.headers if h.startswith("access-control")]  # the browser stops there
 
 
 def test_refused_before_the_body_is_read(locked, monkeypatch):
@@ -199,6 +207,23 @@ def test_an_exported_file(client):
         s.delete(s.scalar(select(Source).where(Source.name == "A")))
     r = client.post("/api/backup/import", json={"data": data})
     assert address() == SHOWN and any("leaves out the password" in w for w in r.json()["warnings"])
+
+
+def test_a_source_without_its_password_says_so(client, tmp_path, monkeypatch):
+    from app.sources import ingest
+
+    monkeypatch.setattr(config, "SOURCES_DIR", tmp_path)
+    monkeypatch.setattr(ingest, "_download", lambda *a: pytest.fail("asked the server anyway"))
+    for address in (SHOWN, "http://me:***@h/x.xml", "http://h/x?token=***"):
+        with db.session_scope() as s:
+            src = Source(name=address, kind="url", location=address)
+            s.add(src)
+            s.flush()
+            sid = src.id
+        assert not ingest.refresh_source(sid)
+        with db.session_scope() as s:
+            assert "password was left out" in s.get(Source, sid).last_error
+    assert not redact.left_out("http://h/***/x.xml") and not redact.left_out(ADDRESS)
 
 
 # ------------------------------------------------------------------ guides made to use up the memory

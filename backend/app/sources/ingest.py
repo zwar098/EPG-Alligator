@@ -25,6 +25,7 @@ from .. import config, errors, progress, settings_store
 from ..db import session_scope
 from ..errors import describe as describe_error
 from ..models import ChannelMapping, OutputChannel, Source, SourceChannel, SourceProgramme
+from ..redact import left_out
 from .xmltv_parser import ParsedChannel, fill_missing_stops, parse_file
 
 log = logging.getLogger(__name__)
@@ -72,6 +73,7 @@ class TooSlow(ValueError):
 
 # A server that keeps sending a little at a time never runs into the read timeout.
 DOWNLOAD_LIMIT_SECONDS = 30 * 60
+LEFT_OUT = "The password was left out of this address when the setup was exported. Edit the source to add it"
 NO_LISTINGS = "The guide has no current or upcoming listings"
 
 
@@ -233,6 +235,8 @@ def _refresh(source_id: int, download: bool, map_channels: Callable[[], int] | N
     try:
         if download:
             if kind == "url":
+                if left_out(location):
+                    raise ValueError(LEFT_OUT)
                 fetched = _download(location, tmp, ua, state if same and not force else {})
                 candidate = tmp if fetched is not None else cache
             else:

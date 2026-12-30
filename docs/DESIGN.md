@@ -1487,7 +1487,8 @@ To release: `git tag v0.2.0 && git push origin v0.2.0`.
 ## Security
 
 `guard.py` sees every request first. One that changes something is refused before its body is read when a
-browser sent it for another site (`Sec-Fetch-Site`, or `Origin` against `Host`), when it isn't logged in, or
+browser sent it for another site (no `X-EPG-Alligator` header, which only the app's own
+pages can send, and `Sec-Fetch-Site`, or `Origin` against `Host`, says so), when it isn't logged in, or
 when it's too big. `auth.require_user` still guards each route. A session's cookie names the session and a mark
 made from the username and password hash, so changing either ends all sessions; logged-out ones are listed in the
 `revoked_sessions` setting until their cookies run out. `redact.py` hides passwords in addresses, in all log lines
