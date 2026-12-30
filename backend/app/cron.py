@@ -82,6 +82,23 @@ def normalize(expr: str | None) -> str:
     return " ".join((expr or "").split())
 
 
+class _Trigger(CronTrigger):
+    """APScheduler's cron trigger, past the hour that repeats when the clocks go back. In the second
+    01:00 it gives that same 01:00 as the next run, for ever: the scheduler then spins on the one
+    job and runs nothing else."""
+
+    def get_next_fire_time(self, previous_fire_time, now):
+        nxt = super().get_next_fire_time(previous_fire_time, now)
+        if previous_fire_time is None or nxt is None:
+            return nxt
+        last = previous_fire_time.astimezone(timezone.utc)
+        for minute in range(1, 181):  # a schedule is in whole minutes, and no clock goes back further
+            if nxt is None or nxt.astimezone(timezone.utc) > last:
+                return nxt
+            nxt = super().get_next_fire_time(None, (last + timedelta(minutes=minute)).astimezone(self.timezone))
+        return nxt
+
+
 def trigger(expr: str | None, tz_name: str | None = None) -> CronTrigger:
     """The APScheduler trigger for a cron expression. Raises CronError."""
     expr = normalize(expr)
@@ -93,8 +110,8 @@ def trigger(expr: str | None, tz_name: str | None = None) -> CronTrigger:
     if dom not in ("*", "?") and dow not in ("*", "?"):
         raise CronError("Set the day of the month or the day of the week, not both")
     try:
-        return CronTrigger(minute=minute, hour=hour, day="*" if dom == "?" else dom, month=month,
-                           day_of_week=None if dow in ("*", "?") else _weekdays(dow), timezone=_tz(tz_name))
+        return _Trigger(minute=minute, hour=hour, day="*" if dom == "?" else dom, month=month,
+                        day_of_week=None if dow in ("*", "?") else _weekdays(dow), timezone=_tz(tz_name))
     except CronError:
         raise
     except ValueError as exc:

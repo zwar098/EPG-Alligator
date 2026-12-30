@@ -172,6 +172,9 @@ changed that it didn't see: a source saved after it read the sources (`ingest.sa
 the count the build noted) or settings and formats saved after it started
 (`request_build(changed=True)` against `pipeline.inputs()["settings_at"]`).
 
+The scheduler counts in UTC, since a local clock repeats an hour in autumn. APScheduler's own cron
+trigger gets stuck in that hour, so `cron.py` has one that goes on past it.
+
 The rebuild schedule (`build_cron`, `backend/app/cron.py`) is a five-part cron expression run in
 the guide's time zone (default `0 * * * *`, on the hour). Cron's meaning is kept where
 APScheduler's differs: days of the week count from Sunday (0 or 7) and are passed as names, and
@@ -231,7 +234,11 @@ team index knows as different teams count.
    Night Live" rerun comes numbered 2026 episode 1219, marked New and dated the day it airs. Its
    New flag goes, and the date becomes its first-aired date unless the source gives an earlier
    one (not a listing already a Repeat, Live or a Premiere). A news listing marked New is live, except taped news magazines (Nightline,
-   Dateline, 20/20, …). Games and events the sources give no flag at all: the same title on
+   Dateline, 20/20, …). So is one the source calls a repeat, or doesn't mark, that's on at the time in
+   its title ("News at 6PM"): Gracenote dates some newscasts with the day the program began
+   (`flags.news_on_time`; a channel's own clock comes from its other newscasts, `news_clock`).
+   Placeholders and ads lose Repeat, and a repeat dated the day it airs takes the source's
+   `<previously-shown>` date instead, or none, before TMDB is asked. Games and events the sources give no flag at all: the same title on
    another channel within 15 minutes marked Live (or New) lends it that (GSOC curling on
    Sportsnet Pacific); a game or event the source dates before the airing day is a Repeat (the
    ESPN replay check trusts such a date and leaves it alone: NFL Network's and Sportsnet 360's

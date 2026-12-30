@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -24,7 +24,14 @@ from .sources import ingest
 from .sources.ingest import Outcome, load_lock, refresh_source, reload_needed
 
 log = logging.getLogger(__name__)
-scheduler = BackgroundScheduler(job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 3600})
+# In UTC, as a local clock repeats an hour in autumn: a job due "now" would then be an hour late, and
+# one every 15 minutes would wait for an hour. The rebuild schedule has its own time zone (cron.py).
+scheduler = BackgroundScheduler(timezone=timezone.utc, job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 3600})
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
 
 def activity() -> list[dict]:
     """Running jobs, in the shape the dashboard used before the activity panel existed."""
@@ -98,7 +105,7 @@ def _schedule_retry(source_id: int) -> None:
         return  # the regular refresh comes first anyway
     log.info("Trying source %s again in %d min (failure %d in a row)", source_id, delay // 60, failures)
     scheduler.add_job(job_refresh_source, args=[source_id], id=job_id, replace_existing=True,
-                      next_run_time=datetime.now() + timedelta(seconds=delay))
+                      next_run_time=_now() + timedelta(seconds=delay))
 
 
 def job_daily_backup() -> None:
@@ -117,7 +124,7 @@ def job_daily_backup() -> None:
 def check_logos_soon() -> None:
     """Run the logo checks in a few seconds instead of at the next hour."""
     try:
-        scheduler.modify_job("logo-checks", next_run_time=datetime.now() + timedelta(seconds=3))
+        scheduler.modify_job("logo-checks", next_run_time=_now() + timedelta(seconds=3))
     except Exception:  # noqa: BLE001 - not scheduled (tests, or before start): the next start runs it
         pass
 
@@ -375,7 +382,7 @@ def job_sync_dispatcharr() -> None:
 
 
 def run_now(fn, *args, job_id: str | None = None) -> None:
-    scheduler.add_job(fn, args=args, id=job_id, replace_existing=bool(job_id), next_run_time=datetime.now())
+    scheduler.add_job(fn, args=args, id=job_id, replace_existing=bool(job_id), next_run_time=_now())
 
 
 # ------------------------------------------------------------------ the build queue
@@ -433,7 +440,7 @@ def _start_waiting() -> None:
     if not _waiting:
         log.info("Build waits for the source updates in progress")
         scheduler.add_job(_job_build_waited, id="build-waited", replace_existing=True,
-                          next_run_time=datetime.now() + timedelta(seconds=BUILD_WAIT_SECONDS))
+                          next_run_time=_now() + timedelta(seconds=BUILD_WAIT_SECONDS))
     _waiting = True
 
 
@@ -454,7 +461,7 @@ def _job_build_waited() -> None:
 
 def _schedule_build(delay: float) -> None:
     scheduler.add_job(_job_build_soon, id="build-soon", replace_existing=True,
-                      next_run_time=datetime.now() + timedelta(seconds=delay))
+                      next_run_time=_now() + timedelta(seconds=delay))
 
 
 def _job_build_soon() -> None:
@@ -498,7 +505,7 @@ def request_build(delay: float = 30, changed: bool = True) -> None:
 def request_reload(delay: int = 10) -> None:
     """Reload sources from cache soon (collapses repeated requests), then build."""
     scheduler.add_job(job_reload_sources, id="reload-sources", replace_existing=True,
-                      next_run_time=datetime.now() + timedelta(seconds=delay))
+                      next_run_time=_now() + timedelta(seconds=delay))
 
 
 # One-off jobs that wait a little so several requests collapse into one run.
@@ -531,7 +538,7 @@ def start_pending_now(job_id: str) -> bool:
     job = scheduler.get_job(job_id) if job_id in PENDING_LABELS else None
     if job is None:
         return False  # a build waiting for source updates waits: it would read half-saved sources
-    job.modify(next_run_time=datetime.now(job.next_run_time.tzinfo) if job.next_run_time else datetime.now())
+    job.modify(next_run_time=datetime.now(job.next_run_time.tzinfo) if job.next_run_time else _now())
     return True
 
 
@@ -556,21 +563,21 @@ def reschedule() -> None:
     for sid, hours, last in sources:
         interval = max(float(hours or 12), 0.25) * 3600
         due = (last or 0) + interval
-        first = datetime.now() + timedelta(seconds=max(5, due - now))
+        first = _now() + timedelta(seconds=max(5, due - now))
         scheduler.add_job(job_refresh_source, "interval", seconds=interval, args=[sid],
                           id=f"source-{sid}", next_run_time=first)
 
     scheduler.add_job(job_check_alerts, "interval", minutes=ALERT_CHECK_MINUTES, id="alerts-check")
     # Checked every few hours, saved once a day (backup.daily).
     scheduler.add_job(job_daily_backup, "interval", hours=3, id="daily-backup",
-                      next_run_time=datetime.now() + timedelta(minutes=2))
+                      next_run_time=_now() + timedelta(minutes=2))
     # iptv-org's logo list, for the Channels page's logo picker and filling in missing logos: looked
     # at every few hours, downloaded once a day (logos.refresh_iptv). The next build uses it.
     scheduler.add_job(job_iptv_logos, "interval", hours=4, id="iptv-logos",
-                      next_run_time=datetime.now() + timedelta(seconds=30))
+                      next_run_time=_now() + timedelta(seconds=30))
     # Each logo the channels could use, checked once (and weekly): does it load, is it readable.
     scheduler.add_job(job_check_logos, "interval", hours=1, id="logo-checks",
-                      next_run_time=datetime.now() + timedelta(seconds=90))
+                      next_run_time=_now() + timedelta(seconds=90))
     try:
         build_times = cron.trigger(values.get("build_cron") or cron.DEFAULT, values.get("timezone"))
     except cron.CronError as exc:  # saved before it was checked, or by hand: the default will do
@@ -580,7 +587,7 @@ def reschedule() -> None:
     if values.get("dispatcharr_url"):
         sync_minutes = max(int(values.get("dispatcharr_sync_minutes") or 60), 5)
         scheduler.add_job(job_sync_dispatcharr, "interval", minutes=sync_minutes, id="dispatcharr-sync",
-                          next_run_time=datetime.now() + timedelta(seconds=10))
+                          next_run_time=_now() + timedelta(seconds=10))
 
 
 def start() -> None:
@@ -591,7 +598,7 @@ def start() -> None:
     with session_scope() as s:
         if settings_store.get(s, "setup_complete"):
             for sid in interrupted:
-                scheduler.modify_job(f"source-{sid}", next_run_time=datetime.now() + timedelta(seconds=5))
+                scheduler.modify_job(f"source-{sid}", next_run_time=_now() + timedelta(seconds=5))
             request_build(delay=20, changed=False)  # waits for sources due now
 
 

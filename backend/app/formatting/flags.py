@@ -18,6 +18,13 @@ on listings already merged and typed.
   2019; …" (Gracenote's way of saying an episode is a rerun) is a repeat from that date, even when
   the sources call it New and date it today: NBC's 10 PM "Saturday Night Live" rerun comes with a
   new date-numbered episode (2026 episode 1219) that Gracenote marks New.
+- **The day of the repeat** (`own_day`): some sources date a repeat with the day it airs. That isn't
+  when it first aired, so the source's date for an earlier showing is used, or none (before TMDB, which may know the real one).
+- **Nothing to repeat** (`nothing_to_repeat`): "To Be Announced" and paid programming aren't repeats.
+- **Newscasts on time** (`news_on_time`): a source may date a newscast with the day the program began
+  and so call every edition a repeat. "News at 6PM" on at 6 PM is live. The channel's own clock is
+  worked out from its other newscasts (`news_clock`): a San Francisco station's are 3 hours later
+  in a guide in New York's time.
 - **Live news** (`live_news`): a news listing marked New is live (local newscasts, morning and
   evening news), except taped news magazines (Nightline, Dateline, 20/20, …).
 
@@ -36,7 +43,8 @@ Games and events (not shows), when the sources give no flag:
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 
 from .sports import parse_sports
 from .sportsort import ARCHIVE, air_date_fits
@@ -251,6 +259,98 @@ def live_news(d: dict, type_id: str | None, taped: re.Pattern | None = TAPED_NEW
     if taped and taped.search(d.get("title") or ""):
         return None
     return {**d, "is_live": True}, ["is_live"]
+
+
+def own_day(d: dict, local_day: str) -> tuple[dict, list[str]] | None:
+    """A repeat without the date it airs as its first-aired date: with the earlier showing's date the
+    source gives instead (`<previously-shown start>`), or none."""
+    shown = d.get("previously_shown_date")
+    if not d.get("previously_shown") or d.get("original_air_date") != local_day or shown and shown >= local_day:
+        return None
+    if shown:
+        out, changed = {**d, "original_air_date": shown}, ["original_air_date"]
+        if str(d.get("year")) == local_day[:4] != shown[:4]:
+            out["year"] = int(shown[:4])
+            changed.append("year")
+        return out, changed
+    out = {k: v for k, v in d.items() if k != "original_air_date"}
+    changed = ["original_air_date"]
+    if str(out.get("year")) == local_day[:4]:
+        del out["year"]
+        changed.append("year")
+    return out, changed
+
+
+def nothing_to_repeat(d: dict) -> tuple[dict, list[str]] | None:
+    """A placeholder or an ad without Repeat and its dates."""
+    if not d.get("previously_shown"):
+        return None
+    gone = [f for f in ("previously_shown", "previously_shown_date", "original_air_date", "year") if d.get(f)]
+    return {k: v for k, v in d.items() if k not in gone}, gone
+
+
+_HOURS = {w: i for i, w in enumerate(("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                                      "eleven", "twelve"), 1)}
+_HOUR = r"(?P<h>\d{1,2}|" + "|".join(_HOURS) + r")(?::(?P<m>[0-5]\d))?"
+_CLOCKS = (
+    re.compile(rf"\b{_HOUR}\s*(?P<half>[ap])\.?(?:m\b\.?|\b)", re.I),  # "6PM", "6:30 p.m.", "5a"
+    re.compile(rf"\b{_HOUR}\s+o[’']?clock\b", re.I),
+    re.compile(rf"(?:\bat|@)\s+{_HOUR}(?![\d:])\b", re.I),
+)
+ON_TIME = 10  # minutes a newscast may start from the time in its title
+
+
+def title_clock(title: str | None) -> tuple[int, bool] | None:
+    """The time of day a title names, in minutes, and whether it says which half of the day:
+    "News at 6:30PM" -> (1110, True), "The Ten O'Clock News" -> (600, False)."""
+    if re.search(r"\b(?:noon|midday)\b", title or "", re.I):
+        return 720, True
+    for rx in _CLOCKS:
+        if m := rx.search(title or ""):
+            h = _HOURS.get(m["h"].lower()) or int(m["h"])
+            if not 1 <= h <= 12:
+                continue
+            half = m.groupdict().get("half")
+            return h % 12 * 60 + int(m["m"] or 0) + (720 if (half or "").lower() == "p" else 0), bool(half)
+    return None
+
+
+def news_clock(newscasts: Iterable[tuple[str | None, int]]) -> int:
+    """How many minutes a channel's own clock is behind the guide's, from its new newscasts (title,
+    the guide's time of day in minutes): 180 for a San Francisco station in New York's time. 0 when
+    they don't say."""
+    votes: Counter = Counter()
+    for title, at in newscasts:
+        if clock := title_clock(title):
+            apart = (at - clock[0]) % 720
+            hours = round(apart / 60) * 60
+            if abs(apart - hours) <= ON_TIME:
+                votes[hours % 720] += 1
+    if not votes:
+        return 0
+    best, n = votes.most_common(1)[0]
+    if n * 2 <= sum(votes.values()):
+        return 0
+    return best - 720 if best > 360 else best
+
+
+def news_on_time(d: dict, type_id: str | None, at: int, behind: int = 0,
+                 taped: re.Pattern | None = TAPED_NEWS) -> tuple[dict, list[str]] | None:
+    """A newscast that isn't marked New, on at the time its title names, marked Live and New. `at`:
+    the guide's time of day in minutes; `behind`: the channel's `news_clock`."""
+    if type_id != "news" or any(d.get(f) for f in ("is_new", "is_live", "is_premiere")):
+        return None
+    title = d.get("title") or ""
+    clock = title_clock(title)
+    if not clock or re.search(r"\bbest of\b", title, re.I) or taped and taped.search(title):
+        return None
+    around = 1440 if clock[1] else 720
+    apart = (at - behind - clock[0]) % around
+    if min(apart, around - apart) > ON_TIME:
+        return None
+    # The date it came with is when the program began, or an earlier edition's.
+    gone = [f for f in ("previously_shown", "previously_shown_date", "original_air_date", "year") if d.get(f)]
+    return {**{k: v for k, v in d.items() if k not in gone}, "is_live": True, "is_new": True}, ["is_live", "is_new", *gone]
 
 
 # ------------------------------------------------------------------ games and events

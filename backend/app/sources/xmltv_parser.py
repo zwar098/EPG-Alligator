@@ -31,11 +31,20 @@ from pathlib import Path
 
 from lxml import etree
 
-_TIME_RE = re.compile(r"^\s*(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?\s*([+-]\d{2}:?\d{2}|[A-Z]{1,4})?\s*$")
+_TIME_RE = re.compile(r"^\s*(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?\s*([+-]\d{2}:?\d{2}|[A-Za-z]{1,5})?\s*$")
+# Zones by name, which XMLTV allows ("20260405180000 EST"): minutes from UTC. Where a name is used in
+# several countries, the one guides are likeliest to mean. An unknown name counts as UTC.
+_ZONES = {
+    "UTC": 0, "GMT": 0, "Z": 0, "WET": 0, "WEST": 60, "BST": 60, "IST": 330, "CET": 60, "CEST": 120, "MET": 60,
+    "MEST": 120, "EET": 120, "EEST": 180, "MSK": 180, "SAST": 120, "JST": 540, "KST": 540, "HKT": 480, "SGT": 480,
+    "NST": -210, "NDT": -150, "AST": -240, "ADT": -180, "EST": -300, "EDT": -240, "CST": -360, "CDT": -300,
+    "MST": -420, "MDT": -360, "PST": -480, "PDT": -420, "AKST": -540, "AKDT": -480, "HST": -600,
+    "AWST": 480, "ACST": 570, "ACDT": 630, "AEST": 600, "AEDT": 660, "NZST": 720, "NZDT": 780,
+}
 
 
 def parse_xmltv_time(value: str | None, offset_minutes: int = 0) -> int | None:
-    """'20261203193000 +0100' -> UTC epoch seconds. Missing zone = UTC."""
+    """'20261203193000 +0100' or '… CET' -> UTC epoch seconds. Missing or unknown zone = UTC."""
     if not value:
         return None
     m = _TIME_RE.match(value)
@@ -53,6 +62,8 @@ def parse_xmltv_time(value: str | None, offset_minutes: int = 0) -> int | None:
         tz = tz.replace(":", "")
         sign = 1 if tz[0] == "+" else -1
         dt -= sign * timedelta(hours=int(tz[1:3]), minutes=int(tz[3:5]))
+    elif tz:
+        dt -= timedelta(minutes=_ZONES.get(tz.upper(), 0))
     dt -= timedelta(minutes=offset_minutes)
     return int(dt.timestamp())
 

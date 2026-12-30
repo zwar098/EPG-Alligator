@@ -40,8 +40,8 @@ GROUPS = (
            "guess_news_title")),
     Group("tmdb", "TMDB", "Shows and films are looked up on The Movie Database.", ("tmdb_split", "tmdb_fill")),
     Group("flags", "New, Live, Premiere and Repeat", "Flags and dates, beyond what the sources say.",
-          ("previous_showing", "same_episode", "aired_live", "desc_dated", "first_aired", "live_news", "simulcast",
-           "dated_game", "aired_earlier", "classic")),
+          ("previous_showing", "repeat_date", "same_episode", "placeholder_repeat", "timed_news", "aired_live",
+           "desc_dated", "first_aired", "live_news", "simulcast", "dated_game", "aired_earlier", "classic")),
     Group("formatting", "Names, artwork and formats", "Each listing gets a content type and is written with its format.",
           ("ranks", "sorted", "read_game", "event_note", "template", "sponsors", "art", "format_category", "hidden",
            "live_replaces_new", "old_film", "premiere_replaces_new")),
@@ -56,13 +56,16 @@ SWITCHES = {
 OFF = {
     "same_event": "These listings go without their teams, so they may not be treated as games.",
     "college_league": "These listings go without a league, so they may not be treated as games.",
-    "espn_teams": "These games stay “Teams TBA”, unless another source or an earlier airing names the teams.",
+    "espn_teams": "These games stay “Teams TBA” or without teams, unless another source or an earlier airing names them.",
     "espn_encore": "These repeats stay “Teams TBA”.",
     "espn_live": "These listings keep the flags their source gives.",
     "espn_replay": "These listings keep the flags and date their source gives.",
     "espn_joined": "These listings keep the flags their source gives.",
     "live_title": "These listings keep the flags their source gives.",
     "previous_showing": "The source's date is trusted, even when it's only an earlier showing's.",
+    "repeat_date": "These repeats say they first aired that day.",
+    "placeholder_repeat": "These listings keep the Repeat and date their source gives.",
+    "timed_news": "These newscasts keep the flags their source gives.",
     "same_episode": "Missing details stay empty.",
     "aired_live": "These listings stay New. Newscasts among them then count as new, so they're marked Live.",
     "desc_dated": "These listings keep the flags and date their source gives.",
@@ -384,6 +387,8 @@ def explain(values: dict) -> dict[str, dict]:
             "The network counts only when ESPN names one. If the listing names a round, the game must be in it.",
             f"If several games fit, the closest must be at least {_time(tba.CLEAR_LEAD)} closer than the next. Otherwise "
             "nothing changes.",
+            "A live listing with only a league for a title, such as “College Basketball”, and no subtitle is filled in too, "
+            "but only when ESPN names the channel's network for the game.",
         ],),
         "espn_encore": ([
             f"Looks at the same channel's TBA games of the last {encores.MEMORY_DAYS} days with the same wording.",
@@ -455,6 +460,21 @@ def explain(values: dict) -> dict[str, dict]:
             "earlier, non-live showing of the same show or game that doesn't give that date itself.",
             "When most dates of a show of old games (“Darts Gold”) are clearly its episodes', none of them are used.",
             "The earliest date another showing gives is used instead. This decides when a game was played, and whether it's a classic.",
+        ],),
+        "repeat_date": ([
+            "Some sources date a repeat with the day it airs. The date they give for an earlier showing is used instead. "
+            "Without one the date is dropped, so TMDB can fill it in if it's on.",
+            "Not for sports, where a game can be replayed the day it was played.",
+        ],),
+        "placeholder_repeat": ([
+            "For “To Be Announced” and similar titles, and for paid programming. The date goes too.",
+        ],),
+        "timed_news": ([
+            "Some sources call every edition of a newscast a repeat, since the program began long ago.",
+            f"For listings in the News type that no source marks New, Live or Premiere, on within {flags.ON_TIME} minutes of the "
+            "time in their title: “News at 6PM”, “News at Noon”, “The Ten O'Clock News”.",
+            "It becomes Live and New, and Repeat and its date come off. “Best of” and the taped shows are left alone.",
+            "For a channel from another time zone, the difference is worked out from its newscasts that are marked New.",
         ],),
         "same_episode": ([
             "Matches the Gracenote episode id, or the title with the season and episode, or the title and subtitle.",

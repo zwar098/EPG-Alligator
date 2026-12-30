@@ -4,7 +4,8 @@ Guide sources list a playoff game before its teams are known ("College Football:
 "MLS Soccer: TBA at FC Dallas") and rarely update it. ESPN does once the earlier games are
 played. A listing is matched to an ESPN game by league, start time, network and any team it
 already names; when exactly one game fits, the TBA part of the text is replaced with the
-teams. When more than one could fit (seven NFL games at 1 PM), nothing is guessed.
+teams. A live listing of just a league ("College Basketball") gets its teams the same way, when
+ESPN names the channel's network. When more than one could fit (seven NFL games at 1 PM), nothing is guessed.
 """
 
 from __future__ import annotations
@@ -30,6 +31,11 @@ _CONNECTOR = r"(?:at|@|vs\.?|v\.?|versus)"
 TBA_MATCHUP = re.compile(
     rf"\bTeams?\s+{_TBA}\b|\b{_TBA}\s+{_CONNECTOR}\s+\S|\S\s+{_CONNECTOR}\s+{_TBA}\b", re.I
 )
+# A live listing that names only the league ("College Basketball", described as "Men's college
+# basketball action"): filled in only when ESPN has the game on that very network.
+UNNAMED = re.compile(
+    r"(?:(?:Men|Women)[’']s )?College (?:Basketball|Football|Hockey|Baseball|Softball|Soccer|Volleyball|Lacrosse)"
+    r"|(?:NFL(?: Football)?|W?NBA(?: Basketball)?|NHL(?: Hockey)?|MLB(?: Baseball)?|MLS(?: Soccer)?|NWSL(?: Soccer)?)", re.I)
 _SPLIT = re.compile(rf"^(?P<a>.+?)\s+(?P<c>{_CONNECTOR})\s+(?P<b>.+)$", re.I)
 _SEPARATORS = (": ", " - ", " – ", " | ")
 
@@ -139,6 +145,13 @@ def _tba_spot(d: dict) -> tuple[str, str, str] | None:
     return None
 
 
+def _unnamed_spot(d: dict) -> tuple[str, str, str] | None:
+    """Where the teams go in a live listing of just a league (UNNAMED)."""
+    if d.get("is_live") and not d.get("sub_title") and UNNAMED.fullmatch((d.get("title") or "").strip()):
+        return "sub_title", "", ""
+    return None
+
+
 def known_side(segment: str) -> tuple[str | None, str | None]:
     """The team a half-known matchup names and its side: ("FC Dallas", "home") for "TBA at FC
     Dallas", ("Columbus Crew", "away") for "Columbus Crew at TBA". "X vs. TBA" lists home first."""
@@ -221,7 +234,7 @@ class TbaFiller:
         """The scoreboard days (path, params, day) that `fill` would read for these listings."""
         jobs = set()
         for d, start, _stop in listings:
-            if not _tba_spot(d):
+            if not (_tba_spot(d) or _unnamed_spot(d)):
                 continue
             text = " | ".join(x for x in (d.get("title"), d.get("sub_title"), *(d.get("categories") or [])) if x)
             league = detect_league(text)
@@ -233,15 +246,18 @@ class TbaFiller:
     def fill(self, d: dict, start: int, stop: int, channel: str) -> tuple[dict, str] | None:
         """A copy of `d` with the teams filled in and the field that changed, or None."""
         self.last_reason = None
-        spot = _tba_spot(d)
+        spot = _tba_spot(d) or _unnamed_spot(d)
         if not spot:
+            return None
+        unnamed = not spot[2]
+        if unnamed and not channel_networks(channel):
             return None
         text = " | ".join(x for x in (d.get("title"), d.get("sub_title"), *(d.get("categories") or [])) if x)
         league = detect_league(text)
         targets = espn.targets_for(text, league[0] if league else None)
         if not targets:
             return None
-        self.checked += 1
+        self.checked += not unnamed
         fld, prefix, segment = spot
         known, connector = _known_team(segment)
 
@@ -254,13 +270,15 @@ class TbaFiller:
                 reached = reached or got is not None
                 events.extend(got or [])
         if not reached:
-            self.last_reason = "espn_down"
+            self.last_reason = None if unnamed else "espn_down"
             return None
+        if unnamed:
+            events = [e for e in events if e.networks and channel_networks(channel) & e.networks]
         round_ = playoff_round(" | ".join(x for x in (d.get("title"), d.get("sub_title")) if x))
         event = pick_event(events, start, stop, channel_networks(channel), known, round_, self.window)
         if event is None or event.home.tbd or event.away.tbd:
             near = any(abs(e.start - start) <= self.window for e in events)
-            self.last_reason = "unsure" if near else "no_game"
+            self.last_reason = None if unnamed else "unsure" if near else "no_game"  # not a "TBA" listing
             return None
 
         home, away = event.home.label(event.path), event.away.label(event.path)

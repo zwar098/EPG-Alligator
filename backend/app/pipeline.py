@@ -122,6 +122,8 @@ FLAG_REASONS = {
     "live_news": "a new newscast", "live_title": "the title says Live",
     "simulcast": "the same broadcast on another channel", "dated_game": "the source dates it before this day",
     "aired_earlier": "the game aired earlier", "classic": "a classic",
+    "timed_news": "a newscast at its own time",
+    "placeholder_repeat": "nothing to repeat",
 }
 
 
@@ -442,6 +444,11 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
     for ch, number, merged in merged_all:
         for mp in sorted(merged, key=lambda m: m.start):  # encores look back at earlier airings
             data, prov = mp.data, mp.provenance
+            if uses("repeat_date", data) and (dated := flags.own_day(data, local_day(mp.start))) and \
+                    formatter.classify(with_aligned(data), mp.start, mp.stop)["id"] not in sportsort.SPORTS_TYPES:
+                # Not a game: one replayed the same evening was played that day.
+                history.record(mp.steps, "repeat_date", data, dated[0])
+                data = dated[0]
             check = {}  # why ESPN changed nothing, for the ESPN page
             filled = tba.fill(data, mp.start, mp.stop, ch.name) if tba else None
             if filled and uses("espn_teams", data):
@@ -566,7 +573,16 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         {i: got for i, got in found.items() if not fixes.skips(ready[i][3], rule)}
         for rule, found in (("simulcast", simulcasts), ("aired_earlier", reaired), ("same_episode", shared),
                             ("aired_live", replayed)))
-    flagged = {"shared": len(shared), "replays": len(replayed), "repeats": 0, "live news": 0,
+    def minutes(ts: int) -> int:
+        t = datetime.fromtimestamp(ts, tz)
+        return t.hour * 60 + t.minute
+
+    newscasts: dict[int, list[tuple[str | None, int]]] = defaultdict(list)
+    for (ch, _, mp, data, _), t in zip(ready, types):
+        if t == "news" and data.get("is_new"):
+            newscasts[ch.id].append((data.get("title"), minutes(mp.start)))
+    behind = {cid: flags.news_clock(found) for cid, found in newscasts.items()}
+    flagged = {"on time": 0, "shared": len(shared), "replays": len(replayed), "repeats": 0, "live news": 0,
                "simulcasts": len(simulcasts), "dated games": 0, "re-aired games": 0, "classics": 0,
                "live titles": 0}
 
@@ -583,6 +599,14 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         if i in shared:
             data = flag(i, "same_episode", shared[i], why)
             aired = data.get("original_air_date")
+        if uses("placeholder_repeat", data) and (guessing.is_placeholder(data.get("title")) or formatter.is_ad(data)) \
+                and (got := flags.nothing_to_repeat(data)):
+            data = flag(i, "placeholder_repeat", got, why)
+            aired = None
+        if i not in replayed and uses("timed_news", data) and (got := flags.news_on_time(
+                data, types[i], minutes(mp.start), behind.get(ch.id, 0), choices.taped)):
+            data = flag(i, "timed_news", got, why)
+            flagged["on time"] += 1
         if i in replayed:  # not New, and not flagged Repeat either
             data = flag(i, "aired_live", replayed[i], why)
         elif uses("desc_dated", data) and (got := flags.dated_in_desc(data, day)):
@@ -614,10 +638,10 @@ def make(values: dict, window: tuple[int, int], warnings: list[str], trial: bool
         if why:
             ready[i] = (ch, number, mp, data, {**prov, **why})
     log.info("Flags: %d listings filled from the same episode elsewhere, %d replays of a live show, "
-             "%d repeats by date, %d live newscasts; games and events: %d from the same broadcast "
+             "%d repeats by date, %d live newscasts and %d more by their time; games and events: %d from the same broadcast "
              "elsewhere, %d dated before today, %d aired earlier, %d classics, %d more live from their titles; "
              "%d air dates that were a previous showing's",
-             flagged["shared"], flagged["replays"], flagged["repeats"], flagged["live news"],
+             flagged["shared"], flagged["replays"], flagged["repeats"], flagged["live news"], flagged["on time"],
              flagged["simulcasts"], flagged["dated games"], flagged["re-aired games"], flagged["classics"],
              flagged["live titles"], len(echoes))
 

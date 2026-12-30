@@ -11,6 +11,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - Setup: sources can be reordered, edited, deleted and tried again on the Sources step, and one that fails says why.
 - "Check address" beside this app's address, in setup and in Settings › Dispatcharr, says whether the address leads to
   this app and offers one that does.
+- Local newscasts a source calls repeats are marked Live when they're on at the time in their title, such as "News at
+  6PM". It works for stations in other time zones too.
+- A live game listed only as "College Basketball" and the like gets its teams from ESPN, when exactly one game is on that
+  network at that time.
 
 ### Changed
 
@@ -26,6 +30,11 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Fixed
 
+- Rebuilds and updates no longer stop when the clocks go back in autumn. The rebuild schedule got stuck in the hour
+  that happens twice, until a restart.
+- Evening repeats no longer say they first aired that day. They show the real date when the source gives one.
+- "To Be Announced" and paid programming are no longer marked as repeats.
+- Sources that write times with a zone's name, such as "EST", are read in that zone instead of UTC.
 - A source whose new guide has no current listings no longer replaces a good copy. It counts as failing, and the last
   copy stays in use while it still has listings.
 - A source being downloaded when the app restarted no longer stays on "Fetching". It's downloaded again at once.
