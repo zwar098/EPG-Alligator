@@ -181,7 +181,10 @@ def full_name_in(name: str, league: str | None = None, sport: str | None = None)
     league not indexed, any league of its sport; and those too when its own league has no such
     team, for a relegated club in a retro game): "Spurs" in the Premier League is Tottenham
     Hotspur, not the San Antonio Spurs. A name with initials ("W. Bremen") matches the one team
-    in those leagues whose words it abbreviates. None when unknown or still ambiguous."""
+    in those leagues whose words it abbreviates. None when unknown or still ambiguous, and for college
+    games: "Liberty" there isn't the New York Liberty."""
+    if (league or "").startswith("ncaa"):
+        return None  # no college leagues are indexed, only professional ones of the same sport
     if _index is None:
         _load()
     codes = _codes(league, sport)

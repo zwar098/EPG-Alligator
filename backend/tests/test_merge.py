@@ -147,3 +147,17 @@ def test_a_tba_listing_keeps_the_other_sources_wording():
                                      "sub_title": None, "source": 2}]
     plain = merge_channel([[p(1, 0, 0, 2, "News")], [p(2, 1, 0, 2, "News")]], MergeOptions())
     assert "_alts" not in plain[0].data
+
+
+def test_live_from_one_source_and_repeat_from_another():
+    live, again = {"is_live": True}, {"previously_shown": True, "previously_shown_date": "2026-12-31"}
+
+    def marks(first, second, **opts):
+        out = merge_channel([[p(1, 0, 0, 1, "Ref Watch", **first)], [p(2, 1, 0, 1, "Ref Watch", **second)]], MergeOptions(**opts))
+        return {k for k in ("is_live", "is_new", "previously_shown", "previously_shown_date") if out[0].data.get(k)}
+
+    assert marks(again, live) == {"previously_shown", "previously_shown_date"}
+    assert marks(live, again) == {"is_live"}
+    assert marks(live, again, flag_strategy="priority") == {"is_live"}
+    assert marks({**live, **again}, {}) == {"previously_shown", "previously_shown_date"}
+    assert marks(again, {**live, "is_new": True}) == {"is_live", "is_new"}  # New from any source means it's no repeat

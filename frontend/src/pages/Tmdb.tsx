@@ -40,8 +40,9 @@ export default function Tmdb() {
       (!type || t.types.includes(type)) &&
       (!q || `${t.title} ${t.tmdb_name ?? ""}`.toLowerCase().includes(q.toLowerCase())),
   );
+  const ready = !!titles.data; // until then there's nothing to count
   const count = (f: Filter) =>
-    all.filter((t) => (f === "all" ? true : f === "pinned" ? t.pinned : f === "not_found" ? t.status === "not_found" || t.status === "skipped" : t.status === f)).length;
+    !ready ? "–" : all.filter((t) => (f === "all" ? true : f === "pinned" ? t.pinned : f === "not_found" ? t.status === "not_found" || t.status === "skipped" : t.status === f)).length;
 
   const pin = (t: TmdbTitle, body: Record<string, unknown>) =>
     action.run(async () => {

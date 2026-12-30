@@ -313,6 +313,13 @@ def _resolve(entry: _Entry, contributors: list[Prog], opts: MergeOptions) -> tup
             data[f], prov[f] = True, contributors[0].source_id
 
     repeat = next((c for c in contributors if c.data.get("previously_shown")), None)
+    if repeat and data.get("is_live") and not data.get("is_new"):
+        # One source's Live against another's Repeat: the better source's word, or Repeat when it says both.
+        ranks = [c.source_id for c in contributors]
+        if ranks.index(repeat.source_id) <= ranks.index(prov["is_live"]):
+            del data["is_live"], prov["is_live"]
+        else:
+            repeat = None
     if repeat and not data.get("is_new"):
         data["previously_shown"], prov["previously_shown"] = True, repeat.source_id
     else:

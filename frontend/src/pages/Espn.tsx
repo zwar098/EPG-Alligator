@@ -88,7 +88,8 @@ export default function Espn() {
     return out;
   }, [shown, group]);
 
-  const count = (f: Filter) => all.filter((l) => matches(l, f)).length;
+  const ready = !!data.data; // until then there's nothing to count
+  const count = (f: Filter) => (ready ? all.filter((l) => matches(l, f)).length : "–");
   const replays = all.filter((l) => l.kind === "replay");
   const games = new Set(replays.map((l) => l.game?.id).filter(Boolean)).size;
   const encores = all.filter((l) => l.kind === "encore").length;
@@ -121,9 +122,9 @@ export default function Espn() {
         </div>
         <div className="card">
           <span className="card-label">Replays marked</span>
-          <span className="card-value">{replays.length}</span>
+          <span className="card-value">{ready ? replays.length : "–"}</span>
           <span className="muted small">
-            listings ESPN identified as replays, from {games} game{games === 1 ? "" : "s"}
+            listings ESPN identified as replays{ready && `, from ${games} game${games === 1 ? "" : "s"}`}
           </span>
         </div>
         <div className="card">
@@ -216,7 +217,7 @@ export default function Espn() {
         </table>
         {data.data && rows.length === 0 && (
           <p className="muted" style={{ padding: 12 }}>
-            {all.length === 0 ? "Nothing from ESPN yet. Listings appear here after a guide build with ESPN lookups turned on." : "No listings match."}
+            {!ready ? (data.error ? "" : "Loading…") : all.length === 0 ? "Nothing from ESPN yet. Listings appear here after a guide build with ESPN lookups turned on." : "No listings match."}
           </p>
         )}
         {rows.length > limit && (

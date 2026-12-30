@@ -212,7 +212,8 @@ team index knows as different teams count.
 3. Every slot is enriched field by field from the matching programme in each other
    source. A field comes from the first source in rank order that has it. The
    description can instead be the longest one. Categories are combined from all sources.
-   New, Live and Premiere are set if any source sets them, or only from the top source.
+   New, Live and Premiere are set if any source sets them, or only from the top source. Live from one
+   source and Repeat from another: the better source decides (Repeat if it says both).
    Sources mark a film's first showing on a channel as a premiere (TNT's first "Remember the
    Titans", from 2000), so a film keeps Premiere only when released within "Films count as new
    for" years of its showing (default 1: this year or last). Films with no year keep it.

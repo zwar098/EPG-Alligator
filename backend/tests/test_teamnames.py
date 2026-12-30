@@ -32,6 +32,14 @@ def test_full_names_in_the_listings_league():
     assert teamindex.full_name_in("Bournemouth", "epl") == "AFC Bournemouth"  # ESPN's name as it is
 
 
+def test_a_college_never_gets_a_professional_name():
+    teamindex.set_index({"wnba": [["New York Liberty", "Liberty"]], "usa.nwsl": [["North Carolina Courage", "North Carolina"]]})
+    for name, league, sport in (("Liberty", "ncaam", "Basketball"), ("North Carolina", "ncaaws", "Soccer")):
+        assert TeamNames().full(name, league, sport) is None
+        assert TeamNames(f"{name} = {name} State").full(name, league, sport) == f"{name} State"  # the user's own list counts
+    assert TeamNames().full("Liberty", "wnba", "Basketball") == "New York Liberty"
+
+
 def test_a_team_not_in_its_league_now():
     # "PL Greatest: Bolton v M'boro 2003": a club since relegated is in another league of its sport.
     assert teamindex.full_name_in("Frankfurt", "epl", "Soccer") == "Eintracht Frankfurt"

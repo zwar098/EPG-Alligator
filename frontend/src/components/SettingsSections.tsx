@@ -237,7 +237,7 @@ export function MergeSettings({ s, set, advanced }: Props) {
             <option value="longest">The longest one from any matching source</option>
           </select>
         </Field>
-        <Field label="When to mark New, Live or Premiere">
+        <Field label="When to mark New, Live or Premiere" hint="When one source says Live and another says Repeat, the higher-priority source decides.">
           <select value={s.flag_strategy} onChange={(e) => set({ flag_strategy: e.target.value as Settings["flag_strategy"] })}>
             <option value="any">Set when any matching source sets it</option>
             <option value="priority">Only from the top matching source</option>

@@ -49,6 +49,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - Channels can be opened with the keyboard, and so can setup's earlier steps. In a pop-up window, Tab stays in the window.
 - On a phone, choosing a channel scrolls to its sources, and setup's Merging step and TMDB's
   match window fit the screen.
+- College teams no longer get a professional team's name: "Delaware at Liberty" became "Delaware at New York Liberty".
+- A listing is no longer marked both Live and Repeat when two sources disagree. The higher-priority source decides.
+- The ESPN and TMDB pages no longer show zeros while they load.
 - White text on blue buttons and Live tags is easier to read.
 - Rebuilds and updates no longer stop when the clocks go back in autumn. The rebuild schedule got stuck in the hour
   that happens twice, until a restart.
