@@ -359,6 +359,7 @@ def _gunzip_pieces(f) -> Iterator[bytes]:
     lock, which the scanner holds through long searches). Several gzip members follow on."""
     d = zlib.decompressobj(31)
     pending = b""
+    size = 0
     while True:
         if not pending:
             pending = f.read(4 << 20)
@@ -373,6 +374,9 @@ def _gunzip_pieces(f) -> Iterator[bytes]:
             d = zlib.decompressobj(31)
         out = d.decompress(pending, CHUNK)
         pending = d.unconsumed_tail or d.unused_data
+        size += len(out)
+        if size > MAX_UNPACKED:
+            raise ValueError(f"{NOT_A_GUIDE}it unpacks to more than {MAX_UNPACKED >> 30} GB")
         if out:
             yield out
 
@@ -406,6 +410,35 @@ class _Replay:
         else:
             out, self.head = self.head[:n], self.head[n:]
         return out
+
+
+MAX_UNPACKED = 8 << 30  # the biggest guides unpack to about 1 GB
+MAX_GAP = 64 << 20  # between the end of one channel or programme and the next
+MAX_CHANNELS = 200_000
+NOT_A_GUIDE = "The file isn't a usable guide: "
+
+
+class _Limited:
+    """A stream for lxml, which keeps in memory whatever isn't a finished channel or programme:
+    stops when there's too much of it. `seen()` is called for each finished one."""
+
+    def __init__(self, f):
+        self.f = f
+        self.since = 0
+
+    def seen(self) -> None:
+        self.since = 0
+
+    def read(self, n: int = -1) -> bytes:
+        data = self.f.read(n)
+        self.since += len(data)
+        _check_gap(self.since)
+        return data
+
+
+def _check_gap(size: int) -> None:
+    if size > MAX_GAP:
+        raise ValueError(f"{NOT_A_GUIDE}it goes on for over {MAX_GAP >> 20} MB without a channel or programme")
 
 
 CHUNK = 8 << 20  # how much of a file the byte scanner looks at at a time
@@ -464,6 +497,8 @@ class _Reading:
             return
         if self.told and self.on_channels is not None:
             self.result.late_channels = True
+        if len(self.result.channels) >= MAX_CHANNELS:
+            raise ValueError(f"{NOT_A_GUIDE}it lists more than {MAX_CHANNELS:,} channels")
         names = [t for t in (_text(d) for d in el.iterfind("display-name")) if t]
         icon = el.find("icon")
         self.result.channels.append(
@@ -529,6 +564,7 @@ def parse_file(
         root = _root_tag(head)
         while root is None and (more := reader.read(CHUNK)):  # a long prolog (comments, DOCTYPE)
             head += more
+            _check_gap(len(head))
             root = _root_tag(head)
         if root is None:
             raise ValueError("File is empty or not XML")
@@ -591,6 +627,7 @@ def _scan(reader, head: bytes, reading: _Reading, progress: Callable[[], None]) 
             if cut < 0:
                 data = reader.read(CHUNK)
                 buf += data
+                _check_gap(len(buf))
                 continue
             cut = buf.index(b">", cut) + 1
             chunk, buf = buf[:cut], buf[cut:]
@@ -642,9 +679,11 @@ def _scan(reader, head: bytes, reading: _Reading, progress: Callable[[], None]) 
 def _parse_tree(stream, reading: _Reading, progress: Callable[[], None]) -> None:
     """lxml reading every programme: for files the byte scanner can't search (not UTF-8)."""
     result = reading.result
+    stream = _Limited(stream)
     ctx = etree.iterparse(stream, events=("end",), tag=("channel", "programme"), recover=True, huge_tree=True,
                           resolve_entities=False, no_network=True)
     for _, el in ctx:
+        stream.seen()
         if el.tag == "programme":
             reading.channels_done()
             result.programmes += 1

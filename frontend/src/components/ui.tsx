@@ -1,4 +1,4 @@
-import { Fragment, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 
@@ -331,9 +331,29 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  // The keyboard goes into the window, unless a box in it already asked for it, and back to where
+  // it was once the window closes.
+  const [from] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    if (!box.current?.contains(document.activeElement)) box.current?.focus();
+    return () => from?.focus?.();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const stayInside = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const el = box.current;
+    if (e.key !== "Tab" || !el?.contains(e.target as Node)) return; // a window opened over this one
+    const all = [...el.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]")].filter(
+      (x) => x.tabIndex >= 0 && !x.matches(":disabled") && (x.checkVisibility?.() ?? x.getClientRects().length > 0), // not in a closed <details>
+    );
+    const at = document.activeElement;
+    const end = e.shiftKey ? all[0] : all[all.length - 1];
+    if (all.length && at !== end && !(e.shiftKey && at === el)) return;
+    e.preventDefault();
+    (e.shiftKey ? all[all.length - 1] : all[0])?.focus();
+  };
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex={-1} onKeyDown={stayInside} className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">×</button>
@@ -369,7 +389,7 @@ export function Artwork({ src, className, hidden, onLoad, onError }: { src: stri
         <img className={className} src={src} alt="" loading={hidden ? undefined : "lazy"} onLoad={onLoad} onError={onError} />
       </button>
       {open && createPortal(
-        <div className="art-full" role="dialog" aria-modal="true" aria-label="Artwork" onClick={() => setOpen(false)}>
+        <div className="art-full" role="dialog" aria-modal="true" aria-label="Artwork" onClick={() => setOpen(false)} onKeyDown={(e) => e.key === "Tab" && e.preventDefault()}>
           <img src={src} alt="" />
           <button type="button" className="icon-btn" aria-label="Close" autoFocus>×</button>
         </div>,

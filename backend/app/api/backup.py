@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/backup", dependencies=[Depends(auth.require_user
 
 @router.get("/export")
 def export(secrets: bool = False, s: Session = Depends(get_session)):
-    data = backup.export(s, include_secrets=secrets)
+    data = backup.export(s, include_secrets=secrets, hide_in_addresses=not secrets)
     name = backup.file_name("setup-with-secrets" if secrets else "setup")
     return Response(json.dumps(data, indent=1), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

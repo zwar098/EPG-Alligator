@@ -58,6 +58,10 @@ IMAGE_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsa
                  "X-Content-Type-Options": "nosniff"}
 
 
+# What logos come as. Pillow reads dozens more, each another way in for a file made to do harm.
+PICTURES = ("PNG", "JPEG", "WEBP", "GIF")
+
+
 class LogoError(ValueError):
     """A choice or upload that can't be used, with why in words."""
 
@@ -676,7 +680,7 @@ def measure(data: bytes) -> Check:
     from PIL import Image, ImageChops, ImageFilter, UnidentifiedImageError
 
     try:
-        with Image.open(io.BytesIO(data)) as im:
+        with Image.open(io.BytesIO(data), formats=PICTURES) as im:
             im.draft("RGB", (256, 256))  # JPEGs decode small
             im = im.convert("RGBA")
             im.thumbnail((200, 200))

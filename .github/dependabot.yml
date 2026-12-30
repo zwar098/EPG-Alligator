@@ -1,0 +1,21 @@
+# Which libraries GitHub watches for security problems. With Dependabot alerts turned on (repository
+# Settings > Advanced Security) it says when one is found. A limit of 0 means no pull requests for
+# ordinary new versions; ones for security fixes come only if "security updates" is turned on there.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0

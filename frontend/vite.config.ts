@@ -10,5 +10,6 @@ export default defineConfig({
       "/epg.xml": "http://localhost:8080",
     },
   },
-  build: { outDir: "dist", sourcemap: false },
+  // The browsers Vite 5 built for: newer versions of Vite leave more of the older ones out.
+  build: { outDir: "dist", sourcemap: false, target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"] },
 });

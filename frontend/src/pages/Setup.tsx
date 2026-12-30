@@ -57,7 +57,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
               className={`${i === step ? "current" : i <= reached ? "done" : ""} ${i <= reached && i !== step ? "clickable" : ""}`}
               onClick={i <= reached && i !== step ? () => go(i) : undefined}
             >
-              {name}
+              {i <= reached && i !== step ? <button type="button" className="row-name">{name}</button> : name}
             </li>
           ))}
         </ol>

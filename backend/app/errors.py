@@ -8,6 +8,8 @@ import zlib
 
 import httpx
 
+from .redact import hide
+
 DISK_FULL = "The disk is full: free some space where this app keeps its data (/config), then try again"
 
 
@@ -48,4 +50,4 @@ def describe(exc: BaseException) -> str:
         return f"No permission to use {exc.filename}" if exc.filename else "No permission to use a file"
     if isinstance(exc, (ValueError, FileNotFoundError)):
         return str(exc)
-    return f"{type(exc).__name__}: {exc}"
+    return hide(f"{type(exc).__name__}: {exc}")

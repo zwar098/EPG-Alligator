@@ -69,6 +69,15 @@ To build it yourself instead, clone this repository and run `docker compose up -
 Open `http://<host>:8080` and follow the setup wizard. The merged guide is served at
 `http://<host>:8080/epg.xml` (and `/epg.xml.gz`).
 
+### Security
+
+- The app has no login until you turn one on, in setup or in Settings › Login. Do that before others can
+  reach it. The guide itself (`/epg.xml`) never needs a login, so Dispatcharr can read it.
+- Behind a reverse proxy, pass on the `Host` header (nginx: `proxy_set_header Host $http_host;`), or
+  changes are refused as coming from another site. For https, pass on `X-Forwarded-Proto` too.
+- Other sites can't show the app in a frame. For a dashboard that does, name it:
+  `EPGAGG_FRAME_ANCESTORS=https://dash.example.com`.
+
 If Dispatcharr runs in the same Docker network, set **This app's address, as
 Dispatcharr sees it** to something like `http://epg-alligator:8080`.
 

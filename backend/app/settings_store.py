@@ -102,7 +102,7 @@ DEFAULTS: dict[str, Any] = {
 
 # Never sent to the browser.
 SECRET_KEYS = {"auth_password_hash", "dispatcharr_api_key", "dispatcharr_password", "session_secret", "notify_urls",
-               "tmdb_api_key"}
+               "tmdb_api_key", "revoked_sessions"}
 
 
 # Saved values that were the defaults under the app's old name ("EPG Aggregator"): they follow the

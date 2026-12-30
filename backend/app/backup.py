@@ -34,6 +34,7 @@ from . import config, logos, settings_store
 from .fixes import channel_of
 from .formatting.formats import normalize_formats, validate_formats
 from .models import ChannelMapping, OutputChannel, Source, TmdbTitle
+from .redact import HIDDEN, hide
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ LOCAL_KEYS = {"setup_complete", "session_secret", "dispatcharr_epg_source_id"}
 CONNECTION_KEYS = ("dispatcharr_url", "dispatcharr_auth_mode", "dispatcharr_username", "dispatcharr_api_key",
                    "dispatcharr_password")
 LOGIN_KEYS = {"auth_enabled", "auth_username", "auth_password_hash"}
-SECRETS = settings_store.SECRET_KEYS - {"session_secret"}  # the Dispatcharr key/password, TMDB key, alert URLs, login
+SECRETS = settings_store.SECRET_KEYS - {"session_secret", "revoked_sessions"}  # the Dispatcharr key/password, TMDB key, alert URLs, login
 SOURCE_FIELDS = ("kind", "location", "enabled", "priority", "refresh_hours", "stale_after_hours",
                  "time_offset_minutes", "user_agent", "dispatcharr_id", "dispatcharr_url", "dispatcharr_unlinked")
 
@@ -67,7 +68,9 @@ def _portable_keys() -> set[str]:
 # ------------------------------------------------------------------ export
 
 
-def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
+def export(s: Session, include_secrets: bool = False, hide_in_addresses: bool = False) -> dict[str, Any]:
+    """`hide_in_addresses`: without the passwords in sources' addresses, for a file to share. The
+    app's own backups keep them, or a source deleted since couldn't be restored."""
     values = settings_store.get_all(s)
     keep = _portable_keys() - (set() if include_secrets else SECRETS | LOGIN_KEYS)
     settings = {k: values.get(k) for k in sorted(keep)}
@@ -96,12 +99,34 @@ def export(s: Session, include_secrets: bool = False) -> dict[str, Any]:
         "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "secrets_included": include_secrets,
         "settings": settings,
-        "sources": [{"name": src.name, **{f: getattr(src, f) for f in SOURCE_FIELDS}} for src in sources],
+        "sources": [{"name": src.name, **{f: _address_out(getattr(src, f), f, hide_in_addresses) for f in SOURCE_FIELDS}}
+                    for src in sources],
         "channels": channels,
         "logo_files": {name: base64.b64encode(path.read_bytes()).decode("ascii")
                        for name in sorted(uploads) if (path := logos.upload_path(name))},
         "tmdb_fixes": fixes,
     }
+
+
+ADDRESSES = ("location", "dispatcharr_url")
+
+
+def _address_out(value: Any, field: str, hidden: bool) -> Any:
+    return hide(value) if hidden and field in ADDRESSES and isinstance(value, str) else value
+
+
+def _addresses_in(name: str, fields: dict[str, Any], existing: dict[str, Source], warnings: list[str]) -> None:
+    """Put back the passwords a file leaves out, from the source here with the same address."""
+    for f in ADDRESSES:
+        value = fields.get(f)
+        if not isinstance(value, str) or HIDDEN not in value:
+            continue
+        here = [existing[name]] if name in existing else []
+        real = next((v for src in [*here, *existing.values()] if (v := getattr(src, f)) and hide(v) == value), None)
+        if real:
+            fields[f] = real
+        elif f == "location":
+            warnings.append(f"{name}: the file leaves out the password in its address. Add it on the Sources page")
 
 
 def _logo_out(choice: dict, source_names: dict[int, str]) -> dict:
@@ -267,6 +292,7 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None,
     added, updated, removed = [], [], []
     for item in data.get("sources") or []:
         fields = {f: item[f] for f in SOURCE_FIELDS if f in item}
+        _addresses_in(item["name"], fields, existing, out["warnings"])
         src = existing.get(item["name"])
         if src is None:
             src = Source(name=item["name"], **fields)

@@ -60,7 +60,7 @@ function BackupExport() {
         checked={secrets}
         onChange={setSecrets}
         label="Include passwords and keys"
-        hint="The Dispatcharr API key or password, the TMDB key, notification URLs and the login. Without them, an import keeps whatever is already set."
+        hint="The Dispatcharr API key or password, the TMDB key, notification URLs, the login and passwords in sources' addresses. Without them, an import keeps whatever is already set."
       />
       {secrets && <div className="note">This file will hold your passwords and keys. Keep it somewhere private.</div>}
       <div className="row end">
@@ -84,8 +84,8 @@ function BackupFiles({ files, onRestore }: { files: ReturnType<typeof useApi<Bac
     <div className="stack">
       <h4>Automatic backups</h4>
       <p className="muted small">
-        Saved to the backups folder in /config once a day (the last 7), and before every import (the last 5). They leave out passwords and keys, so restoring one keeps the
-        ones set now.
+        Saved to the backups folder in /config once a day (the last 7), and before every import (the last 5). They leave out the passwords and keys in Settings, so
+        restoring one keeps the ones set now. Sources' addresses are kept whole, with any password in them.
       </p>
       <ErrorNote error={error || files.error} />
       {list.length === 0 ? (

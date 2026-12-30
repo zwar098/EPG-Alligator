@@ -1483,3 +1483,14 @@ To release: `git tag v0.2.0 && git push origin v0.2.0`.
 6. **Done:** smaller sports follow-ups: a show's league for its listings that don't say it,
    college games whose listing doesn't say "college" (checked with ESPN), and ambiguous
    description dates ("12/09/26") read by the season's meetings.
+
+## Security
+
+`guard.py` sees every request first. One that changes something is refused before its body is read when a
+browser sent it for another site (`Sec-Fetch-Site`, or `Origin` against `Host`), when it isn't logged in, or
+when it's too big. `auth.require_user` still guards each route. A session's cookie names the session and a mark
+made from the username and password hash, so changing either ends all sessions; logged-out ones are listed in the
+`revoked_sessions` setting until their cookies run out. `redact.py` hides passwords in addresses, in all log lines
+and in exported files; the app's own backups in /config keep them, as the database beside them does. Importing a
+file without them takes them from the source here with the same address. The guide reader stops at limits no real
+guide reaches (`MAX_UNPACKED`, `MAX_GAP`, `MAX_CHANNELS`).

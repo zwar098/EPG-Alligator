@@ -6,6 +6,22 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Security
+
+- After 8 wrong passwords in 5 minutes, that device has to wait. A wrong username takes as long to refuse as a wrong
+  password.
+- Logging out ends the session, also for a copy of its cookie. Changing the username or password logs out every other
+  device. **You'll have to log in again once after this update.**
+- Passwords and keys in sources' addresses are hidden in the log, and left out of an exported setup file unless you
+  include passwords and keys.
+- Changes sent by another website are refused. Behind a reverse proxy, it has to pass on the `Host` header.
+- An upload is refused before it's received when it's from someone who isn't logged in, or is over 1 GB.
+- A damaged or hostile guide file can't use up the memory any more.
+- Other sites can't show the app in a frame, unless you name them (`EPGAGG_FRAME_ANCESTORS`). Over https, the login
+  cookie is only sent over https.
+- The web and XML libraries and the build tools are updated, which fixes known security problems in them.
+- Logos are only opened as PNG, JPEG, WebP, GIF or SVG.
+
 ### Added
 
 - Setup: sources can be reordered, edited, deleted and tried again on the Sources step, and one that fails says why.
@@ -30,6 +46,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Fixed
 
+- Channels can be opened with the keyboard, and so can setup's earlier steps. In a pop-up window, Tab stays in the window.
+- On a phone, choosing a channel scrolls to its sources, and setup's Merging step fits the screen.
+- White text on blue buttons and Live tags is easier to read.
 - Rebuilds and updates no longer stop when the clocks go back in autumn. The rebuild schedule got stuck in the hour
   that happens twice, until a restart.
 - Evening repeats no longer say they first aired that day. They show the real date when the source gives one.

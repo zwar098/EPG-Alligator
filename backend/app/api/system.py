@@ -75,18 +75,23 @@ class LoginBody(BaseModel):
 
 
 @router.post("/auth/login")
-def login(body: LoginBody, response: Response, s: Session = Depends(get_session)):
+def login(body: LoginBody, request: Request, response: Response, s: Session = Depends(get_session)):
     values = settings_store.get_all(s)
     if not values["auth_enabled"]:
         return {"ok": True}
-    if body.username != values["auth_username"] or not auth.verify_password(body.password, values["auth_password_hash"]):
+    address = request.client.host if request.client else ""
+    auth.guesses.start(address)
+    if not auth.check_login(body.username, body.password, values):
         raise HTTPException(401, "Wrong username or password")
-    response.set_cookie(auth.COOKIE, auth.make_cookie(body.username), max_age=auth.MAX_AGE, httponly=True, samesite="lax")
+    auth.guesses.right(address)
+    auth.set_cookie(s, request, response, body.username)
     return {"ok": True}
 
 
 @router.post("/auth/logout")
-def logout(response: Response):
+def logout(request: Request, response: Response, s: Session = Depends(get_session)):
+    auth.end_session(s, request)
+    s.commit()
     response.delete_cookie(auth.COOKIE)
     return {"ok": True}
 
@@ -98,7 +103,7 @@ class AuthConfigBody(BaseModel):
 
 
 @router.post("/auth/configure", dependencies=protected)
-def configure_auth(body: AuthConfigBody, response: Response, s: Session = Depends(get_session)):
+def configure_auth(body: AuthConfigBody, request: Request, response: Response, s: Session = Depends(get_session)):
     if body.enabled:
         if not body.username.strip():
             raise HTTPException(400, "Username is required")
@@ -111,8 +116,7 @@ def configure_auth(body: AuthConfigBody, response: Response, s: Session = Depend
         if body.password:
             values["auth_password_hash"] = auth.hash_password(body.password)
         settings_store.set_many(s, values)
-        response.set_cookie(auth.COOKIE, auth.make_cookie(values["auth_username"]), max_age=auth.MAX_AGE,
-                            httponly=True, samesite="lax")
+        auth.set_cookie(s, request, response, values["auth_username"])
     else:
         settings_store.set_many(s, {"auth_enabled": False})
     return {"ok": True}

@@ -93,6 +93,21 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
 
   const list = channels.data ?? [];
   const active = list.find((c) => c.id === activeId) ?? null;
+  const editor = useRef<HTMLElement>(null);
+  const [opened, setOpened] = useState<{ byKeyboard: boolean } | null>(null); // a new one each time
+  /** Shows a channel's sources. On a narrow screen they're below the list, so it scrolls to them;
+   * opened with the keyboard, that's where it goes on. */
+  const open = (id: number, byKeyboard: boolean) => {
+    setActiveId(id);
+    setOpened({ byKeyboard });
+  };
+  useEffect(() => {
+    const el = editor.current;
+    if (!opened || !el) return;
+    if (opened.byKeyboard) el.focus({ preventScroll: true });
+    const list = el.previousElementSibling;
+    if (list && el.getBoundingClientRect().top >= list.getBoundingClientRect().bottom) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [opened]);
   const selectedCount = list.filter((c) => c.selected).length;
 
   const setSelected = (ids: number[], selected: boolean) =>
@@ -205,7 +220,7 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
             </thead>
             <tbody>
               {list.map((c) => (
-                <tr key={c.id} className={c.id === activeId ? "active" : ""} onClick={() => setActiveId(c.id)}>
+                <tr key={c.id} className={c.id === activeId ? "active" : ""} onClick={(e) => open(c.id, e.detail === 0)}>
                   <td onClick={(e) => e.stopPropagation()}>
                     <input type="checkbox" checked={c.selected} aria-label={`Generate guide for ${c.name}`} onChange={(e) => setSelected([c.id], e.target.checked)} />
                   </td>
@@ -215,7 +230,11 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
                       <LogoThumb logo={c.logo} />
                     </button>
                   </td>
-                  <td>{c.name}{mapped[c.id] && <DirtyDot />}</td>
+                  <td>
+                    {/* The click reaches the row, which opens the channel. */}
+                    <button type="button" className="row-name" aria-pressed={c.id === activeId}>{c.name}</button>
+                    {mapped[c.id] && <DirtyDot />}
+                  </td>
                   <td className="muted">{c.group}</td>
                   <td>
                     {c.manual && (
@@ -245,7 +264,7 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
             </tbody>
           </table>
         </div>
-        <aside className="panel">
+        <aside className="panel" ref={editor} tabIndex={-1}>
           {active ? (
             <MappingEditor key={active.id} channel={active} items={mapped[active.id]?.items ?? active.mappings} onItems={(items) => setSources(active, items)} sources={sources.data ?? []} onSaved={channels.reload} onLogo={() => setLogoFor(active)} />
           ) : (
