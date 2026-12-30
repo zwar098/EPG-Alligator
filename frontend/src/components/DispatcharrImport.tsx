@@ -14,21 +14,23 @@ function statusBadge(s: DispatcharrSource) {
   return null;
 }
 
-/** Lists Dispatcharr's EPG sources and imports the ticked ones. */
-export default function DispatcharrImport({ onDone, showMapping = true }: {
+/** Lists Dispatcharr's EPG sources and imports the ticked ones. In setup, the ones already added are
+ * left out (they're listed just above), and there's no mapping yet to choose. */
+export default function DispatcharrImport({ onDone, setup = false }: {
   onDone: (created: Source[]) => void;
-  showMapping?: boolean;
+  setup?: boolean;
 }) {
   const found = useApi<{ sources: DispatcharrSource[] }>("/api/sources/dispatcharr");
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [mapping, setMapping] = useState<ImportMapping>("unfilled");
   const action = useAction();
-  const list = found.data?.sources ?? [];
+  const all = found.data?.sources ?? [];
+  const list = setup ? all.filter((s) => s.source_id == null) : all;
   const importable = list.filter((s) => s.importable);
 
-  // Sources that are on in Dispatcharr start ticked; ones turned off there don't.
+  // Sources that work in Dispatcharr start ticked; ones off or failing there don't.
   useEffect(() => {
-    if (found.data) setPicked(new Set(found.data.sources.filter((s) => s.importable && s.is_active).map((s) => s.id)));
+    if (found.data) setPicked(new Set(found.data.sources.filter((s) => s.importable && s.is_active && s.status !== "error").map((s) => s.id)));
   }, [found.data]);
 
   const toggle = (id: number) => setPicked((p) => {
@@ -51,7 +53,7 @@ export default function DispatcharrImport({ onDone, showMapping = true }: {
   return (
     <div className="stack">
       {!importable.length && (
-        <div className="note note-info">{list.length ? "Nothing new to import; the reason is under each source." : "Dispatcharr has no EPG sources."}</div>
+        <div className="note note-info">{list.length ? "Nothing new to import; the reason is under each source." : all.length ? "Every source in Dispatcharr is added." : "Dispatcharr has no EPG sources."}</div>
       )}
       <ul className="plain-list">
         {list.map((s) => (
@@ -71,7 +73,7 @@ export default function DispatcharrImport({ onDone, showMapping = true }: {
           </li>
         ))}
       </ul>
-      {showMapping && importable.length > 0 && (
+      {!setup && importable.length > 0 && (
         <div>
           <div className="field-label">Once they've downloaded</div>
           <Choice value={mapping} onChange={setMapping} options={MAPPING_OPTIONS} />

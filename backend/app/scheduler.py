@@ -229,6 +229,8 @@ def job_refresh_all(force: bool = False) -> None:
         except Exception:  # noqa: BLE001 - one source must not stop the others
             log.exception("Updating source %s failed", sid)
             outcome = Outcome.FAILED
+        if outcome is Outcome.LOADED:  # waits for the others, but not for ever
+            request_build(delay=0, changed=False)
         with count_lock:
             finished += 1
             progress.update(done=finished, key="refresh-all")
@@ -312,6 +314,7 @@ def job_build() -> None:
     with _gate:
         _waiting = False
     _cancel("build-soon")
+    _cancel("build-waited")
     with progress.track("build", "Building the guide"):
         ran = pipeline.build() is not None
     if not ran:
@@ -379,10 +382,11 @@ def run_now(fn, *args, job_id: str | None = None) -> None:
 #
 # Every build goes through request_build: changes, Build now, the timer, the end of an update and
 # the startup build. A build waits while sources are downloading, saving or reloading, and runs
-# once they've all finished. While a build runs, requests are dropped, except that one more build
+# once they've all finished, or after BUILD_WAIT_SECONDS with the copies there are. While a build runs, requests are dropped, except that one more build
 # follows it when something changed that it didn't see (a source saved after it read the sources,
 # or settings and formats saved after it read them).
 
+BUILD_WAIT_SECONDS = 120  # the longest a build waits for source updates
 FOLLOW_UP_DELAY = 3  # seconds after a build, or after the last source update, before the next build
 _gate = threading.Lock()
 _busy = 0  # source updates, reloads and imports in progress
@@ -405,6 +409,7 @@ def source_work() -> Iterator[None]:
             if go:
                 _waiting = False
         if go:
+            _cancel("build-waited")
             log.info("Source updates finished; building")
             _schedule_build(FOLLOW_UP_DELAY)
 
@@ -421,18 +426,41 @@ def _cancel(job_id: str) -> None:
         pass
 
 
+def _start_waiting() -> None:
+    """A build is due but sources are updating: it runs once they finish, or after BUILD_WAIT_SECONDS
+    with the copies there are. Call with _gate held."""
+    global _waiting
+    if not _waiting:
+        log.info("Build waits for the source updates in progress")
+        scheduler.add_job(_job_build_waited, id="build-waited", replace_existing=True,
+                          next_run_time=datetime.now() + timedelta(seconds=BUILD_WAIT_SECONDS))
+    _waiting = True
+
+
+def _job_build_waited() -> None:
+    """The wait is over: one slow source mustn't hold up the guide. Each source's save is one
+    transaction and a build reads between them, so it sees whole copies; a source that saves later
+    asks for another build."""
+    global _waiting
+    with _gate:
+        if not _waiting:
+            return
+        _waiting = False
+    if pipeline.is_running():
+        return  # the running build's end decides whether another follows
+    log.info("Building without waiting longer for the source updates")
+    job_build()
+
+
 def _schedule_build(delay: float) -> None:
     scheduler.add_job(_job_build_soon, id="build-soon", replace_existing=True,
                       next_run_time=datetime.now() + timedelta(seconds=delay))
 
 
 def _job_build_soon() -> None:
-    global _waiting
     with _gate:
         if _busy:
-            if not _waiting:
-                log.info("Build waits for the source updates in progress")
-            _waiting = True
+            _start_waiting()
             return
     if pipeline.is_running():
         return  # the running build's end decides whether another follows
@@ -558,9 +586,12 @@ def reschedule() -> None:
 def start() -> None:
     if not scheduler.running:
         scheduler.start()
+    interrupted = ingest.recover_interrupted()
     reschedule()
     with session_scope() as s:
         if settings_store.get(s, "setup_complete"):
+            for sid in interrupted:
+                scheduler.modify_job(f"source-{sid}", next_run_time=datetime.now() + timedelta(seconds=5))
             request_build(delay=20, changed=False)  # waits for sources due now
 
 

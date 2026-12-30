@@ -342,7 +342,7 @@ function ActivityPanel() {
           ))}
           <div className="muted small">
             Changes are collected for a few seconds so several edits make one rebuild, and a rebuild waits for
-            source updates in progress.
+            source updates in progress, for up to 2 minutes.
           </div>
           {error && <div className="error-text small">{error}</div>}
         </>

@@ -111,7 +111,7 @@ export default function Dashboard() {
                 <div className="note note-error">Auto-assign failed {timeAgo(data.auto_assign_last.at)}: {data.auto_assign_last.error}</div>
               ) : (
                 <p className="small">
-                  Auto-assign ran {timeAgo(data.auto_assign_last.at)}: {data.auto_assign_last.assigned} linked, {data.auto_assign_last.skipped_existing} left alone (already had a guide)
+                  Auto-assign ran {timeAgo(data.auto_assign_last.at)}: {(data.auto_assign_last.assigned ?? 0) + (data.auto_assign_last.already_linked ?? 0)} linked, {data.auto_assign_last.skipped_existing} left alone (already had a guide)
                   {data.auto_assign_last.not_in_dispatcharr_guide ? `, ${data.auto_assign_last.not_in_dispatcharr_guide} not found in the imported guide` : ""}.
                 </p>
               )

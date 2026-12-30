@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import alerts, auth, config, cron, ignore, pipeline, rulebook, scheduler, settings_store
+from .. import address, alerts, auth, config, cron, ignore, pipeline, rulebook, scheduler, settings_store
 from ..db import get_session, session_scope
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
 from ..dispatcharr.sync import sync_channels
@@ -49,7 +49,7 @@ NUMBER_LIMITS = {
 
 @router.get("/health")
 def health():
-    return {"ok": True, "version": config.APP_VERSION}
+    return {"ok": True, "version": config.APP_VERSION, "instance": address.INSTANCE}
 
 
 @router.get("/status")
@@ -162,6 +162,9 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
         if url and not url.lower().startswith(("http://", "https://")):
             raise HTTPException(400, "The game-thumbs address must start with http:// or https://")
         values["gamethumbs_base_url"] = url
+    for key in ("dispatcharr_url", "dispatcharr_api_key", "dispatcharr_username", "public_base_url"):
+        if isinstance(values.get(key), str):
+            values[key] = values[key].strip()
     if "tmdb_api_key" in values:
         values["tmdb_api_key"] = (values["tmdb_api_key"] or "").strip()
     if "tmdb_artwork" in values and values["tmdb_artwork"] not in ("poster", "landscape", "none"):
@@ -328,6 +331,21 @@ def dispatcharr_test(body: DispatcharrTestBody, s: Session = Depends(get_session
             return client.test()
     except DispatcharrError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+class AddressBody(BaseModel):
+    url: str = ""  # the address to check; blank to only suggest one
+    origin: str = ""  # the address the browser is using
+
+
+@router.post("/address/check", dependencies=protected)
+def address_check(body: AddressBody, s: Session = Depends(get_session)):
+    """Whether the address leads to this app, and one that does if it doesn't."""
+    problem = address.problem(body.url) if body.url.strip() else None
+    suggestion = None
+    if problem or not body.url.strip():
+        suggestion = address.suggest(body.origin, settings_store.get(s, "dispatcharr_url") or "")
+    return {"problem": problem, "suggestion": suggestion}
 
 
 @router.post("/dispatcharr/sync", dependencies=protected)

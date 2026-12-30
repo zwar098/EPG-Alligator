@@ -182,7 +182,7 @@ def test_without_dispatcharr(env):
     with db.session_scope() as s:
         settings_store.set_many(s, {"dispatcharr_url": ""})
     r = env["client"].get("/api/sources/dispatcharr")
-    assert r.status_code == 400 and "Connect Dispatcharr" in r.json()["detail"]
+    assert r.status_code == 400 and "isn't connected" in r.json()["detail"]
 
 
 def test_mapping_after_import(env, monkeypatch):

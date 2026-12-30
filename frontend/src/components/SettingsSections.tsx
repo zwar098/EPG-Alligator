@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import cronstrue from "cronstrue";
 import { Settings, api } from "../api";
-import { Choice, Field, NumberInput, Toggle, fmtShortDate, fmtTime } from "./ui";
+import { Choice, ErrorNote, Field, NumberInput, Toggle, fmtShortDate, fmtTime, useAction } from "./ui";
 
 type Props = { s: Settings; set: (patch: Partial<Settings>) => void; advanced?: boolean };
 
@@ -268,7 +268,29 @@ export function MergeSettings({ s, set, advanced }: Props) {
 }
 
 /** `advanced`: also how often channels sync (Settings, not the wizard). */
+export type AddressCheck = { problem: string | null; suggestion: string | null };
+/** Whether an address leads to this app, or with none given, one that does. */
+export const checkAddress = (url = "") => api.post<AddressCheck>("/api/address/check", { url, origin: window.location.origin });
+
+/** What's wrong with this app's address, and a button for one that works. */
+export function AddressProblem({ check, onUse }: { check: AddressCheck; onUse: (url: string) => void }) {
+  return (
+    <div className="note note-error stack-sm">
+      <span>{check.problem}</span>
+      {check.suggestion && (
+        <button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => onUse(check.suggestion!)}>
+          Use {check.suggestion}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function AssignSettings({ s, set, advanced }: Props) {
+  const [checked, setChecked] = useState<AddressCheck | null>(null);
+  const checking = useAction();
+  const setAddress = (url: string) => (setChecked(null), checking.setError(null), set({ public_base_url: url }));
+  const check = () => checking.run(async () => (setChecked(null), setChecked(await checkAddress(s.public_base_url))));
   return (
     <div className="stack">
       {advanced && (
@@ -277,8 +299,16 @@ export function AssignSettings({ s, set, advanced }: Props) {
         </Field>
       )}
       <Field label="This app's address, as Dispatcharr sees it" hint={<>Dispatcharr downloads the guide from <code>{(s.public_base_url || "…").replace(/\/$/, "")}/epg.xml</code>.</>}>
-        <input value={s.public_base_url} onChange={(e) => set({ public_base_url: e.target.value })} placeholder="http://epg-alligator:8080" spellCheck={false} />
+        <input value={s.public_base_url} onChange={(e) => setAddress(e.target.value)} placeholder="http://epg-alligator:8080" spellCheck={false} />
       </Field>
+      <div className="row gap wrap">
+        <button type="button" className="btn" onClick={check} disabled={checking.busy || !s.public_base_url.trim()}>
+          {checking.busy ? "Checking…" : "Check address"}
+        </button>
+        {checked && !checked.problem && <span className="ok-text small">This address leads here.</span>}
+      </div>
+      <ErrorNote error={checking.error} />
+      {checked?.problem && <AddressProblem check={checked} onUse={setAddress} />}
       <Toggle
         checked={s.auto_assign_enabled}
         onChange={(v) => set({ auto_assign_enabled: v })}

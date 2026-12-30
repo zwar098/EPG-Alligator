@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections import defaultdict
 import time
 
@@ -153,7 +154,13 @@ def auto_assign(only: set[int] | None = None, overwrite: bool | None = None) -> 
         progress.update(stage="Waiting for Dispatcharr to read the guide")
         before = client.get_epg_source(sid).get("updated_at")
         client.refresh_epg_source(sid)
-        client.wait_for_epg_source(sid, before)
+        try:
+            client.wait_for_epg_source(sid, before)
+        except DispatcharrError as exc:
+            if not re.search(r"connect|time.?out|resolve|40[34]|50[234]", str(exc), re.I):
+                raise
+            raise DispatcharrError(f"{exc}. Check that Dispatcharr can open {epg_url}; the address is set in "
+                                   "Settings › Dispatcharr, This app's address") from exc
         progress.update(stage="Linking channels")
 
         by_tvg = {d["tvg_id"]: d["id"] for d in client.list_epg_data() if d.get("epg_source") == sid}

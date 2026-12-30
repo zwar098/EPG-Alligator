@@ -6,6 +6,39 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- Setup: sources can be reordered, edited, deleted and tried again on the Sources step, and one that fails says why.
+- "Check address" beside this app's address, in setup and in Settings › Dispatcharr, says whether the address leads to
+  this app and offers one that does.
+
+### Changed
+
+- Setup: the Dispatcharr step tries the connection before going on, and so does linking the guide with this app's
+  address. Either can still be saved if it fails. Enter works on the Dispatcharr step too.
+- Setup fills in an address for this app that it has checked, when it can find one.
+- Connection errors say what's wrong and what to try, for example that `localhost` is this app's own container.
+- A rebuild waits at most 2 minutes for source updates, then uses the copies there are. One slow or silent source no
+  longer holds up the guide. It's rebuilt when that source finishes.
+- A download is stopped after 30 minutes, and tried again later.
+- A full disk, a cut-off or damaged download, and an address that can't be found are explained in plain words.
+- Sources failing in Dispatcharr aren't ticked for import, and adding an address another source already has asks first.
+
+### Fixed
+
+- A source whose new guide has no current listings no longer replaces a good copy. It counts as failing, and the last
+  copy stays in use while it still has listings.
+- A source being downloaded when the app restarted no longer stays on "Fetching". It's downloaded again at once.
+- A download that isn't used no longer replaces the source's channel list.
+- Connecting to Dispatcharr with a username and password no longer logs in again for every action, which ran into
+  Dispatcharr's limit of a few logins a minute and was reported as a wrong password.
+- Restoring a backup no longer replaces a working Dispatcharr connection with one from the file that has no password
+  or key. On a new install, the connection you just entered always stays.
+- A new install no longer offers to import its own guide, left in Dispatcharr by an earlier install.
+- A space around the Dispatcharr API key is ignored, and an error never shows the key.
+- Dashboard: the count of linked channels includes the ones that were linked already, instead of saying 0.
+- A Dispatcharr URL with a page at the end, such as `/login`, says so instead of "Internal Server Error".
+
 ## [0.8.3] - 2026-12-29
 
 The Rules page is tidier: no repeated information, and more links to where things are changed.

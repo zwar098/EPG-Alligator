@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { api, Source } from "../api";
+import { api, ApiError, Source } from "../api";
 import { ErrorNote, Field, NumberInput, Toggle, useAction } from "./ui";
 
 type Draft = Pick<Source, "name" | "kind" | "location" | "enabled" | "refresh_hours" | "stale_after_hours" | "time_offset_minutes"> & {
@@ -29,8 +29,9 @@ function numberProblem(d: Draft): string | null {
 export default function SourceForm({ source, onSaved, onCancel }: { source?: Source; onSaved: (s: Source) => void; onCancel?: () => void }) {
   const [d, setD] = useState<Draft>(source ? { ...source, user_agent: source.user_agent ?? "" } : EMPTY);
   const [advanced, setAdvanced] = useState(false);
+  const [same, setSame] = useState(false); // another source has this address, which may be meant
   const { busy, error, setError, run } = useAction();
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => (setSame(false), setD((prev) => ({ ...prev, [k]: v })));
 
   const upload = (file: File) =>
     run(async () => {
@@ -41,13 +42,17 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
       if (!d.name) set("name", file.name.replace(/\.(xml|gz|xmltv)+$/i, ""));
     });
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const submit = (e: FormEvent) => (e.preventDefault(), save(false));
+  const save = (sameAddress: boolean) => {
     const problem = numberProblem(d);
     if (problem) return setAdvanced(true), setError(problem);
     run(async () => {
-      const body = { ...d, user_agent: d.user_agent.trim() || null };
-      const saved = source ? await api.put<Source>(`/api/sources/${source.id}`, body) : await api.post<Source>("/api/sources", body);
+      const body = { ...d, user_agent: d.user_agent.trim() || null, same_address: sameAddress };
+      setSame(false);
+      const saved = await (source ? api.put<Source>(`/api/sources/${source.id}`, body) : api.post<Source>("/api/sources", body)).catch((x) => {
+        if (x instanceof ApiError && x.status === 409) setSame(true);
+        throw x;
+      });
       onSaved(saved);
       if (!source) setD(EMPTY);
     });
@@ -110,6 +115,11 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
         {onCancel && (
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
+          </button>
+        )}
+        {same && error && (
+          <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>
+            {source ? "Save anyway" : "Add anyway"}
           </button>
         )}
         <button className="btn primary" disabled={busy}>

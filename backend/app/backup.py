@@ -44,6 +44,8 @@ MODES = ("replace", "merge")
 
 # Settings that belong to this install, not to the setup.
 LOCAL_KEYS = {"setup_complete", "session_secret", "dispatcharr_epg_source_id"}
+CONNECTION_KEYS = ("dispatcharr_url", "dispatcharr_auth_mode", "dispatcharr_username", "dispatcharr_api_key",
+                   "dispatcharr_password")
 LOGIN_KEYS = {"auth_enabled", "auth_username", "auth_password_hash"}
 SECRETS = settings_store.SECRET_KEYS - {"session_secret"}  # the Dispatcharr key/password, TMDB key, alert URLs, login
 SOURCE_FIELDS = ("kind", "location", "enabled", "priority", "refresh_hours", "stale_after_hours",
@@ -165,13 +167,24 @@ def read(data: Any) -> dict[str, Any]:
     return data
 
 
-def connection(s: Session, data: dict[str, Any]) -> dict[str, Any]:
+def keeps_connection(s: Session, data: dict[str, Any], first_run: bool = False) -> bool:
+    """Whether this app's Dispatcharr connection stays as it is. Its parts only work together, so it's
+    never mixed with the file's: it stays when it's complete and the file's isn't, and on a first run
+    always, as it was entered minutes ago."""
+    if not can_reach_dispatcharr(settings_store.get_all(s)):
+        return False
+    file_settings = data.get("settings") or {}
+    return first_run or not data.get("secrets_included") or not can_reach_dispatcharr(file_settings)
+
+
+def connection(s: Session, data: dict[str, Any], first_run: bool = False) -> dict[str, Any]:
     """The settings Dispatcharr would be reached with after importing `data` (for the sync before
     the channels are matched)."""
     values = settings_store.get_all(s)
+    if keeps_connection(s, data, first_run):
+        return values
     file_settings = data.get("settings") or {}
-    for k in ("dispatcharr_url", "dispatcharr_auth_mode", "dispatcharr_username", "dispatcharr_api_key",
-              "dispatcharr_password"):
+    for k in CONNECTION_KEYS:
         if file_settings.get(k) not in (None, "") and (k not in SECRETS or data.get("secrets_included")):
             values[k] = file_settings[k]
     return values
@@ -188,9 +201,11 @@ def can_reach_dispatcharr(values: dict[str, Any]) -> bool:
 # ------------------------------------------------------------------ importing
 
 
-def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> dict[str, Any]:
+def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None,
+          first_run: bool = False) -> dict[str, Any]:
     """Import `data` into the session (not committed). Returns what changed. `check_settings`
-    validates settings as the Settings page would (api/system.py); it raises on a bad value."""
+    validates settings as the Settings page would (api/system.py); it raises on a bad value.
+    `first_run`: it's the setup wizard's restore (see keeps_connection)."""
     if mode not in MODES:
         raise ImportProblem("Import as replace or merge")
     data = read(data)
@@ -235,6 +250,12 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None) -> d
         for k in portable - SECRETS - LOGIN_KEYS:
             new.setdefault(k, settings_store.DEFAULTS[k])
     before = settings_store.get_all(s)
+    if keeps_connection(s, data, first_run):
+        theirs = str(new.get("dispatcharr_url") or "").strip().rstrip("/")
+        if theirs and theirs != str(before["dispatcharr_url"]).strip().rstrip("/"):
+            out["warnings"].append(f"The Dispatcharr connection set here is kept; the file's address was {theirs}")
+        for k in CONNECTION_KEYS:
+            new.pop(k, None)
     changed = {k for k, v in new.items() if before.get(k) != v}
     settings_store.set_many(s, {k: new[k] for k in changed})
     out["settings"] = {"changed": len(changed - SECRETS - LOGIN_KEYS - {"formats"}),

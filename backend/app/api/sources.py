@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import alerts, auth, config, scheduler, settings_store
-from ..automap import follow_source_order, search_source_channels
+from ..automap import _same_url, follow_source_order, search_source_channels
 from ..db import get_session
 from ..dispatcharr import sources as dispatcharr_sources
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
@@ -31,6 +31,7 @@ class SourceBody(BaseModel):
     stale_after_hours: float = Field(48, ge=1, le=24 * 60)
     time_offset_minutes: int = Field(0, ge=-24 * 60, le=24 * 60)
     user_agent: str | None = None
+    same_address: bool = False  # add it though another source has this address
 
 
 def _out(src: Source, snap: dict | None = None) -> dict:
@@ -54,6 +55,16 @@ def _validate(body: SourceBody) -> None:
         raise HTTPException(400, "kind must be url or file")
     if body.kind == "url" and not re.match(r"^https?://", body.location.strip(), re.I):
         raise HTTPException(400, "URL must start with http:// or https://")
+
+
+def _check_same_address(s: Session, body: SourceBody, source_id: int | None = None) -> None:
+    """409 if another source reads the same address, unless the user said that's meant."""
+    if body.same_address:
+        return
+    for other in s.scalars(select(Source).where(Source.id != source_id) if source_id else select(Source)):
+        same = _same_url(other.location, body.location.strip()) if body.kind == "url" else other.location == body.location.strip()
+        if same and other.kind == body.kind:
+            raise HTTPException(409, f"{other.name} already uses this {'address' if body.kind == 'url' else 'file'}")
 
 
 @router.get("")
@@ -89,7 +100,7 @@ def acknowledge_alert(source_id: int, s: Session = Depends(get_session)):
 def _client(s: Session) -> tuple[DispatcharrClient, dict]:
     values = settings_store.get_all(s)
     if not values.get("dispatcharr_url"):
-        raise HTTPException(400, "Connect Dispatcharr in Settings first")
+        raise HTTPException(400, "Dispatcharr isn't connected yet")
     try:
         return DispatcharrClient.from_settings(values), values
     except DispatcharrError as exc:
@@ -198,8 +209,9 @@ def create_source(body: SourceBody, s: Session = Depends(get_session)):
     _validate(body)
     if s.scalar(select(Source).where(Source.name == body.name.strip())):
         raise HTTPException(400, "A source with that name already exists")
+    _check_same_address(s, body)
     last = s.scalar(select(Source.priority).order_by(Source.priority.desc()).limit(1))
-    src = Source(**{**body.model_dump(), "name": body.name.strip(), "location": body.location.strip()},
+    src = Source(**{**body.model_dump(exclude={"same_address"}), "name": body.name.strip(), "location": body.location.strip()},
                  priority=(last or 0) + 10)
     s.add(src)
     s.commit()
@@ -217,8 +229,10 @@ def update_source(source_id: int, body: SourceBody, s: Session = Depends(get_ses
     clash = s.scalar(select(Source).where(Source.name == body.name.strip(), Source.id != source_id))
     if clash:
         raise HTTPException(400, "A source with that name already exists")
+    if src.location != body.location.strip():
+        _check_same_address(s, body, source_id)
     location_changed = src.location != body.location.strip() or src.time_offset_minutes != body.time_offset_minutes
-    for k, v in body.model_dump().items():
+    for k, v in body.model_dump(exclude={"same_address"}).items():
         setattr(src, k, v.strip() if isinstance(v, str) and k in ("name", "location") else v)
     s.commit()
     scheduler.reschedule()

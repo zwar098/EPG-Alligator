@@ -58,6 +58,15 @@ A failed download is tried again sooner than the source's next refresh: after 15
 `failing_since` and `fail_count` describe the current outage and are cleared by the next good
 download (or an unchanged one). Reloads from the cached copy don't count either way.
 
+**Downloads without listings.** A download with no current or upcoming listings (channel names
+only, or an old guide) is thrown away while the last copy, from the same address, still has some
+(`ingest.NoListings`), and counts as a failure. Once that copy runs out the new one is used, and
+the source stays failing until listings return. A source that never had listings to lose isn't
+failing: an events guide may simply have nothing on.
+
+**Interrupted downloads.** At startup, sources still marked "fetching" get their status back and
+are downloaded again (`ingest.recover_interrupted`).
+
 **Cut-off downloads.** A download that stopped partway still parses (lxml's recover mode), so
 the parser checks the file ends with `</tv>` (`ParseResult.complete`), and the download checks
 it got as many bytes as the server announced. A cut-off download counts as a failure:
@@ -152,7 +161,11 @@ Every build goes through `request_build`: saved formats and source options, Rebu
 rebuild schedule, the end of an update or reload, and the startup build. Requests within
 the delay collapse into one `build-soon` job. Work that downloads, saves or reloads sources runs
 inside `source_work()`; a build that comes due while any is going on waits, and runs once when
-the last one finishes (the activity panel shows it queued, "waits for the source updates").
+the last one finishes (the activity panel shows it queued, "waits for the source updates"). It
+waits at most `BUILD_WAIT_SECONDS` (2 minutes), then builds with the copies there are, so one slow
+source can't hold up the guide; a source that saves later asks for another build. Each source's
+save is one transaction and builds read under `load_lock`, so a build never sees half a source.
+A download itself is stopped after `ingest.DOWNLOAD_LIMIT_SECONDS` (30 minutes).
 
 While a build runs, requests are dropped, except that one more build follows it when something
 changed that it didn't see: a source saved after it read the sources (`ingest.saves()` against

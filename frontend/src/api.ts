@@ -9,7 +9,7 @@ export class ApiError extends Error {
 }
 
 // Requests that never start background work.
-const QUIET_PATHS = ["/api/formats/preview", "/api/formats/check", "/api/backup/preview", "/api/auth/", "/api/dispatcharr/test", "/api/alerts/"];
+const QUIET_PATHS = ["/api/formats/preview", "/api/formats/check", "/api/backup/preview", "/api/auth/", "/api/dispatcharr/test", "/api/address/", "/api/alerts/"];
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: "same-origin", headers: {} };
@@ -21,7 +21,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const res = await fetch(path, init);
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // A web page or plain text, as from a proxy: the status says what happened.
+    if (res.ok) throw new ApiError(res.status, "The app gave an answer this page can't read");
+  }
   if (!res.ok) {
     const detail = data?.detail;
     const msg = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : res.statusText;

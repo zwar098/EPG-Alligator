@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import selectinload
 
-from . import fixes, history, logos, preview, progress, rulebook, search, settings_store
+from . import errors, fixes, history, logos, preview, progress, rulebook, search, settings_store
 from .db import session_scope
 from .fixes import Fixes
 from .formatting import flags, guessing, lists, notetext, sports, sportsort
@@ -764,9 +764,9 @@ def _build() -> int:
             run = s.get(BuildRun, run_id)
             run.status = "error"
             run.finished_at = int(time.time())
-            run.message = f"{type(exc).__name__}: {exc}"[:2000]
+            run.message = errors.describe(exc)[:2000]
             run.warnings = warnings[:500]
-        progress.set_result(ok=False, message=f"{type(exc).__name__}: {exc}")
+        progress.set_result(ok=False, message=errors.describe(exc))
     try:
         espn.save_cache()  # so a restart doesn't start cold
     except Exception:  # noqa: BLE001

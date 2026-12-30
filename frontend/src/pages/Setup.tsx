@@ -5,8 +5,9 @@ import ChannelManager from "../components/ChannelManager";
 import DispatcharrForm from "../components/DispatcharrForm";
 import DispatcharrImport from "../components/DispatcharrImport";
 import SourceForm from "../components/SourceForm";
-import { AssignSettings, GuideSettings, MergeSettings, cronProblem, settingsProblems } from "../components/SettingsSections";
-import { ErrorNote, Field, SourceStatus, Toggle, useAction, useApi } from "../components/ui";
+import { SortHandle, moved, useSortable } from "../components/Sortable";
+import { AddressCheck, AddressProblem, AssignSettings, GuideSettings, MergeSettings, checkAddress, cronProblem, settingsProblems } from "../components/SettingsSections";
+import { ErrorNote, Field, Modal, SourceStatus, Toggle, useAction, useApi } from "../components/ui";
 import Logo from "../components/Logo";
 
 const STEPS = ["Welcome", "Dispatcharr", "Guide", "Sources", "Channels", "Merging", "Finish"];
@@ -78,21 +79,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
           </StepFrame>
         )}
         {!restoring && step === 5 && (
-          <SettingsStep
-            title="Merging and Dispatcharr"
-            text="How sources are combined, and whether the finished guide is linked to your channels in Dispatcharr."
-            settings={settings.data}
-            onSaved={settings.setData}
-            onBack={back}
-            onNext={next}
-            prefill={{ public_base_url: settings.data.public_base_url || window.location.origin }}
-            render={(s, set) => (
-              <div className="stack-lg">
-                <MergeSettings s={s} set={set} />
-                <AssignSettings s={s} set={set} />
-              </div>
-            )}
-          />
+          <MergingStep settings={settings.data} onSaved={settings.setData} onBack={back} onNext={next} />
         )}
         {!restoring && step === 6 && <FinishStep onBack={back} onDone={finish} />}
       </div>
@@ -210,7 +197,36 @@ function RestoreStep({ settings, onSaved, onBack, onDone }: { settings: Settings
   );
 }
 
-function SettingsStep({ title, text, settings, onSaved, onBack, onNext, render, prefill }: {
+/** Merging, and this app's address: filled in with one that leads here, and tried before it's saved. */
+function MergingStep({ settings, onSaved, onBack, onNext }: { settings: Settings; onSaved: (s: Settings) => void; onBack: () => void; onNext: () => void }) {
+  const [address, setAddress] = useState(settings.public_base_url);
+  useEffect(() => {
+    if (address) return;
+    const here = window.location.origin;
+    checkAddress().then((r) => setAddress(r.suggestion ?? here), () => setAddress(here));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!address) return <p className="muted">Finding this app's address…</p>;
+  return (
+    <SettingsStep
+      title="Merging and Dispatcharr"
+      text="How sources are combined, and whether the finished guide is linked to your channels in Dispatcharr."
+      settings={settings}
+      onSaved={onSaved}
+      onBack={onBack}
+      onNext={onNext}
+      prefill={{ public_base_url: address }}
+      checkFirst={async (s) => (s.auto_assign_enabled ? checkAddress(s.public_base_url || window.location.origin) : null)}
+      render={(s, set) => (
+        <div className="stack-lg">
+          <MergeSettings s={s} set={set} />
+          <AssignSettings s={s} set={set} />
+        </div>
+      )}
+    />
+  );
+}
+
+function SettingsStep({ title, text, settings, onSaved, onBack, onNext, render, prefill, checkFirst }: {
   title: string;
   text: string;
   settings: Settings;
@@ -219,12 +235,17 @@ function SettingsStep({ title, text, settings, onSaved, onBack, onNext, render, 
   onNext: () => void;
   render: (s: Settings, set: (p: Partial<Settings>) => void) => ReactNode;
   prefill?: Partial<Settings>;
+  checkFirst?: (s: Settings) => Promise<AddressCheck | null>;
 }) {
   const [draft, setDraft] = useState<Settings>({ ...settings, ...prefill });
   const { busy, error, run } = useAction();
-  const set = (p: Partial<Settings>) => setDraft((d) => ({ ...d, ...p }));
-  const save = () =>
+  const [bad, setBad] = useState<AddressCheck | null>(null); // the address didn't work; it can still be saved
+  const set = (p: Partial<Settings>) => (setBad(null), setDraft((d) => ({ ...d, ...p })));
+  const save = (check: boolean) =>
     run(async () => {
+      setBad(null);
+      const found = check && checkFirst ? await checkFirst(draft) : null;
+      if (found?.problem) return setBad(found);
       const changed = Object.fromEntries(Object.entries(draft).filter(([k, v]) => !k.startsWith("has_") && k !== "auto_assign_last" && settings[k] !== v));
       const s = await api.put<Settings>("/api/settings", changed);
       onSaved(s);
@@ -237,11 +258,15 @@ function SettingsStep({ title, text, settings, onSaved, onBack, onNext, render, 
       {render(draft, set)}
       {problems.filter((p) => p !== schedule).map((p) => <span key={p} className="error-text small">{p}</span>)}
       <ErrorNote error={error} />
+      {bad && <AddressProblem check={bad} onUse={(url) => set({ public_base_url: url })} />}
       <div className="row gap between">
         <button className="btn" onClick={onBack}>Back</button>
-        <button className="btn primary" disabled={busy || problems.length > 0} onClick={save}>
-          Save and continue
-        </button>
+        <span className="row gap">
+          {bad && <button className="btn" disabled={busy} onClick={() => save(false)}>Save anyway</button>}
+          <button className="btn primary" disabled={busy || problems.length > 0} onClick={() => save(true)}>
+            Save and continue
+          </button>
+        </span>
       </div>
     </StepFrame>
   );
@@ -249,29 +274,69 @@ function SettingsStep({ title, text, settings, onSaved, onBack, onNext, render, 
 
 function SourcesStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const sources = useApi<Source[]>("/api/sources", 3000);
+  const [editing, setEditing] = useState<Source | null>(null);
+  const [deleting, setDeleting] = useState<Source | null>(null);
+  const [removed, setRemoved] = useState(0); // one deleted can be imported again: look again
+  const action = useAction();
+  const list = sources.data ?? [];
+  const act = (fn: () => Promise<unknown>) => action.run(async () => (await fn(), sources.reload()));
+  const sortable = useSortable(list.length, (from, to) => {
+    const next = moved(list, from, to);
+    sources.setData(next);
+    act(() => api.post("/api/sources/reorder", { ids: next.map((s) => s.id) }));
+  });
   return (
     <StepFrame title="Add EPG sources" text="Add every XMLTV source you have. With two or more, the guide keeps working when one goes down. Sources start downloading as soon as you add them." onBack={onBack} onNext={onNext}>
-      {(sources.data ?? []).length > 0 && (
-        <ul className="plain-list">
-          {sources.data!.map((s) => (
-            <li key={s.id} className="row gap between">
-              <span>
-                <strong>{s.name}</strong> <span className="muted small">{s.channel_count ? `${s.channel_count} channels` : s.location}</span>
-              </span>
-              <SourceStatus status={s.status} stale={s.stale} enabled={s.enabled} />
-            </li>
-          ))}
-        </ul>
+      {list.length > 0 && (
+        <div className="stack-sm">
+          {list.length > 1 && <p className="small">Best source first: the top one decides the schedule and the others fill in. Drag to reorder.</p>}
+          <ul className="plain-list setup-sources">
+            {sortable.arrange(list).map(({ item: s, index: i }) => (
+              <li key={s.id} {...sortable.row(i, "row gap wrap")}>
+                <SortHandle {...sortable.handle(i, s.name)} />
+                <span className="grow" style={{ minWidth: 170 }}>
+                  <strong>{s.name}</strong> <SourceStatus status={s.status} stale={s.stale} enabled={s.enabled} />
+                  <div className="muted small ellipsis" title={s.location}>{s.channel_count ? `${s.channel_count} channels` : s.location}</div>
+                  {s.status === "error" && s.last_error && <div className="error-text small">{s.last_error}</div>}
+                </span>
+                <span className="row gap-sm">
+                  {s.status === "error" && (
+                    <button className="btn small" disabled={action.busy} onClick={() => act(() => api.post(`/api/sources/${s.id}/refresh`))}>Try again</button>
+                  )}
+                  <button className="btn small" onClick={() => setEditing(s)}>Edit</button>
+                  <button className="btn small danger" onClick={() => setDeleting(s)}>Delete</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
+      <ErrorNote error={action.error || sources.error} />
       <div className="panel">
         <h3>Import from Dispatcharr</h3>
         <p className="muted small">The XMLTV sources Dispatcharr already has. Channels are mapped to them once you pick channels.</p>
-        <DispatcharrImport showMapping={false} onDone={() => sources.reload()} />
+        <DispatcharrImport key={removed} setup onDone={() => sources.reload()} />
       </div>
       <div className="panel">
         <h3>Or add one by URL or file</h3>
         <SourceForm onSaved={() => sources.reload()} />
       </div>
+      {editing && (
+        <Modal title={`Edit ${editing.name}`} onClose={() => setEditing(null)}>
+          <SourceForm source={editing} onCancel={() => setEditing(null)} onSaved={() => (setEditing(null), sources.reload())} />
+        </Modal>
+      )}
+      {deleting && (
+        <Modal title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)}>
+          <p>The source and what it downloaded are removed. You can add it again.</p>
+          <div className="row gap end">
+            <button className="btn" onClick={() => setDeleting(null)}>Cancel</button>
+            <button className="btn danger" disabled={action.busy} onClick={() => act(() => api.del(`/api/sources/${deleting.id}`)).then(() => (setDeleting(null), setRemoved((n) => n + 1)))}>
+              Delete source
+            </button>
+          </div>
+        </Modal>
+      )}
     </StepFrame>
   );
 }

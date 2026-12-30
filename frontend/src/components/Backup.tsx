@@ -152,7 +152,7 @@ export function BackupImport({
       return;
     }
     setDone(null);
-    check.run(async () => setPreview(await api.post<ImportPreview>("/api/backup/preview", { data: loaded.data, mode })));
+    check.run(async () => setPreview(await api.post<ImportPreview>("/api/backup/preview", { data: loaded.data, mode, finish_setup: !!finishSetup })));
   }, [loaded, mode, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (file: File | undefined) => {

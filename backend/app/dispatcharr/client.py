@@ -6,14 +6,54 @@ Auth: an API key (sent as X-API-Key) or a username/password exchanged for a JWT 
 
 from __future__ import annotations
 
+import hashlib
+import re
+import threading
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
+
+CHANNELS = "/api/channels/channels/"
+# Logins are kept between clients: Dispatcharr allows only a few a minute, and every action here
+# makes a client of its own. (address, username, hash of the password) -> token.
+_tokens: dict[tuple[str, str, str], str] = {}
+_login_lock = threading.Lock()
 
 
 class DispatcharrError(Exception):
     pass
+
+
+def _unreachable(base: str, exc: Exception) -> str:
+    """What to say when nothing answered: what's wrong and what to try."""
+    host, said = (urlsplit(base).hostname or "").lower(), str(exc)
+    start = f"Could not reach Dispatcharr at {base}: "
+    if host == "localhost" or host == "::1" or host.startswith("127."):
+        return start + (f"in Docker, {host} is this app's own container. "
+                        "Use Dispatcharr's container name or your server's IP address")
+    if isinstance(exc, httpx.TimeoutException):
+        return start + "it didn't answer in time"
+    if re.search(r"getaddrinfo|not known|No address|name resolution|Errno -[235]\b", said, re.I):
+        return start + f"no machine named {host} was found. Check the name, or use your server's IP address"
+    if re.search(r"refused|Errno 111", said, re.I):
+        return start + "nothing is running at that address and port"
+    return start + (said or type(exc).__name__)
+
+
+def _not_dispatcharr(base: str) -> str:
+    parts = urlsplit(base)
+    if parts.path.strip("/"):
+        return f"{base} isn't Dispatcharr's address. Leave out the page: {parts.scheme}://{parts.netloc}"
+    return f"Something answered at {base}, but it isn't Dispatcharr. Check the address and port"
+
+
+def _reason(r: httpx.Response) -> str:
+    """What a refusal says, without a web page's code."""
+    if "json" in r.headers.get("content-type", ""):
+        return f": {r.text[:300]}"
+    return ""
 
 
 class DispatcharrClient:
@@ -21,12 +61,19 @@ class DispatcharrClient:
                  password: str = "", timeout: float = 30):
         if not url:
             raise DispatcharrError("Dispatcharr URL is not set")
-        self.base = url.rstrip("/")
+        self.base = url.strip().rstrip("/")
+        try:
+            parts = urlsplit(self.base)
+            ok = parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
+            _ = parts.port  # raises for one that isn't a number
+        except ValueError:
+            ok = False
+        if not ok:
+            raise DispatcharrError("The Dispatcharr URL must be a full address, such as http://dispatcharr:9191")
         self.auth_mode = auth_mode
-        self.api_key = api_key
-        self.username = username
+        self.api_key = api_key.strip()  # copied with a space or line break around it
+        self.username = username.strip()
         self.password = password
-        self._token: str | None = None
         self._http = httpx.Client(timeout=timeout, follow_redirects=True)
 
     @classmethod
@@ -53,38 +100,69 @@ class DispatcharrClient:
     def _login(self) -> str:
         r = self._http.post(f"{self.base}/api/accounts/token/",
                             json={"username": self.username, "password": self.password})
+        if r.status_code == 429:
+            raise DispatcharrError("Dispatcharr allows only a few logins a minute. Wait a minute, then try again")
+        if 400 <= r.status_code < 500 and "json" not in r.headers.get("content-type", ""):  # a web page's refusal
+            raise DispatcharrError(_not_dispatcharr(self.base))
+        if r.status_code in (400, 401, 403):
+            raise DispatcharrError("Dispatcharr didn't accept the username and password")
+        if r.status_code in (404, 405):
+            raise DispatcharrError(_not_dispatcharr(self.base))
         if r.status_code != 200:
-            raise DispatcharrError(f"Login failed ({r.status_code}): check the username and password")
-        token = r.json().get("access")
+            raise DispatcharrError(f"Dispatcharr couldn't log in ({r.status_code}){_reason(r)}")
+        try:
+            token = r.json().get("access")
+        except (ValueError, AttributeError):
+            raise DispatcharrError(_not_dispatcharr(self.base)) from None
         if not token:
             raise DispatcharrError("Login response had no access token")
         return token
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, refused: str | None = None) -> dict[str, str]:
+        """The login to send. `refused`: a token Dispatcharr just turned down, not to be used again."""
         if self.auth_mode == "password":
-            if not self._token:
-                self._token = self._login()
-            return {"Authorization": f"Bearer {self._token}"}
+            if not self.username or not self.password:
+                raise DispatcharrError("Dispatcharr's username and password aren't both set")
+            who = (self.base, self.username, hashlib.sha256(self.password.encode()).hexdigest())
+            with _login_lock:  # one login, however many ask at once
+                token = _tokens.get(who)
+                if not token or token == refused:
+                    _tokens.pop(who, None)
+                    token = _tokens[who] = self._login()
+            return {"Authorization": f"Bearer {token}"}
         if not self.api_key:
             raise DispatcharrError("Dispatcharr API key is not set")
+        if not re.fullmatch(r"[!-~]+", self.api_key):  # never shown: it's a secret
+            raise DispatcharrError("The Dispatcharr API key has a space or other character that can't be in one. Copy it again")
         return {"X-API-Key": self.api_key}
 
-    def request(self, method: str, path: str, **kw) -> Any:
+    def _send(self, method: str, path: str, **kw) -> httpx.Response:
+        """The answer to a request, logging in again if the kept login has run out."""
         url = f"{self.base}{path}"
         try:
-            r = self._http.request(method, url, headers=self._headers(), **kw)
+            headers = self._headers()
+            r = self._http.request(method, url, headers=headers, **kw)
             if r.status_code == 401 and self.auth_mode == "password":
-                self._token = None
-                r = self._http.request(method, url, headers=self._headers(), **kw)
-        except httpx.HTTPError as exc:
-            raise DispatcharrError(f"Could not reach Dispatcharr at {self.base}: {exc}") from exc
+                headers = self._headers(refused=headers["Authorization"].removeprefix("Bearer "))
+                r = self._http.request(method, url, headers=headers, **kw)
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            raise DispatcharrError(_unreachable(self.base, exc)) from exc
+        return r
+
+    def request(self, method: str, path: str, **kw) -> Any:
+        r = self._send(method, path, **kw)
         if r.status_code in (401, 403):
             raise DispatcharrError(f"Dispatcharr refused the request ({r.status_code}); check the credentials")
         if r.status_code >= 400:
-            raise DispatcharrError(f"Dispatcharr {method} {path} failed ({r.status_code}): {r.text[:300]}")
+            if r.status_code == 404 and path == CHANNELS:  # every Dispatcharr has these
+                raise DispatcharrError(_not_dispatcharr(self.base))
+            raise DispatcharrError(f"Dispatcharr {method} {path} failed ({r.status_code}){_reason(r)}")
         if not r.content:
             return None
-        return r.json()
+        try:
+            return r.json()
+        except ValueError:  # a web page
+            raise DispatcharrError(_not_dispatcharr(self.base)) from None
 
     @staticmethod
     def _items(payload: Any) -> list[dict]:
@@ -99,14 +177,11 @@ class DispatcharrClient:
         return {"ok": True, "channels": len(channels)}
 
     def list_channels(self) -> list[dict]:
-        return self._items(self.request("GET", "/api/channels/channels/"))
+        return self._items(self.request("GET", CHANNELS))
 
     def logo_image(self, logo_id: int) -> tuple[bytes, str]:
         """A channel logo as Dispatcharr serves it (its cached copy): the image and its media type."""
-        try:
-            r = self._http.get(f"{self.base}/api/channels/logos/{logo_id}/cache/", headers=self._headers())
-        except httpx.HTTPError as exc:
-            raise DispatcharrError(f"Could not reach Dispatcharr: {exc}") from exc
+        r = self._send("GET", f"/api/channels/logos/{logo_id}/cache/")
         if r.status_code >= 400:
             raise DispatcharrError(f"Dispatcharr has no image for logo {logo_id} ({r.status_code})")
         return r.content, r.headers.get("content-type", "application/octet-stream")

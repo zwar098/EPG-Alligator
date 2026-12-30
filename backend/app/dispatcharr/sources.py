@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import time
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -31,6 +32,7 @@ SNAPSHOT_KEY = "dispatcharr_epg_sources"  # {"fetched_at": ts, "sources": [brief
 DISMISSED_KEY = "dispatcharr_sources_dismissed"  # Dispatcharr ids not to suggest again
 DEFAULT_REFRESH_HOURS = 12
 OWN_PATHS = ("/epg.xml", "/epg.xml.gz", "/output/epg.xml", "/output/epg.xml.gz")  # this app's guide (main.py)
+OWN_NAMES = {"epg alligator", "epg aggregator"}  # what auto-assign calls it, now and before the rename
 
 
 def _brief(d: dict) -> dict:
@@ -44,10 +46,14 @@ def _brief(d: dict) -> dict:
 
 def _is_own(b: dict, values: dict) -> bool:
     """Whether it's this app's own guide: the source auto-assign made, or one with this app's
-    address (left by an earlier install, or added in Dispatcharr by hand). Imported, the guide
-    would be made from itself."""
+    address (left by an earlier install, or added in Dispatcharr by hand). A new install doesn't
+    know its address yet, so the name auto-assign gives it counts too, with one of this app's paths.
+    Imported, the guide would be made from itself."""
     own_id, base = values.get("dispatcharr_epg_source_id"), (values.get("public_base_url") or "").strip().rstrip("/")
     if own_id and b["id"] == own_id:
+        return True
+    names = OWN_NAMES | {(values.get("dispatcharr_epg_source_name") or "").strip().lower()}
+    if b["name"].lower() in names and urlsplit(b["url"]).path.rstrip("/").lower() in OWN_PATHS:
         return True
     return bool(base) and any(_same_url(b["url"], f"{base}{path}") for path in OWN_PATHS)
 

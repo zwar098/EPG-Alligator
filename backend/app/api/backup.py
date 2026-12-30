@@ -35,8 +35,8 @@ class ImportBody(BaseModel):
     finish_setup: bool = False  # the first-run restore: setup is complete once imported
 
 
-def _dispatcharr_note(s: Session, data: dict[str, Any]) -> dict[str, Any]:
-    values = backup.connection(s, data)
+def _dispatcharr_note(s: Session, data: dict[str, Any], first_run: bool) -> dict[str, Any]:
+    values = backup.connection(s, data, first_run)
     # The address and account to offer in the first-run form when the file can't connect by itself.
     return {"reachable": backup.can_reach_dispatcharr(values), "url": values.get("dispatcharr_url") or "",
             "auth_mode": values.get("dispatcharr_auth_mode") or "api_key", "username": values.get("dispatcharr_username") or ""}
@@ -48,8 +48,8 @@ def preview(body: ImportBody, s: Session = Depends(get_session)):
     told this app about yet show as unmatched; the import syncs with Dispatcharr first."""
     try:
         backup.read(body.data)
-        dispatcharr = _dispatcharr_note(s, body.data)
-        result = backup.apply(s, body.data, body.mode, check_settings)
+        dispatcharr = _dispatcharr_note(s, body.data, body.finish_setup)
+        result = backup.apply(s, body.data, body.mode, check_settings, body.finish_setup)
     except backup.ImportProblem as exc:
         s.rollback()
         raise HTTPException(400, str(exc)) from exc
@@ -70,7 +70,7 @@ def do_import(body: ImportBody, s: Session = Depends(get_session)):
 
     # Channels the file names that this app hasn't seen yet: ask Dispatcharr (with the connection
     # the file brings) before matching them.
-    values = backup.connection(s, body.data)
+    values = backup.connection(s, body.data, body.finish_setup)
     synced = None
     if body.data.get("channels") and backup.can_reach_dispatcharr(values):
         try:
@@ -80,7 +80,7 @@ def do_import(body: ImportBody, s: Session = Depends(get_session)):
             synced = {"error": str(exc)}
 
     try:
-        result = backup.apply(s, body.data, body.mode, check_settings)
+        result = backup.apply(s, body.data, body.mode, check_settings, body.finish_setup)
     except backup.ImportProblem as exc:
         s.rollback()
         raise HTTPException(400, str(exc)) from exc
