@@ -69,9 +69,14 @@ Teamarr and EPG Alligator with the same Dispatcharr:
 ### Titles and descriptions your way
 
 - Every listing is sorted into a content type: Games, Events, Movies, News, Kids, Series and more, or types you add.
-- Each content type has its own templates for the title, subtitle, description and artwork. A template mixes your own words
-  with details of the listing, such as its league, teams, season or episode. A preview shows the result on listings from
-  your own guide.
+- Each content type has its own templates for the title, subtitle, description and artwork. A preview shows the result on
+  listings from your own guide.
+- **Variables:** templates mix your own words with more than 40 variables, such as the league, teams, season, episode, year
+  and start time. For example, `{league_title}: {matchup}` becomes "NFL Football: Texans at Steelers". Filters can change how
+  a variable reads, such as its date format or capital letters.
+- **Sponsor names removed:** sponsors can be taken out of sports titles, subtitles and descriptions, so "Allstate Sugar Bowl"
+  becomes "Sugar Bowl". It works for league names too: "Sky Bet Championship" becomes "EFL Championship". You can edit the
+  list of sponsors or turn this off on the Rules page.
 
 ### Shows and movies from TMDB (optional)
 
