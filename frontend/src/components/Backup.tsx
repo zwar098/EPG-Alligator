@@ -20,7 +20,14 @@ export type ImportPreview = ImportSummary & {
   from_version: string | null;
 };
 
-type BackupFile = { name: string; kind: "auto" | "before-import"; size: number; created: number };
+type BackupFile = {
+  name: string;
+  kind: "auto" | "before-import" | "before-update";
+  size: number;
+  created: number;
+  version?: string | null; // before-update: the version it's for, null if unknown
+  updated_to?: string;
+};
 type Loaded = { label: string; data: Record<string, unknown> };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -79,8 +86,10 @@ function BackupFiles({ files, onRestore }: { files: ReturnType<typeof useApi<Bac
       const data = await api.get<Record<string, unknown>>(`/api/backup/files/${encodeURIComponent(f.name)}`);
       onRestore({ label: `${f.kind === "auto" ? "Daily backup" : "Before an import"}, ${fmtDateTime(f.created)}`, data });
     });
-  const list = files.data ?? [];
+  const list = (files.data ?? []).filter((f) => f.kind !== "before-update");
+  const updates = (files.data ?? []).filter((f) => f.kind === "before-update");
   return (
+    <>
     <div className="stack">
       <h4>Automatic backups</h4>
       <p className="muted small">
@@ -112,6 +121,37 @@ function BackupFiles({ files, onRestore }: { files: ReturnType<typeof useApi<Bac
         </table>
       )}
     </div>
+    <div className="stack">
+      <h4>Copies from before updates</h4>
+      <p className="muted small">
+        Saved to the same folder the first time a new version starts (the last 3), for going back to the version before. The{" "}
+        <a href="https://github.com/zwar098/EPG-Alligator#going-back-to-an-older-version" target="_blank" rel="noreferrer">README</a> has the steps. They hold your
+        passwords and keys, so keep them private. To undo a change to your setup, restore an automatic backup instead.
+      </p>
+      {updates.length === 0 ? (
+        <p className="muted small">None yet. The first is saved at the next update.</p>
+      ) : (
+        <table className="table compact">
+          <tbody>
+            {updates.map((f) => (
+              <tr key={f.name}>
+                <td>
+                  {f.version ?? "Earlier version"} → {f.updated_to}
+                </td>
+                <td className="muted">{fmtDateTime(f.created)}</td>
+                <td className="muted small">{(f.size / 1024 / 1024).toFixed(1)} MB</td>
+                <td className="row gap end">
+                  <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
+                    Download
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+    </>
   );
 }
 

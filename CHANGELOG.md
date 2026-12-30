@@ -6,6 +6,15 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- Before an update changes anything, the database is copied to the backups folder, so you can go back to the version
+  before. Settings › Backup lists the last 3 copies, and the README has the steps. They hold your passwords and keys.
+
+### Changed
+
+- An update that fails partway leaves the database as it was.
+
 ## [0.9.0] - 2026-12-30
 
 Australian and Indian leagues, tighter security, much faster rebuilds of big guides, and many fixes to setup and the guide.

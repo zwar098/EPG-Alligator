@@ -36,6 +36,15 @@ export default function Dashboard() {
         }
       />
       <ErrorNote error={action.error} />
+      {data.update_problem && (
+        <div className="note row gap between">
+          <span>
+            The app updated to {data.update_problem.version}, but couldn't save a copy of the database first: {data.update_problem.error}. Everything works, but
+            there's no copy for going back to the version before. The daily setup backups are still in <Link to="/settings#backup">Settings › Backup</Link>.
+          </span>
+          <button className="btn small" disabled={action.busy} onClick={() => act("/api/update-problem/dismiss")}>Dismiss</button>
+        </div>
+      )}
 
       <div className="cards">
         <div className="card">

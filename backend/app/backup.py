@@ -30,7 +30,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import config, logos, settings_store
+from . import config, logos, settings_store, updates
 from .fixes import channel_of
 from .formatting.formats import normalize_formats, validate_formats
 from .models import ChannelMapping, OutputChannel, Source, TmdbTitle
@@ -443,18 +443,19 @@ def daily(s: Session) -> str | None:
 
 
 def files() -> list[dict[str, Any]]:
-    out = []
-    for path in sorted(folder().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+    """The setup backups, and the database copies from before updates (updates.py), newest first."""
+    out = updates.files()
+    for path in folder().glob("*.json"):
         if _NAME.match(path.name):
             st = path.stat()
             out.append({"name": path.name, "kind": path.name.split("-")[0] if path.name.startswith("auto") else "before-import",
                         "size": st.st_size, "created": int(st.st_mtime)})
-    return out
+    return sorted(out, key=lambda f: f["created"], reverse=True)
 
 
 def path_of(name: str) -> Path | None:
     """A backup's path, for a name `files` lists; None for anything else."""
-    if not _NAME.match(name or ""):
+    if "/" in (name or "") or "\\" in (name or "") or not (_NAME.match(name or "") or updates.NAME.match(name or "")):
         return None
     path = folder() / name
     return path if path.is_file() else None

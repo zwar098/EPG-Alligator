@@ -55,6 +55,21 @@ docker compose up -d
 
 To update: `docker compose pull && docker compose up -d`.
 
+#### Going back to an older version
+
+The first time a new version starts, it saves a copy of the database from before the update in `config/backups`,
+named after the new version and the date, such as `before-0.10.0-2027-01-15.db`. The last 3 are kept. They hold your
+passwords and keys. To go back:
+
+1. Stop the app: `docker compose down`.
+2. In the `config` folder, move `epg-alligator.db`, `epg-alligator.db-wal` and `epg-alligator.db-shm` somewhere else.
+   The last two aren't always there. Don't leave them behind: they belong to the database you're replacing.
+3. Copy the `before-…` file from `config/backups` into `config`, and name it `epg-alligator.db`.
+4. In your compose file, set the image to the older version, such as `ghcr.io/zwar098/epg-alligator:0.9.0`, and run
+   `docker compose up -d`.
+
+Changes made since the update are gone. The guide is rebuilt about a minute after the start.
+
 Images are built for Intel/AMD (amd64) and ARM (arm64, e.g. Raspberry Pi 4/5). Tags:
 
 - `latest`: the newest release.

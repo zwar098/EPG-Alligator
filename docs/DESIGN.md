@@ -1460,6 +1460,15 @@ hours; the last 7 kept) and `before-import-….json`, the setup as it was before
 last 5). Neither holds secrets, so restoring one keeps the ones set. Settings › Backup lists them
 to download or restore (`GET /api/backup/files`, `/files/{name}`; only those names are served).
 
+**Before an update** (`backend/app/updates.py`): the first time a version starts (the `app_version` setting says which
+ran last), the database is copied to `/config/backups/before-<version>-<date>.db` before anything changes it, for going
+back to the version before; the last 3 are kept. It's the older version's own tables, with passwords and keys, and
+without only the finished guide's listings, which the first build makes again. The sources' listings are in it: an older
+version doesn't read a source's saved file again until the source answers, so a source that's down would lose its
+listings. No copy is kept that leaves under 100 MB free; the app starts without one and the Dashboard says so. The changes
+themselves (`db._bring_up_to_date`) are one transaction. `tests/test_updates.py` updates databases made by real old
+releases (`tests/old_setups`, made with `make.py`); add one when a release changes how something is stored.
+
 **First run**: the setup wizard's Welcome step offers "Restore a backup", which imports with
 Replace and finishes setup in the same request (`finish_setup`). When the file can't reach
 Dispatcharr (exported without secrets) and lists channels, the wizard asks for the Dispatcharr

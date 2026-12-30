@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import address, alerts, auth, config, cron, ignore, pipeline, rulebook, scheduler, settings_store
+from .. import address, alerts, auth, config, cron, ignore, pipeline, rulebook, scheduler, settings_store, updates
 from ..db import get_session, session_scope
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
 from ..dispatcharr.sync import sync_channels
@@ -136,7 +136,7 @@ def complete_setup(s: Session = Depends(get_session)):
 
 def _settings_view(values: dict[str, Any]) -> dict[str, Any]:
     """Settings for the UI, without the Rules page's."""
-    hidden = {*rulebook.SETTING_KEYS, "own_sponsors"}
+    hidden = {*rulebook.SETTING_KEYS, "own_sponsors", updates.VERSION_KEY, updates.PROBLEM_KEY}
     return {k: v for k, v in settings_store.public_view(values).items() if k not in hidden}
 
 
@@ -429,7 +429,15 @@ def dashboard(request: Request, s: Session = Depends(get_session)):
         "auto_assign_last": values.get("auto_assign_last"),
         "dispatcharr_last_sync": values.get("dispatcharr_last_sync"),
         "merge_mode": values.get("merge_mode"),
+        "update_problem": updates.problem or values.get(updates.PROBLEM_KEY),
     }
+
+
+@router.post("/update-problem/dismiss", dependencies=protected)
+def dismiss_update_problem(s: Session = Depends(get_session)):
+    updates.problem = None
+    settings_store.set_many(s, {updates.PROBLEM_KEY: None})
+    return {"ok": True}
 
 
 @router.post("/actions/refresh-all", dependencies=protected)

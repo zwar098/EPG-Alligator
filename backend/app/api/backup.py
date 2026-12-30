@@ -110,4 +110,5 @@ def get_file(name: str):
     path = backup.path_of(name)
     if path is None:
         raise HTTPException(404, "No such backup")
-    return FileResponse(path, media_type="application/json", filename=name)
+    media_type = "application/json" if path.suffix == ".json" else "application/octet-stream"
+    return FileResponse(path, media_type=media_type, filename=name)

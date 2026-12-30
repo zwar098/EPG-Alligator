@@ -357,6 +357,7 @@ export type Dashboard = {
   auto_assign_last: AutoAssignResult | null;
   dispatcharr_last_sync: number | null;
   merge_mode: string;
+  update_problem: { version: string; error: string } | null;
 };
 
 export type FormatType = {
