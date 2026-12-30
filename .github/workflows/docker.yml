@@ -57,7 +57,9 @@ jobs:
           tags: epg-alligator:web-test
           cache-from: type=gha
       - name: Web page tests
-        run: python -m pytest -q -n 4 web-tests
+        # One at a time: on Linux, containers starting for one test make Chrome drop another's requests
+        # (ERR_NETWORK_CHANGED).
+        run: python -m pytest -q web-tests
       - name: Screenshots of what failed
         if: failure()
         uses: actions/upload-artifact@v4

@@ -37,7 +37,8 @@ class App:
                "-v", f"{ROOT / 'dev' / 'mock_dispatcharr.py'}:/mock/mock_dispatcharr.py:ro", "-w", "/mock", IMAGE,
                "uvicorn", "mock_dispatcharr:app", "--host", "0.0.0.0", "--port", "9191")
         docker("run", "-d", "--name", self.id, "--network", self.id, "--network-alias", "epg-alligator", *no_internet,
-               "-p", "127.0.0.1::8080", "-e", "TZ=America/New_York", IMAGE)
+               "-p", "127.0.0.1::8080", "-e", "TZ=America/New_York",
+               "-e", "PYTHONFAULTHANDLER=1", IMAGE)  # a crash in a compiled library leaves a trace in the log
         self.url = "http://" + docker("port", self.id, "8080/tcp").splitlines()[0]
         self.until("the app", lambda: self.call("GET", "/health"))
         return self
@@ -49,7 +50,8 @@ class App:
 
     def logs(self) -> str:
         done = subprocess.run(["docker", "logs", self.id], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        return done.stdout + done.stderr
+        how = subprocess.run(["docker", "inspect", "-f", "{{json .State}}", self.id], capture_output=True, text=True)
+        return f"{done.stdout}{done.stderr}\nThe container: {how.stdout}"
 
     def call(self, method: str, path: str, body=None):
         req = urllib.request.Request(f"{self.url}/api{path}", method=method, data=None if body is None else json.dumps(body).encode(),

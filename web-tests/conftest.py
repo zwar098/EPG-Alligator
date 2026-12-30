@@ -74,6 +74,8 @@ def open_page(browser: Browser, url: str, **options) -> tuple[Page, list[str]]:
     page.on("pageerror", lambda e: problems.append(f"error: {e}"))
     page.on("console", lambda m: problems.append(f"console: {m.text}")
             if m.type == "error" and "Failed to load resource" not in m.text else None)
+    # Shown with a failed test. ERR_ABORTED is only a page left before everything had loaded.
+    page.on("requestfailed", lambda r: print(f"request failed: {r.failure}: {r.method} {r.url}"))
     # A refused save is part of some tests (400, 401); the app breaking never is.
     page.on("response", lambda r: problems.append(f"{r.status} from {r.url}") if r.status >= 500 or r.status == 404 else None)
     return page, problems
