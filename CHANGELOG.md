@@ -32,6 +32,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - Australian and Indian leagues: the AFL, NRL, NBL and Indian Super League, with artwork and ESPN's times and repeats.
   AFLW, NRLW, State of Origin, WNBL, Super Netball, the I-League, Pro Kabaddi and cricket's Women's Premier League are
   recognized by name; there's no artwork for them.
+- "M United" is Melbourne United in Australian basketball. Anywhere else it stays as the listing has it.
 - A live game listed only as "College Basketball" and the like gets its teams from ESPN, when exactly one game is on that
   network at that time.
 
@@ -60,6 +61,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   that happens twice, until a restart.
 - Evening repeats no longer say they first aired that day. They show the real date when the source gives one.
 - "To Be Announced" and paid programming are no longer marked as repeats.
+- Tennis listings such as "Madrid SF 1 Alcaraz v Vacherot" no longer put the round in the player's name. A listing with
+  two matches isn't read as one.
 - Sources that write times with a zone's name, such as "EST", are read in that zone instead of UTC.
 - A source whose new guide has no current listings no longer replaces a good copy. It counts as failing, and the last
   copy stays in use while it still has listings.

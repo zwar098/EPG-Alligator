@@ -322,6 +322,21 @@ _AFL_SHORT = {
     **dict.fromkeys(("RIC", "RICH"), "Richmond"), "STK": "St Kilda", "SYD": "Sydney", "WB": "Western Bulldogs",
     **dict.fromkeys(("WC", "WCE"), "West Coast"),
 }
+# Melbourne United's short name. Only in Australia's basketball: anywhere else "M United" could be
+# Manchester, so it stays as the listing has it.
+_NBL_SHORT = {"M United": "Melbourne United", "M. United": "Melbourne United"}
+# Tennis listings run the tournament and round into the first player: "Madrid SF 1 Alcaraz v
+# Vacherot", "Rome Final Sinner v Ruud", "Day 1 Group Stage CRO v. KAZ".
+_TENNIS_ROUND = re.compile(
+    r"^(?P<place>(?:.*\s)?)(?:(?P<short>(?-i:SF|QF)s?)(?:\s?(?P<n>\d))?|"
+    r"(?P<round>(?:(?:semi|quarter)[- ]?)?finals?(?:\s\d)?|group stage|(?-i:Group [A-H])|round of \d+|round \d|"
+    r"(?:first|second|third|fourth|[1-4](?:st|nd|rd|th)) round))\s+(?P<player>(?!vs?\b)[^\W\d_].*)$", re.I)
+_TENNIS_VS = re.compile(r"\s+vs?\.?\s+", re.I)
+# After the second player: which match of the tie ("SUI Match 1 'Iga Swiatek; Belinda Bencic'") or
+# where it was played ("Nadal at Miami"), kept as the event; and in the United Cup, which part of
+# the day's coverage ("GBR - 7"), which says nothing.
+_TENNIS_TAIL = re.compile(r"\s+(?P<match>Match \d)\b.*$|\s+at\s+(?P<place>\S.*)$", re.I)
+_TENNIS_PART = re.compile(r"\s+-\s+\d{1,2}$")
 _PLACEHOLDER_TEAM = re.compile(r"^(?:TBA|TBD|TBC|to be (?:announced|determined|confirmed))$", re.I)
 _REMATCH = re.compile(r"\s+\d$")  # "Volkanovski vs. Holloway 3"
 _COMBAT = {"ufc", "pfl", "boxing"}
@@ -630,11 +645,18 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
 
     # (text that may be the matchup, the lead-in before it, whether it's the subtitle's)
     candidates: list[tuple[str, str, bool]] = []
+    tennis = sport_of(*(league[:2] if league else (None, None)), categories, title, sub_title) == "Tennis"
+    tennis_notes: dict[bool, str] = {}
     for text in (sub_title, title):
         if not text:
             continue
         in_sub = text is sub_title
         text = _strip_when(text.strip())
+        if tennis and (m := _TENNIS_VS.search(text)):
+            if league and league[1] == "United Cup":
+                text = _TENNIS_PART.sub("", text)
+            if tail := _TENNIS_TAIL.search(text, m.end()):
+                text, tennis_notes[in_sub] = text[:tail.start()], tail["match"] or tail["place"]
         text = re.sub(r"(?<=\S):(?=[^\s\d/])", ": ", text)  # "EFL 15/16:AFC Wimbledon v Plymouth"
         head, semi, _ = text.partition("; ")
         if semi and _split_matchup(head):
@@ -649,6 +671,8 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
     if (league and league[1] in _ROUND_LEAD_LEAGUES) or \
             sport_of(*(league[:2] if league else (None, None)), categories, title, sub_title) in _ROUND_LEAD_SPORTS:
         candidates = [_round_lead(*c, league[2] if league else None) for c in candidates]
+    elif tennis:
+        candidates = [t for c in candidates if (t := _tennis(*c, league, title))]
 
     def found(split, known_only=False):
         for text, lead, in_sub in candidates:
@@ -664,6 +688,8 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
     if hit := found(_split_matchup) or found(_split_slash, known_only=True):
         teams, info.separator, text, lead, in_sub = hit
         info.event_note, info.broadcast_note = _notes(lead, _tail(text))
+        if in_sub in tennis_notes:
+            info.event_note = " - ".join(x for x in (info.event_note, tennis_notes[in_sub]) if x)
         if in_sub and title and not info.event_note:
             info.title_note = _title_note(title)  # "2026 MLS Cup" over the teams
         if in_sub and title and not info.broadcast_note and not _FILM_ROOM.search(title):
@@ -680,6 +706,8 @@ def _parse_sports(title: str | None, sub_title: str | None, categories: list[str
         elif info.league_name in ("AFL", "AFLW") or \
                 sport_of(info.league, info.league_name, categories, title, sub_title) == "Australian Rules Football":
             teams = tuple(_AFL_SHORT.get(t, t) for t in teams)
+        elif sport_of(info.league, info.league_name, categories, title, sub_title) == "Basketball":
+            teams = tuple(_NBL_SHORT.get(t, t) for t in teams)
         info.away_team, info.home_team = teams
         if info.league is None and league_code:
             info.league, info.league_name = league_code, _LEAGUE_NAMES.get(league_code, league_code)
@@ -720,6 +748,26 @@ def _round_lead(text: str, lead: str, in_sub: bool, rx: re.Pattern | None) -> tu
         return text, lead, in_sub
     note = f"Round {m['round']}" if m["round"] else m["final"] or _FINALS[m["short"]]
     return rest[m.end():], f"{lead} - {note}" if lead else note, in_sub
+
+
+def _tennis(text: str, lead: str, in_sub: bool, league: tuple | None, title: str | None) -> tuple[str, str, bool] | None:
+    """A candidate tennis match with the round before its first player moved to the lead-in: "Rome
+    Final Sinner v Ruud" -> "Sinner v Ruud" after "Rome Final". None when it isn't one match: two
+    of them ("Halle SFs Zverev v Fritz / Tiafoe v Altmaier")."""
+    sides = _TENNIS_VS.split(text)
+    if len(sides) > 2:
+        return None
+    m = _TENNIS_ROUND.match(_strip_league(sides[0], league[2] if league else None)) if len(sides) == 2 else None
+    if not m:
+        return text, lead, in_sub
+    if m["short"]:
+        note = ("Semi-Final" if m["short"][0] == "S" else "Quarter-Final") + (f" {m['n']}" if m["n"] else "")
+    else:
+        note = m["round"]
+    note = (m["place"] + note).strip(" -–:,")
+    if in_sub and title and not lead and league and league[1] not in _SPORT_OF_NAME:
+        lead = _title_note(title) or ""  # "ATP Finals" over "Singles Final Zverev v Alcaraz"
+    return text[len(sides[0]) - len(m["player"]):], f"{lead} - {note}" if lead else note, in_sub
 
 
 def _tournament(info: SportsInfo, rx: re.Pattern, title: str | None, sub_title: str | None) -> None:

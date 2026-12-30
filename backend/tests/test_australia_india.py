@@ -171,3 +171,42 @@ def test_repeat_of_the_round_the_listing_names(monkeypatch, title, day):
 
 def test_no_espn_page_for_australian_basketball():
     assert game_url("1", "basketball/nbl") is None and game_url("1", "basketball/nba")
+
+
+NBL_CASES = [
+    ("LIVE: NBL - M United vs. Brisbane Bullets", None, ["Sport"], "Melbourne United"),
+    ("Basketball", "M United v Sydney Kings", ["Basketball"], "Melbourne United"),
+    ("Premier League", "M United v Arsenal", ["Soccer"], "M United"),
+    ("Live Football", "M United v Chelsea", ["Sports"], "M United"),
+    ("A-League", "M United v Sydney FC", ["Soccer"], "M United"),
+]
+
+
+@pytest.mark.parametrize("title, sub, categories, home", NBL_CASES)
+def test_m_united_is_melbourne_only_in_basketball(title, sub, categories, home):
+    assert parse_sports(title, sub, categories).home_team == home
+
+
+@pytest.mark.parametrize("title, sub, first, second, note", [
+    ("ATP 1000 Madrid", "Madrid SF 1 Alcaraz v Vacherot", "Alcaraz", "Vacherot", "Madrid Semi-Final 1"),
+    ("ATP 1000", "Cincinnati SF1  Nakashima v Tiafoe", "Nakashima", "Tiafoe", "Cincinnati Semi-Final 1"),
+    ("ATP 1000 Rome", "Rome Final Sinner v Ruud", "Sinner", "Ruud", "Rome Final"),
+    ("ATP 500 Hamburg", "Hamburg QF 2 De Minaur v Paul", "De Minaur", "Paul", "Hamburg Quarter-Final 2"),
+    ("ATP Finals", "Singles Final Zverev v Alcaraz", "Zverev", "Alcaraz", "ATP Finals - Singles Final"),
+    ("ATP", "Nadal v Djokovic at Monte Carlo", "Nadal", "Djokovic", "Monte Carlo"),
+    ("2027 United Cup Tennis", "Day 1 Group Stage CRO v. KAZ", "CRO", "KAZ", "Day 1 Group Stage"),
+    ("2026 United Cup Tennis", "2026 United Cup Final POL v. SUI Match 1 'Iga Swiatek; Belinda Bencic'", "POL", "SUI",
+     "Final - Match 1"),
+    ("United Cup Encore", "United Cup 2027 - AUS v. GBR - 7", "AUS", "GBR", None),
+    ("US Open 2026 Tennis", "Men's Final: Alexander Zverev v Ben Shelton", "Alexander Zverev", "Ben Shelton", "Men's Final"),
+    # Two matches: neither one's players.
+    ("ATP 500", "Halle SFs Zverev v Fritz / Tiafoe v Altmaier", None, None, None),
+])
+def test_tennis_rounds_are_not_part_of_a_player(title, sub, first, second, note):
+    info = parse_sports(title, sub, ["Sports"])
+    assert (info.home_team, info.away_team, info.event_note) == (first, second, note)
+
+
+def test_sf_is_san_francisco_elsewhere():
+    info = parse_sports("NFL Football", "SF 49ers v Rams", ["Football"])
+    assert info.home_team == "SF 49ers"
