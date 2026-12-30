@@ -11,5 +11,5 @@ services:
       # - /path/to/xmltv:/xmltv:ro
     environment:
       - TZ=America/New_York
-      # - EPGAGG_LOG_LEVEL=DEBUG
+      # - EPGALLIGATOR_LOG_LEVEL=DEBUG
     restart: unless-stopped

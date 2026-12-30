@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -14,12 +13,13 @@ from .api import activity, backup, channels, espn, formats, guide, rules, source
 from .guard import Guard
 
 logging.basicConfig(
-    level=os.environ.get("EPGAGG_LOG_LEVEL", "INFO").upper(),
+    level=config.env("LOG_LEVEL", "INFO").upper(),
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("apscheduler").setLevel(logging.WARNING)
 redact.protect_logs()
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -27,8 +27,10 @@ async def lifespan(_: FastAPI):
     config.ensure_dirs()
     db.init_engine()
     pipeline.mark_stopped()  # builds a restart cut short
-    if os.environ.get("EPGAGG_DISABLE_SCHEDULER") != "1":
+    if config.env("DISABLE_SCHEDULER") != "1":
         scheduler.start()
+    for name in config.OLD_NAMES_USED:
+        log.info("EPGAGG_%s is now EPGALLIGATOR_%s. The old name still works", name, name)
     yield
     scheduler.shutdown()
 

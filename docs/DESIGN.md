@@ -1,8 +1,9 @@
 # EPG Alligator design
 
 (Called EPG Aggregator until December 2026. Internal ids keep the short name `epgagg`: the
-guide's channel ids `epgagg.<id>`, which Dispatcharr's links depend on, the `EPGAGG_` environment
-variables, the login cookie and the browser's saved settings. On first start the old database
+guide's channel ids `epgagg.<id>`, which Dispatcharr's links depend on, the login cookie, the browser's saved
+settings and the name sent to ESPN. The environment settings are `EPGALLIGATOR_…` since 0.10.0; the old
+`EPGAGG_…` names still work (`config.env`), and the log says so. On first start the old database
 `epg-aggregator.db` is renamed `epg-alligator.db` with its WAL files; a saved Dispatcharr guide name
 still at the old default "EPG Aggregator" becomes "EPG Alligator", and auto-assign renames the
 guide in Dispatcharr, found by its id; setup files from before (`"app": "epg-aggregator"`) still

@@ -4,7 +4,22 @@ import os
 import re
 from pathlib import Path
 
-DATA_DIR = Path(os.environ.get("EPGAGG_DATA_DIR", "/config")).resolve()
+OLD_NAMES_USED: list[str] = []  # for the log, once it's set up (main.py)
+
+
+def env(name: str, default: str = "") -> str:
+    """The environment setting EPGALLIGATOR_<name>, or by its name from before 0.10.0, EPGAGG_<name>."""
+    new, old = f"EPGALLIGATOR_{name}", f"EPGAGG_{name}"
+    if new in os.environ:
+        return os.environ[new]
+    if old in os.environ:
+        if name not in OLD_NAMES_USED:
+            OLD_NAMES_USED.append(name)
+        return os.environ[old]
+    return default
+
+
+DATA_DIR = Path(env("DATA_DIR", "/config")).resolve()
 SOURCES_DIR = DATA_DIR / "sources"  # last good copy of every source
 OUTPUT_DIR = DATA_DIR / "output"  # generated XMLTV
 LOGOS_DIR = DATA_DIR / "logos"  # channel logos uploaded in the app, served at /logos/
@@ -12,9 +27,9 @@ IPTV_DIR = DATA_DIR / "iptv-org"  # the iptv-org logo list, for filling in missi
 DB_PATH = DATA_DIR / "epg-alligator.db"
 
 # Built frontend (copied into the image by the Dockerfile).
-STATIC_DIR = Path(os.environ.get("EPGAGG_STATIC_DIR", Path(__file__).resolve().parent.parent / "static"))
+STATIC_DIR = Path(env("STATIC_DIR", str(Path(__file__).resolve().parent.parent / "static")))
 
-APP_VERSION = os.environ.get("EPGAGG_VERSION", "0.9.0")
+APP_VERSION = env("VERSION", "0.9.0")
 
 
 def header_version(version: str) -> str:

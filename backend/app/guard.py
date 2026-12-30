@@ -7,7 +7,6 @@ before its body is read. The dependency stays, and still guards everything that 
 
 from __future__ import annotations
 
-import os
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
@@ -16,7 +15,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from . import auth
+from . import auth, config
 
 MB = 1 << 20
 UPLOAD_LIMIT = 1024 * MB  # a guide file
@@ -26,7 +25,7 @@ OPEN = {"/api/auth/login": 64 << 10, "/api/auth/logout": 64 << 10}  # need no lo
 SAFE = {"GET", "HEAD", "OPTIONS"}
 OURS = "x-epg-alligator"
 # Which other sites may show the app in a frame, e.g. "https://dash.example.com" for a dashboard.
-FRAMES = " ".join(["'self'", *os.environ.get("EPGAGG_FRAME_ANCESTORS", "").replace(";", " ").replace(",", " ").split()])
+FRAMES = " ".join(["'self'", *config.env("FRAME_ANCESTORS").replace(";", " ").replace(",", " ").split()])
 
 
 def limit(path: str) -> int:

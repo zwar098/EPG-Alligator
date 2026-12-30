@@ -14,6 +14,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 ### Changed
 
 - An update that fails partway leaves the database as it was.
+- Environment settings start with `EPGALLIGATOR_` instead of `EPGAGG_`, such as `EPGALLIGATOR_LOG_LEVEL`. The old names
+  still work, so there's nothing you have to change.
 
 ## [0.9.0] - 2026-12-30
 

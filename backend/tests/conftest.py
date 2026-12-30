@@ -2,8 +2,8 @@ import os
 import tempfile
 
 # Point the app at a throwaway data dir before anything imports app.config.
-os.environ.setdefault("EPGAGG_DATA_DIR", tempfile.mkdtemp(prefix="epgagg-test-"))
-os.environ.setdefault("EPGAGG_DISABLE_SCHEDULER", "1")
+os.environ.setdefault("EPGALLIGATOR_DATA_DIR", tempfile.mkdtemp(prefix="epgagg-test-"))
+os.environ.setdefault("EPGALLIGATOR_DISABLE_SCHEDULER", "1")
 
 import pytest  # noqa: E402
 

@@ -10,11 +10,10 @@ RUN npm run build
 FROM python:3.12-slim
 # The version the app shows: a release's ("0.9.0"), or "dev · abc1234" for a build of a branch.
 ARG VERSION=0.9.0
-ENV EPGAGG_VERSION=$VERSION \
+# The folders have the same defaults in backend/app/config.py: set here, they'd win over a user's old names.
+ENV EPGALLIGATOR_VERSION=$VERSION \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    EPGAGG_DATA_DIR=/config \
-    EPGAGG_STATIC_DIR=/app/static \
     PORT=8080
 WORKDIR /app
 COPY backend/requirements.txt ./

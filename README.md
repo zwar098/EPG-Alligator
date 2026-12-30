@@ -105,7 +105,7 @@ A bigger guide also takes longer to build. Channels you leave unselected don't c
   passwords don't make the others wait). nginx refuses uploads over 1 MB unless you raise its limit, for example
   `client_max_body_size 1g;`.
 - Other sites can't show the app in a frame. For a dashboard that does, name it:
-  `EPGAGG_FRAME_ANCESTORS=https://dash.example.com`.
+  `EPGALLIGATOR_FRAME_ANCESTORS=https://dash.example.com`.
 
 If Dispatcharr runs in the same Docker network, set **This app's address, as
 Dispatcharr sees it** to something like `http://epg-alligator:8080`.
@@ -116,7 +116,7 @@ Dispatcharr sees it** to something like `http://epg-alligator:8080`.
 # API (http://localhost:8080)
 cd backend
 python -m venv .venv && .venv/Scripts/pip install -r requirements.txt pytest   # or .venv/bin/pip
-EPGAGG_DATA_DIR=../config .venv/Scripts/python -m uvicorn app.main:app --reload --port 8080
+EPGALLIGATOR_DATA_DIR=../config .venv/Scripts/python -m uvicorn app.main:app --reload --port 8080
 
 # Web UI (http://localhost:5173, proxies the API)
 cd frontend
