@@ -25,4 +25,5 @@ VOLUME ["/config"]
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \
   CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8080\")}/api/health', timeout=4)"
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+# Starts as root to give /config to an ordinary user, then runs as that user (PUID and PGID).
+CMD ["python", "-m", "app.start"]

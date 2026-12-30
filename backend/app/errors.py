@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import gzip
+import os
 import zlib
 
 import httpx
@@ -47,7 +48,9 @@ def describe(exc: BaseException) -> str:
     if isinstance(exc, (httpx.RemoteProtocolError, httpx.ReadError)):
         return "The download was cut off: the server closed the connection early."
     if isinstance(exc, PermissionError):
-        return f"No permission to use {exc.filename}" if exc.filename else "No permission to use a file"
+        me = f"{os.geteuid()}:{os.getegid()}" if hasattr(os, "geteuid") and os.geteuid() else ""
+        who = f". The app runs as user {me} (PUID and PGID), which has to be allowed to read it" if me else ""
+        return (f"No permission to use {exc.filename}" if exc.filename else "No permission to use a file") + who
     if isinstance(exc, (ValueError, FileNotFoundError)):
         return str(exc)
     return hide(f"{type(exc).__name__}: {exc}")

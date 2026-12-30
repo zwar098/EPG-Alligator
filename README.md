@@ -84,6 +84,22 @@ To build it yourself instead, clone this repository and run `docker compose up -
 Open `http://<host>:8080` and follow the setup wizard. The merged guide is served at
 `http://<host>:8080/epg.xml` (and `/epg.xml.gz`).
 
+### Which user it runs as
+
+The container starts as root only to give the files in `/config` to an ordinary user, then runs the app as that user.
+That's user and group 1000, the main user on most Linux computers. For another, set `PUID` and `PGID`:
+
+```yaml
+    environment:
+      - PUID=1001  # "id -u" says yours
+      - PGID=1001  # "id -g"
+```
+
+- XMLTV files from another folder have to be readable by that user.
+- Where the owner can't be changed and that user can't write, as on some network drives, the app stays root and says so
+  in its log. `PUID=0` always keeps it root.
+- Docker's own `user:` works too, if that user can write to the folder.
+
 ### Memory
 
 What the app needs depends on how many channels you give a guide and how many listings they have. Measured with

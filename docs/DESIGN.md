@@ -1470,6 +1470,11 @@ listings. No copy is kept that leaves under 100 MB free; the app starts without 
 themselves (`db._bring_up_to_date`) are one transaction. `tests/test_updates.py` updates databases made by real old
 releases (`tests/old_setups`, made with `make.py`); add one when a release changes how something is stored.
 
+**The user it runs as** (`backend/app/start.py`, the image's command): root only changes the owner of what's in the data
+folder (what has the right one is left alone), checks as the new user that it can write there, drops to PUID:PGID and becomes
+uvicorn. It stays root when that user can't write, or for a port only root may use. Older versions run as root, so going
+back needs nothing.
+
 **First run**: the setup wizard's Welcome step offers "Restore a backup", which imports with
 Replace and finishes setup in the same request (`finish_setup`). When the file can't reach
 Dispatcharr (exported without secrets) and lists channels, the wizard asks for the Dispatcharr

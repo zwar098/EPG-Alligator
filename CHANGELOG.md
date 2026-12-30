@@ -11,6 +11,12 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - Before an update changes anything, the database is copied to the backups folder, so you can go back to the version
   before. Settings › Backup lists the last 3 copies, and the README has the steps. They hold your passwords and keys.
 
+### Security
+
+- The app no longer runs as root. The container gives the files in `/config` to user 1000 the first time it starts, then
+  runs as that user. For another user, set `PUID` and `PGID`; `PUID=0` keeps it root. **XMLTV files you read from another
+  folder have to be readable by that user.**
+
 ### Changed
 
 - An update that fails partway leaves the database as it was.
