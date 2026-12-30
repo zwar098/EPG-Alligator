@@ -36,10 +36,40 @@ jobs:
         working-directory: backend
         run: python -m pytest -q
 
+  # The web pages, in a real browser, on the image itself (web-tests/).
+  web-test:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: web-tests/requirements.txt
+      - run: pip install -r web-tests/requirements.txt
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: epg-alligator:web-test
+          cache-from: type=gha
+      - name: Web page tests
+        run: python -m pytest -q -n 4 web-tests
+      - name: Screenshots of what failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-test-results
+          path: web-tests/results
+          if-no-files-found: ignore
+
   publish:
-    needs: test
+    needs: [test, web-test]
     # Runs when the tests passed, or were skipped for a dev push.
-    if: github.event_name == 'push' && !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    if: github.event_name == 'push' && !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.test.result) && contains(fromJSON('["success", "skipped"]'), needs.web-test.result)
     runs-on: ubuntu-latest
     permissions:
       contents: read

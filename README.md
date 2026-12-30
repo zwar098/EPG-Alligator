@@ -141,6 +141,11 @@ npm run dev
 
 # Tests
 cd backend && .venv/Scripts/python -m pytest
+
+# Tests of the web pages, in your own Chrome or Edge, on a throwaway copy of the app in Docker
+backend/.venv/Scripts/pip install -r web-tests/requirements.txt
+docker build -t epg-alligator:web-test .
+backend/.venv/Scripts/python -m pytest -n 4 web-tests
 ```
 
 See [docs/DESIGN.md](docs/DESIGN.md) for how merging works and what's planned.

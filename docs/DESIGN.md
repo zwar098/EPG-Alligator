@@ -1505,6 +1505,11 @@ builds the checkout.
 
 To release: `git tag v0.2.0 && git push origin v0.2.0`.
 
+**Web page tests** (`web-tests/`, Playwright) run on the image itself: each test starts its own copy beside
+`dev/mock_dispatcharr.py`, without internet, and clicks through it in Chrome or Edge. An error in the browser's console, a
+404 or a 5xx fails the test. Screenshots and logs of failures go in `web-tests/results`. They run with the backend's tests
+for main, tags and pull requests, and nothing is published unless both pass; for dev they're run by hand before pushing.
+
 ## Roadmap
 
 1. **Done (MVP):** sources with last-good caching, Dispatcharr channel picker, auto-mapping

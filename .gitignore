@@ -21,3 +21,6 @@ backend/static/
 .DS_Store
 Thumbs.db
 dev/config/
+
+# Browser tests: screenshots of failures
+web-tests/results/

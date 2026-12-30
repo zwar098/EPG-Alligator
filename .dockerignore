@@ -8,3 +8,4 @@ config
 backend/tests
 backend/static
 docs
+web-tests
