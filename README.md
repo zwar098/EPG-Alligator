@@ -130,27 +130,30 @@ Have these ready:
 Then go through the pages in this order:
 
 1. **Setup wizard.** It opens the first time you visit the app, and has a screen for each of these:
-   - *Dispatcharr:* enter the Dispatcharr address and API key.
+   - *Dispatcharr:* enter the Dispatcharr address, and either the API key or the admin account's username and password.
    - *Guide window:* choose how many days the guide covers and how often it's rebuilt. The defaults suit most people.
-   - *Sources:* add all your XMLTV guide sources, then drag the most reliable one to the top.
+   - *Sources:* add all your XMLTV guide sources, or import the ones already set up in Dispatcharr. Then drag the most
+     reliable one to the top.
    - *Channels:* tick the Dispatcharr channels that should get a guide. The app finds each one in your guide sources.
    - *Merging:* keep **Priority order**, and leave **Auto-assign the guide in Dispatcharr** off until step 7.
-2. **Dashboard.** Wait for the first guide. The app downloads your guide sources, then builds the guide.
+2. **Dashboard.** Wait for the first guide to build. The app downloads your guide sources, then builds the guide.
 3. **Channels.** Set the sources filter to **No source** to list the channels that weren't found in any guide source. Click a
    channel's name to add, remove or reorder the sources it uses, or click its logo to choose another.
 4. **Settings** (optional). For posters and details from TMDB, turn on **Fill in details from TMDB** and enter your TMDB API
    key.
 5. **Formats.** Click a content type, such as Games, and edit its title, subtitle and description templates. The preview
-   shows how listings in your guide will read. For matchup artwork, open **Format settings** and enter the address of your
-   game-thumbs server.
+   shows how listings in your guide will read. For matchup artwork, open **Format settings** at the top of the Formats page
+   and enter the address of your game-thumbs server.
 6. **Guide.** Look through the finished guide, and click a listing to see how it was made. To correct that listing or its
    show, click **Fix this listing**. To change how the app treats all listings, go to the **Rules** page.
 7. **Settings › Dispatcharr.** Once you're happy with the guide, send it to Dispatcharr:
    - Under **This app's address, as Dispatcharr sees it**, enter the address Dispatcharr should load the guide from, and
      click **Check address** to confirm it leads to EPG Alligator. It's usually `http://<host>:8080`, or
      `http://epg-alligator:8080` if both run in the same Docker network.
-   - Turn on **Auto-assign the guide in Dispatcharr**. Channels that already have an EPG assigned in Dispatcharr keep it
-     unless you also turn on **Overwrite existing assignments**.
+   - Turn on **Auto-assign the guide in Dispatcharr**. After each guide build, the app adds its guide to Dispatcharr as an EPG
+     source if it's missing, and assigns it to the channels you selected. Channels that already have an EPG assigned in
+     Dispatcharr keep their assignment unless you also turn on **Overwrite existing assignments**. Channels can be restored
+     to their previous EPG assignment by using **Put back previous guides** in the same section.
    - To do this by hand instead, leave auto-assign off, add `http://<host>:8080/epg.xml` to Dispatcharr as an XMLTV EPG
      source, and assign it to your channels there.
 
