@@ -8,8 +8,8 @@ RUN npm run build
 
 # ---- app
 FROM python:3.12-slim
-# The version the app shows: a release's ("0.8.3"), or "dev · abc1234" for a build of a branch.
-ARG VERSION=0.8.3
+# The version the app shows: a release's ("0.9.0"), or "dev · abc1234" for a build of a branch.
+ARG VERSION=0.9.0
 ENV EPGAGG_VERSION=$VERSION \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

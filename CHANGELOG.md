@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+Australian and Indian leagues, tighter security, much faster rebuilds of big guides, and many fixes to setup and the guide.
+
 ### Security
 
 - After 8 wrong passwords in 5 minutes, that device has to wait. A wrong username takes as long to refuse as a wrong
@@ -609,7 +613,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.0...v0.8.1
