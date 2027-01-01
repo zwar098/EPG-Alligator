@@ -224,7 +224,7 @@ export default function Sources() {
           <thead>
             <tr>
               <th style={{ width: 36 }} aria-label="Order" />
-              <th className="switch-cell">Active</th>
+              <th className="switch-cell">Enable</th>
               <th>Source</th>
               <th>Used by</th>
               <th>Status</th>
@@ -244,8 +244,8 @@ export default function Sources() {
                       <SortHandle {...sortable.handle(i, s.name)} />
                     </td>
                     <td className="switch-cell">
-                      <label className="toggle" title={isOn(s) ? "Active. Click to leave it out of the guide and stop checking it." : "Not active: not checked, and not used in the guide. Click to use it."}>
-                        <input type="checkbox" role="switch" checked={isOn(s)} aria-label={`${s.name} active`} onChange={(e) => setSwitched({ ...switched, [s.id]: e.target.checked })} />
+                      <label className="toggle" title={isOn(s) ? "Enabled. Click to leave it out of the guide and stop checking it." : "Disabled: not checked, and not used in the guide. Click to enable it."}>
+                        <input type="checkbox" role="switch" checked={isOn(s)} aria-label={`Enable ${s.name}`} onChange={(e) => setSwitched({ ...switched, [s.id]: e.target.checked })} />
                         <span className="toggle-track" aria-hidden />
                       </label>
                     </td>
@@ -313,7 +313,7 @@ export default function Sources() {
       )}
       <SaveBar
         dirty={dirty}
-        where={[unsaved && "the source order", toggled.length > 0 && "which sources are active", rescheduled.length > 0 && "how often sources are checked", atOnceEdited && "downloads at once"].filter(Boolean)}
+        where={[unsaved && "the source order", toggled.length > 0 && "which sources are enabled", rescheduled.length > 0 && "how often sources are checked", atOnceEdited && "downloads at once"].filter(Boolean)}
         note={(unsaved || toggled.length > 0) && "Saving rebuilds the guide."}
         problem={!atOnceOk && `Sources to download at once must be a whole number from 1 to ${MOST_AT_ONCE}.`}
         save={save}
