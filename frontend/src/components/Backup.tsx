@@ -354,7 +354,7 @@ export function BackupImport({
       {!fixedMode && loaded && (
         <p className="muted small">
           {mode === "replace"
-            ? "Replace: the file becomes the setup. Sources it doesn't have are removed, channels it doesn't list are deselected, and settings it lacks go back to their defaults."
+            ? "Replace: the file becomes the setup. Sources it doesn't have are removed, channels it doesn't list are taken out of the guide, and settings it lacks go back to their defaults."
             : "Merge: everything in the file is applied; sources, channels and settings it doesn't mention stay as they are."}
         </p>
       )}
@@ -406,7 +406,7 @@ function PreviewSummary({ p }: { p: ImportPreview }) {
   lines.push(
     <>
       Channels: {plural(c.matched, "channel")} matched ({c.selected} with a guide), {plural(c.mappings, "mapping")}
-      {c.cleared > 0 && <>; {plural(c.cleared, "other channel")} deselected</>}.
+      {c.cleared > 0 && <>; {plural(c.cleared, "other channel")} taken out of the guide</>}.
     </>,
   );
   if (p.tmdb.fixes || p.tmdb.cleared) lines.push(<>TMDB: {plural(p.tmdb.fixes, "fix")}{p.tmdb.cleared > 0 && <>, {p.tmdb.cleared} cleared</>}.</>);

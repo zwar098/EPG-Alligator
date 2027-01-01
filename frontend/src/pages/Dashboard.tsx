@@ -59,7 +59,7 @@ export default function Dashboard() {
           <span className="card-label">Channels</span>
           <span className="card-value">{data.selected_channels}</span>
           <span className="muted small">
-            selected{unmapped > 0 ? <> · <Link to="/channels?show=selected&source=none">{unmapped} without a source</Link></> : ""}
+            in the guide{unmapped > 0 ? <> · <Link to="/channels?show=selected&source=none">{unmapped} without a source</Link></> : ""}
           </span>
         </div>
         <div className="card">

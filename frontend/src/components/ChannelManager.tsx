@@ -4,7 +4,7 @@ import IgnoredChannels, { IgnoreRules, ignoredWhy } from "./IgnoredChannels";
 import LogoPicker, { LogoThumb, logoHow } from "./LogoPicker";
 import MatchSettings, { matchNumber } from "./MatchSettings";
 import { SortHandle, moved, useSortable } from "./Sortable";
-import { Badge, DirtyDot, ErrorNote, SaveBar, SearchInput, plural, useAction, useApi, useDebounced, useLeaveWarning } from "./ui";
+import { Badge, DirtyDot, ErrorNote, Modal, SaveBar, SearchInput, plural, useAction, useApi, useDebounced, useLeaveWarning } from "./ui";
 
 const MANUAL_TIP = "You set these sources by hand, so automatic updates leave them alone. Run Auto-Mapping can still add a missing source at the end.";
 
@@ -108,14 +108,23 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
     const list = el.previousElementSibling;
     if (list && el.getBoundingClientRect().top >= list.getBoundingClientRect().bottom) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [opened]);
-  const selectedCount = list.filter((c) => c.selected).length;
+  const on = list.filter((c) => c.selected);
+  const filtered = !!(dq || group || profile || source || show !== "all");
+  const changing = q !== dq || channels.loading; // the list is about to be another one
+  const [turningOff, setTurningOff] = useState<Channel[] | null>(null); // asked about first
 
+  /** Puts channels in the guide or takes them out, at once. */
   const setSelected = (ids: number[], selected: boolean) =>
     action.run(async () => {
-      const r = await api.post<{ updated: number; auto_mapped: number }>("/api/channels/select", { ids, selected });
-      setNote(selected && r.auto_mapped ? `Matched ${plural(r.auto_mapped, "source channel")} automatically.` : null);
-      await channels.reload();
+      channels.setData(list.map((c) => (ids.includes(c.id) ? { ...c, selected } : c))); // the switch moves as it's clicked
+      try {
+        const r = await api.post<{ updated: number; auto_mapped: number }>("/api/channels/select", { ids, selected });
+        setNote(selected && r.auto_mapped ? `Matched ${plural(r.auto_mapped, "source channel")} automatically.` : null);
+      } finally {
+        await channels.reload();
+      }
     });
+  const these = list.length === 1 ? "this channel" : `these ${list.length.toLocaleString()}`;
 
   const sync = () =>
     action.run(async () => {
@@ -171,19 +180,19 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
         </select>
         <select value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
           <option value="all">All channels</option>
-          <option value="selected">Selected</option>
-          <option value="unselected">Not selected</option>
+          <option value="selected">In the guide</option>
+          <option value="unselected">Not in the guide</option>
           <option value="manual">Mapped by hand</option>
           <option value="nologo">Without a logo</option>
           <option value="logosetting">Logo from a logo setting</option>
         </select>
       </div>
       <div className="toolbar">
-        <button className="btn" disabled={action.busy || !list.length} onClick={() => setSelected(list.map((c) => c.id), true)}>
-          Select all shown
+        <button className="btn" disabled={action.busy || changing || on.length === list.length} onClick={() => setSelected(list.filter((c) => !c.selected).map((c) => c.id), true)}>
+          {filtered && list.length ? `Turn on ${these}` : "Turn all on"}
         </button>
-        <button className="btn" disabled={action.busy || !selectedCount} onClick={() => setSelected(list.filter((c) => c.selected).map((c) => c.id), false)}>
-          Deselect all shown
+        <button className="btn" disabled={action.busy || changing || !on.length} onClick={() => setTurningOff(on)}>
+          {filtered && list.length ? `Turn off ${these}` : "Turn all off"}
         </button>
         <span className="grow" />
         <button className="btn" disabled={action.busy} onClick={automap}>
@@ -205,12 +214,18 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
       )}
       <ErrorNote error={action.error || channels.error || settings.error} />
 
+      {list.length > 0 && (
+        <p className="muted small">
+          {on.length.toLocaleString()} of {plural(list.length, filtered ? "matching channel" : "channel")} {on.length === 1 ? "is" : "are"} in the guide. Switches
+          take effect right away.
+        </p>
+      )}
       <div className={`split ${compact ? "split-compact" : ""}`}>
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
-                <th style={{ width: 36 }} />
+                <th style={{ width: 72 }}>In guide</th>
                 <th style={{ width: 70 }}>#</th>
                 <th style={{ width: 64 }}>Logo</th>
                 <th>Channel</th>
@@ -220,9 +235,12 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
             </thead>
             <tbody>
               {list.map((c) => (
-                <tr key={c.id} className={c.id === activeId ? "active" : ""} onClick={(e) => open(c.id, e.detail === 0)}>
+                <tr key={c.id} className={`${c.id === activeId ? "active" : ""}${c.selected ? "" : " off"}`} onClick={(e) => open(c.id, e.detail === 0)}>
                   <td onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" checked={c.selected} aria-label={`Generate guide for ${c.name}`} onChange={(e) => setSelected([c.id], e.target.checked)} />
+                    <label className="toggle" title={c.selected ? "In the guide. Click to take it out." : "Not in the guide. Click to put it in."}>
+                      <input type="checkbox" role="switch" checked={c.selected} aria-label={`${c.name} in the guide`} onChange={(e) => setSelected([c.id], e.target.checked)} />
+                      <span className="toggle-track" aria-hidden />
+                    </label>
                   </td>
                   <td className="muted">{c.number ?? ""}</td>
                   <td onClick={(e) => e.stopPropagation()}>
@@ -255,7 +273,7 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
               {!list.length && !channels.loading && (
                 <tr>
                   <td colSpan={6} className="empty">
-                    {dq || group || profile || source || show !== "all"
+                    {filtered
                       ? "No channels match these filters."
                       : "No channels. Use “Sync from Dispatcharr” to load them."}
                   </td>
@@ -272,6 +290,22 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
           )}
         </aside>
       </div>
+      {turningOff && (
+        <Modal title={turningOff.length === 1 ? `Turn off ${turningOff[0].name}?` : `Turn off ${turningOff.length.toLocaleString()} channels?`} onClose={() => setTurningOff(null)}>
+          <p>
+            {turningOff.length === 1 ? "It's taken out of the guide. Its" : "They're taken out of the guide. Their"} sources and logos are kept, for when you turn{" "}
+            {turningOff.length === 1 ? "it" : "them"} back on.
+          </p>
+          <div className="row end gap">
+            <button className="btn" onClick={() => setTurningOff(null)}>
+              Cancel
+            </button>
+            <button className="btn danger" onClick={() => (setSelected(turningOff.map((c) => c.id), false), setTurningOff(null))}>
+              Turn off
+            </button>
+          </div>
+        </Modal>
+      )}
       {logoFor && <LogoPicker channel={logoFor} onClose={() => setLogoFor(null)} onSaved={channels.reload} />}
       <SaveBar
         dirty={dirty}
@@ -351,7 +385,7 @@ function MappingEditor({ channel, items, onItems, sources, onSaved, onLogo }: {
           Dispatcharr #{channel.dispatcharr_id}
           {channel.tvg_id ? ` · tvg-id ${channel.tvg_id}` : ""} · output id <code>{channel.output_id}</code>
         </p>
-        {!channel.selected && <div className="note">This channel is not selected, so no guide is generated for it.</div>}
+        {!channel.selected && <div className="note">This channel is turned off, so it isn't in the guide.</div>}
         {channel.logo && (
           <div className="row gap logo-summary">
             <LogoThumb logo={channel.logo} />

@@ -233,7 +233,7 @@ export default function Guide() {
           ))}
           {guide.data && guide.data.channels.length === 0 && (
             <div className="empty">
-              {group || profile ? "No channels match these filters." : "No selected channels. Choose some on the Channels page."}
+              {group || profile ? "No channels match these filters." : "No channels in the guide yet. Turn some on, on the Channels page."}
             </div>
           )}
         </div>

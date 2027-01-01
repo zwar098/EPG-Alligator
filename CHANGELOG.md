@@ -18,6 +18,9 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
+- The Channels page has an on/off switch for each channel instead of a checkbox, dims the ones that aren't in the guide, and says
+  how many are. "Select all shown" and "Deselect all shown" are now "Turn all on" and "Turn all off", or "Turn on these 12" when
+  the filters leave 12. They always included channels you'd have to scroll to. Turning off asks first.
 - Exporting your setup with its passwords and keys needs a login to be turned on. Without one, anyone who could open the app
   could download them.
 - A downloaded backup leaves out the passwords in your sources' addresses, as an export does, unless it was saved with passwords

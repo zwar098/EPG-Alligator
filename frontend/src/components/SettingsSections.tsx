@@ -315,7 +315,7 @@ export function AssignSettings({ s, set, advanced }: Props) {
         checked={s.auto_assign_enabled}
         onChange={(v) => set({ auto_assign_enabled: v })}
         label="Auto-assign the guide in Dispatcharr"
-        hint="Adds this app as an EPG source in Dispatcharr and links every selected channel to its guide after each build."
+        hint="Adds this app as an EPG source in Dispatcharr and links every channel in the guide to it after each build."
       />
       {s.auto_assign_enabled && (
         <>

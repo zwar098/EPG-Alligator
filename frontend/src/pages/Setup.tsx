@@ -74,7 +74,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
         {!restoring && step === 2 && <SettingsStep title="Guide window" text="How much guide data to build, and when. You can change this later." settings={settings.data} onSaved={settings.setData} onBack={back} onNext={next} render={(s, set) => <GuideSettings s={s} set={set} />} />}
         {!restoring && step === 3 && <SourcesStep onBack={back} onNext={next} />}
         {!restoring && step === 4 && (
-          <StepFrame title="Choose channels" text="Tick the Dispatcharr channels that should get a guide. Matching source channels are found automatically; click a channel to check or change them." onBack={back} onNext={next} wide>
+          <StepFrame title="Choose channels" text="Turn on the Dispatcharr channels that should get a guide. Matching source channels are found automatically; click a channel to check or change them." onBack={back} onNext={next} wide>
             <ChannelManager compact autoSync onDirty={setUnsaved} />
           </StepFrame>
         )}

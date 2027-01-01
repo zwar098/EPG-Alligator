@@ -140,7 +140,7 @@ Then go through the pages in this order:
    - *Guide window:* choose how many days the guide covers and how often it's rebuilt. The defaults suit most people.
    - *Sources:* add all your XMLTV guide sources, or import the ones already set up in Dispatcharr. Then drag the most
      reliable one to the top.
-   - *Channels:* tick the Dispatcharr channels that should get a guide. The app finds each one in your guide sources.
+   - *Channels:* turn on the Dispatcharr channels that should get a guide. The app finds each one in your guide sources.
    - *Merging:* keep **Priority order**, and leave **Auto-assign the guide in Dispatcharr** off until step 7.
 2. **Dashboard.** Wait for the first guide to build. The app downloads your guide sources, then builds the guide.
 3. **Channels.** Set the sources filter to **No source** to list the channels that weren't found in any guide source. Click a

@@ -45,9 +45,9 @@ def test_setup_from_the_welcome_page_to_a_guide(new_app, page):
     expect(page.get_by_role("heading", name="Add EPG sources")).to_be_visible()
     button(page, "Continue").click()
 
-    page.get_by_label("Generate guide for ESPN").click()
-    page.get_by_label("Generate guide for HBO East").click()
-    expect(page.get_by_role("row", name="Generate guide for ESPN")).to_contain_text("Best")
+    page.get_by_role("row", name="ESPN in the guide").locator(".toggle").click()
+    page.get_by_role("row", name="HBO East in the guide").locator(".toggle").click()
+    expect(page.get_by_role("row", name="ESPN in the guide")).to_contain_text("Best")
     button(page, "Continue").click()
 
     expect(page.get_by_role("heading", name="Merging and Dispatcharr")).to_be_visible()

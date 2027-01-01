@@ -530,8 +530,9 @@ they were; the filter only shows when some channel is in a profile.
 
 The Channels page also filters by source (`GET /api/channels?source=`): a source id lists the
 channels with that source anywhere in their list, main or backup; `none` lists channels with no
-source. All sources, the default, filters nothing. The filters combine, and "Select all shown"
-acts on what they leave.
+source. All sources, the default, filters nothing. The filters combine, and **Turn on these 12** and **Turn
+off these 12** act on all they leave, on screen or not (without filters, **Turn all on** and **Turn all off**). Turning off asks
+first. Each channel's switch is `OutputChannel.selected`, and both take effect at once, unlike the rest of the page's edits.
 
 ### Importing sources from Dispatcharr (`backend/app/dispatcharr/sources.py`)
 
@@ -1443,7 +1444,7 @@ file from a newer format is refused.
 
 **Import** (`POST /api/backup/preview`, then `/import`) is Replace or Merge:
 - Replace: the file becomes the setup. Sources it lacks are deleted (with their mappings and
-  downloads), channels it doesn't list are deselected and lose their mappings and Manual mark,
+  downloads), channels it doesn't list are taken out of the guide and lose their mappings and Manual mark,
   settings it lacks go back to their defaults, and TMDB fixes it lacks are cleared.
 - Merge: only what the file holds is applied.
 

@@ -32,13 +32,44 @@ def test_a_channels_sources(app, page):
     sources.filter(has_text="Source A").get_by_role("button", name="Remove").click()
     save(page)
     page.reload()
-    row = page.get_by_role("row", name="Generate guide for HBO East")
+    row = page.get_by_role("row", name="HBO East in the guide")
     expect(row).to_contain_text("Source B › Source C")
     expect(row).not_to_contain_text("Source A")
     page.get_by_role("button", name="HBO East", exact=True).click()
     expect(page.get_by_text("You set these sources by hand").first).to_be_visible()
-    page.get_by_label("Generate guide for HBO East").click()
+    row.locator(".toggle").click()
     app.until("HBO to leave", lambda: not [c for c in app.call("GET", "/channels") if c["name"] == "HBO East"][0]["selected"])
+
+
+def test_turning_many_channels_on_and_off(app, page):
+    before = {c["id"]: c["selected"] for c in app.call("GET", "/channels")}
+    total, hbo = len(before), len(app.call("GET", "/channels?q=HBO"))
+
+    def count():
+        return sum(c["selected"] for c in app.call("GET", "/channels"))
+
+    page.goto("/channels")
+    button = lambda name: page.get_by_role("button", name=name, exact=True)  # noqa: E731
+    if count() < total:
+        button("Turn all on").click()
+    expect(page.get_by_text(f"{total} of {total} channels are in the guide")).to_be_visible()
+    expect(button("Turn all on")).to_be_disabled()
+    app.until("all on", lambda: count() == total)
+
+    page.get_by_placeholder("Search channels").fill("HBO")  # only what the filters leave
+    off = button("Turn off this channel" if hbo == 1 else f"Turn off these {hbo}")
+    off.click()
+    page.get_by_role("button", name="Cancel").click()
+    assert count() == total
+    off.click()
+    button("Turn off").click()
+    app.until("HBO off", lambda: count() == total - hbo)
+    page.get_by_placeholder("Search channels").fill("")
+    expect(page.get_by_text(f"{total - hbo} of {total} channels are in the guide")).to_be_visible()
+    for on in (True, False):
+        ids = [i for i, was in before.items() if was is on]
+        if ids:
+            app.call("POST", "/channels/select", {"ids": ids, "selected": on})
 
 
 def test_a_channels_logo(app, page):
