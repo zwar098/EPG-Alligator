@@ -15,6 +15,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
   a source linked to Dispatcharr to unlink it. On a phone, each source is a card with everything in sight.
 - The Sources page says how many of the guide's channels use each source, and for how many it's a backup. Click the number to see
   them. Sources are turned on and off there too, with a switch in the row instead of in the Edit window.
+- The current time on the Guide page reads "4:19 pm - January 1, 2027", or "4:19 pm - Jan 1 2027" where the column is narrow.
 - On the ESPN page, a game's airing cards are as wide as the widest needs, and when one has another title, all show theirs.
 
 ## [0.11.1] - 2027-01-01

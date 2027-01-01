@@ -50,6 +50,25 @@ function useClientWidth<T extends HTMLElement>(): [RefObject<T>, number] {
   return [ref, w];
 }
 
+/** "4:19 pm - January 1, 2027" over the channels, or "4:19 pm - Jan 1 2027" where that doesn't fit. */
+function Clock({ now, width }: { now: number; width: number }) {
+  const full = useRef<HTMLSpanElement>(null);
+  const [short, setShort] = useState(false);
+  const day = new Date(now * 1000);
+  const long = `${fmtTime(now).toLowerCase()} - ${day.toLocaleDateString(undefined, { dateStyle: "long" })}`;
+  const brief = `${fmtTime(now).toLowerCase()} - ${day.toLocaleDateString(undefined, { dateStyle: "medium" }).replace(",", "")}`;
+  useLayoutEffect(() => {
+    const el = full.current;
+    if (el) setShort(el.offsetWidth > el.parentElement!.clientWidth);
+  }, [long, width]);
+  return (
+    <span className="guide-when-text">
+      <span ref={full} className="guide-when-full" aria-hidden>{long}</span>
+      {short ? brief : long}
+    </span>
+  );
+}
+
 export default function Guide() {
   const [start, setStart] = useState(nowSlot);
   const [chWidth, setChWidth] = useState(() => stored(CH_WIDTH_KEY, CH_DEFAULT, (n) => n >= CH_MIN && n <= CH_MAX));
@@ -197,7 +216,7 @@ export default function Guide() {
         <div className="guide-inner" style={{ width: width + chWidth }}>
           <div className="guide-row guide-times">
             <div className="guide-ch guide-when" style={{ width: chWidth }}>
-              <span className="guide-when-text">{fmtDateTime(now).replace(" at ", " · ")}</span>
+              <Clock now={now} width={chWidth} />
               <span
                 className="col-resize"
                 onPointerDown={resizeFrom}
