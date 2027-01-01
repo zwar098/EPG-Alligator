@@ -1461,8 +1461,11 @@ a day of the week, `backup_time` in the `timezone` setting's time; the last `bac
 `backup.automatic` makes one when none was made since the schedule last called for it (`last_due`). It runs at that time, and
 2 minutes after the start and every 3 hours for one missed while the computer was off; turning backups on looks at once. Turning
 them off leaves the ones there. Up to 0.10.0 they were `auto-YYYY-MM-DD.json`, at no set time. Also `before-import-….json`, the setup as it was before each import (the
-last 5). Neither holds secrets, so restoring one keeps the ones set. Settings › Backup lists them
-to download or restore (`GET /api/backup/files`, `/files/{name}`; only those names are served).
+last 5). Both hold what an export does, with passwords and keys when `backup_secrets` is on (off at first); without, restoring one
+keeps the ones set. The one difference in the folder: a backup always keeps the passwords in sources' addresses, or a source
+deleted since couldn't be restored. Settings › Backup lists them (`GET /api/backup/files`). A download (`/files/{name}`, only for
+those names) goes through `backup.to_download`, which makes it the same as an export, and without any password while no login is
+on. Restoring doesn't send the file through the page: preview and import take its name (`file`) and read it whole.
 
 **Before an update** (`backend/app/updates.py`): the first time a version starts (the `app_version` setting says which
 ran last), the database is copied to `/config/backups/before-<version>-<date>.db` before anything changes it, for going

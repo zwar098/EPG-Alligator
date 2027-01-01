@@ -200,7 +200,7 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, f"Rebuild schedule: {exc}") from exc
     if "skip_build_if_recent" in values:
         values["skip_build_if_recent"] = bool(values["skip_build_if_recent"])
-    for key in ("auto_backup", "logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations"):
+    for key in ("auto_backup", "backup_secrets", "logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations"):
         if key in values:
             values[key] = bool(values[key])
     if values.get("update_copy_days", 30) not in COPY_DAYS:

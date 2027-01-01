@@ -25,11 +25,14 @@ type BackupFile = {
   kind: "auto" | "before-import" | "before-update";
   size: number;
   created: number;
+  secrets?: boolean; // saved with passwords and keys
   version?: string | null; // before-update: the version it's for, null if unknown
   updated_to?: string;
 };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-type Loaded = { label: string; data: Record<string, unknown> };
+// A file picked in the browser, or a backup in the app's folder, which the app reads itself.
+type Loaded = { label: string } & ({ data: Record<string, unknown> } | { file: string });
+const contents = (l: Loaded) => ("file" in l ? { file: l.file } : { data: l.data });
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const names = (list: string[]) => (list.length > 4 ? `${list.slice(0, 4).join(", ")} and ${list.length - 4} more` : list.join(", "));
@@ -83,6 +86,18 @@ export function BackupSection({ s, set, saved, onImported }: { s: Settings; set:
             </Field>
           </div>
         )}
+        <Toggle
+          checked={s.backup_secrets}
+          onChange={(v) => set({ backup_secrets: v })}
+          label="Include passwords and keys in new backups"
+          hint="The same ones as in an export. Without them, restoring a backup keeps whatever is already set. Backups already saved don't change."
+        />
+        {s.backup_secrets && !saved.auth_enabled && (
+          <div className="note">
+            No login is on, so a backup you download here leaves them out. Restore still uses them. To download them too, turn on a login in{" "}
+            <a href="#login">Settings › Login</a>.
+          </div>
+        )}
       </BackupFiles>
       <UpdateCopies files={files} s={s} set={set} saved={saved} />
     </div>
@@ -127,22 +142,16 @@ function BackupFiles({ files, onRestore, on, children }: {
   on: boolean;
   children: ReactNode;
 }) {
-  const { error, run } = useAction();
-  const restore = (f: BackupFile) =>
-    run(async () => {
-      const data = await api.get<Record<string, unknown>>(`/api/backup/files/${encodeURIComponent(f.name)}`);
-      onRestore({ label: `${f.kind === "auto" ? "Automatic backup" : "Before an import"}, ${fmtDateTime(f.created)}`, data });
-    });
+  const restore = (f: BackupFile) => onRestore({ label: `${f.kind === "auto" ? "Automatic backup" : "Before an import"}, ${fmtDateTime(f.created)}`, file: f.name });
   const list = (files.data ?? []).filter((f) => f.kind !== "before-update");
   return (
     <div className="stack">
       <h4>Automatic backups</h4>
       {children}
       <p className="muted small">
-        A backup is also saved before every import (the last 5), whether or not this is on. Backups leave out the passwords and keys in Settings, so restoring one
-        keeps the ones set now. Sources' addresses are kept whole, with any password in them.
+        A backup is also saved before every import (the last 5), whether or not automatic backups are on.
       </p>
-      <ErrorNote error={error || files.error} />
+      <ErrorNote error={files.error} />
       {list.length === 0 ? (
         <p className="muted small">{on ? "None yet. The first is saved a few minutes after setup is finished." : "None yet. Automatic backups are off."}</p>
       ) : (
@@ -152,15 +161,20 @@ function BackupFiles({ files, onRestore, on, children }: {
               {list.map((f) => (
                 <tr key={f.name}>
                   <td>{f.kind === "auto" ? "Automatic" : "Before an import"}</td>
-                  <td className="muted">{fmtDateTime(f.created)}</td>
+                  <td className="muted">
+                    {fmtDateTime(f.created)}
+                    {f.secrets && <div className="small">With passwords and keys</div>}
+                  </td>
                   <td className="muted small">{Math.max(1, Math.round(f.size / 1024))} KB</td>
-                  <td className="row gap end wrap">
-                    <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
-                      Download
-                    </a>
-                    <button className="btn small" onClick={() => restore(f)}>
-                      Restore…
-                    </button>
+                  <td>
+                    <div className="row gap end wrap">
+                      <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
+                        Download
+                      </a>
+                      <button className="btn small" onClick={() => restore(f)}>
+                        Restore…
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -222,10 +236,12 @@ function UpdateCopies({ files, s, set, saved }: {
                     {saved.update_copy_days > 0 && goneAt(f) * 1000 > Date.now() && <div className="small">Kept until {fmtShortDate(goneAt(f))}</div>}
                   </td>
                   <td className="muted small">{(f.size / 1024 / 1024).toFixed(1)} MB</td>
-                  <td className="row gap end">
-                    <button className="btn small" onClick={() => setDeleting(f)}>
-                      Delete…
-                    </button>
+                  <td>
+                    <div className="row end">
+                      <button className="btn small" onClick={() => setDeleting(f)}>
+                        Delete…
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -294,7 +310,7 @@ export function BackupImport({
       return;
     }
     setDone(null);
-    check.run(async () => setPreview(await api.post<ImportPreview>("/api/backup/preview", { data: loaded.data, mode, finish_setup: !!finishSetup })));
+    check.run(async () => setPreview(await api.post<ImportPreview>("/api/backup/preview", { ...contents(loaded), mode, finish_setup: !!finishSetup })));
   }, [loaded, mode, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (file: File | undefined) => {
@@ -313,7 +329,7 @@ export function BackupImport({
 
   const submit = () =>
     importing.run(async () => {
-      const r = await api.post<ImportSummary & { safety_copy: string }>("/api/backup/import", { data: loaded!.data, mode, finish_setup: !!finishSetup });
+      const r = await api.post<ImportSummary & { safety_copy: string }>("/api/backup/import", { ...contents(loaded!), mode, finish_setup: !!finishSetup });
       setDone(r);
       setLoaded(null);
       onImported?.(r);

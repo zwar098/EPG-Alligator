@@ -279,6 +279,84 @@ def test_the_schedule_is_checked_and_set(tmp_path, app_client):
     scheduler.scheduler.remove_all_jobs()
 
 
+SECRET_ADDRESS = "http://g/get.php?username=me&password=s3cret"
+
+
+def test_backups_with_passwords_and_keys(tmp_path, app_client):
+    client, _ = app_client
+    a_setup(tmp_path / "k.db")
+    with db.session_scope() as s:
+        s.get(Source, 1).location = SECRET_ADDRESS
+        s.get(OutputChannel, 1).epg_hint = {"tvg_id": "ESPN.us", "name": "ESPN", "source_url": SECRET_ADDRESS, "source_name": "Guru"}
+        plain = backup.save(s, "auto", datetime(2027, 1, 1, tzinfo=NY))
+    assert client.put("/api/settings", json={"backup_secrets": True}).status_code == 200
+    with db.session_scope() as s:
+        full = backup.save(s, "auto", datetime(2027, 1, 2, tzinfo=NY))
+    assert {f["name"]: f["secrets"] for f in client.get("/api/backup/files").json() if f["name"] in (plain, full)} == {plain: False, full: True}
+
+    def without_time(r):
+        return {k: v for k, v in r.json().items() if k != "exported_at"}
+
+    # Without a login neither gives out a password: both are what an export without them is.
+    export = client.get("/api/backup/export")
+    assert "s3cret" not in export.text and "ESPN.us" in export.text
+    for name in (plain, full):
+        r = client.get(f"/api/backup/files/{name}")
+        assert "s3cret" not in r.text and "KEY-1" not in r.text and r.json()["secrets_included"] is False
+    assert without_time(client.get(f"/api/backup/files/{full}")) == without_time(export)
+
+    # With one, the one saved with them has them, as an export does.
+    from app import auth
+    from app.main import app
+    app.dependency_overrides[auth.require_user] = lambda: None
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"auth_enabled": True})
+    r = client.get(f"/api/backup/files/{full}")
+    assert "s3cret" in r.text and "KEY-1" in r.text
+    assert "s3cret" not in client.get(f"/api/backup/files/{plain}").text
+    app.dependency_overrides.clear()
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"auth_enabled": False})
+
+
+def test_restoring_a_backup_brings_everything_back(tmp_path, app_client):
+    client, _ = app_client
+    a_setup(tmp_path / "l.db")
+    with db.session_scope() as s:
+        s.get(Source, 1).location = SECRET_ADDRESS
+        settings_store.set_many(s, {"backup_secrets": True})
+        name = backup.save(s, "auto")
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"dispatcharr_api_key": "KEY-9"})
+        s.delete(s.get(Source, 1))
+    body = {"file": name, "mode": "replace"}
+    assert client.post("/api/backup/preview", json=body).json()["secrets_included"] is True
+    assert client.post("/api/backup/import", json=body).status_code == 200
+    with db.session_scope() as s:
+        assert settings_store.get(s, "dispatcharr_api_key") == "KEY-1"
+        assert s.scalar(select(Source.location).where(Source.name == "Guru")) == SECRET_ADDRESS
+    (backup.folder() / "auto-2026-01-01.json").write_text("{half")
+    for bad in ("auto-2020-01-01.json", "../k.db", "before-0.10.0-2026-12-30.db", "auto-2026-01-01.json"):
+        assert client.post("/api/backup/import", json={"file": bad}).status_code == 400, bad
+    assert client.post("/api/backup/import", json={}).status_code == 400
+    assert client.get("/api/backup/files/auto-2026-01-01.json").status_code == 400
+
+
+def test_a_pick_without_its_password_gets_it_back(tmp_path, app_client):
+    client, _ = app_client
+    a_setup(tmp_path / "m.db")
+    hint = {"tvg_id": "ESPN.us", "name": "ESPN", "source_url": SECRET_ADDRESS, "source_name": "Guru"}
+    with db.session_scope() as s:
+        s.get(Source, 1).location = SECRET_ADDRESS
+        s.get(OutputChannel, 1).epg_hint = hint
+    data = client.get("/api/backup/export").json()
+    with db.session_scope() as s:
+        s.get(OutputChannel, 1).epg_hint = None
+    assert client.post("/api/backup/import", json={"data": data}).status_code == 200
+    with db.session_scope() as s:
+        assert s.get(OutputChannel, 1).epg_hint == hint
+
+
 def test_files_and_names_from_before_the_rename(tmp_path, app_client, monkeypatch):
     client, _ = app_client
     a_setup(tmp_path / "f.db")

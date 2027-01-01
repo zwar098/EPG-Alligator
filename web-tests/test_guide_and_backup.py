@@ -62,6 +62,8 @@ def test_the_backup_schedule(app, page):
     expect(bar).to_contain_text("Choose a time")
     time.fill("21:30")
     section.get_by_label("How many to keep").fill("10")
+    section.get_by_text("Include passwords and keys in new backups").click()
+    expect(section).to_contain_text("No login is on, so a backup you download here leaves them out")
     save()
     page.reload()
     expect(time).to_have_value("21:30")
@@ -77,7 +79,13 @@ def test_the_backup_schedule(app, page):
     expect(on).not_to_be_checked()
     section.get_by_text("Back up the setup automatically").click()
     save()
-    expect(section.get_by_role("cell", name="Automatic", exact=True)).to_be_visible()  # the missed one
+    row = section.get_by_role("row").filter(has_text="Automatic")  # the missed one
+    expect(row).to_contain_text("With passwords and keys")
+    row.get_by_role("button", name="Restore…").click()
+    expect(section).to_contain_text("no setting changes")
+    expect(section).to_contain_text("· with passwords and keys")
+    section.get_by_role("button", name="Replace the setup").click()
+    expect(section).to_contain_text("Imported.")
 
 
 def test_deleting_a_copy_from_before_an_update(app, page):
@@ -104,7 +112,7 @@ def test_deleting_a_copy_from_before_an_update(app, page):
 
 def test_passwords_cant_be_exported_without_a_login(app, page):
     page.goto("/settings#backup")
-    expect(page.get_by_label("Include passwords and keys")).to_be_disabled()
+    expect(page.get_by_label("Include passwords and keys").first).to_be_disabled()
     expect(page.locator("#backup")).to_contain_text("turn on a login")
 
 

@@ -71,7 +71,8 @@ def _portable_keys() -> set[str]:
 
 def export(s: Session, include_secrets: bool = False, hide_in_addresses: bool = False) -> dict[str, Any]:
     """`hide_in_addresses`: without the passwords in sources' addresses, for a file to share. The
-    app's own backups keep them, or a source deleted since couldn't be restored."""
+    app's own backups keep them, or a source deleted since couldn't be restored (`to_download`
+    takes them out)."""
     values = settings_store.get_all(s)
     keep = _portable_keys() - (set() if include_secrets else SECRETS | LOGIN_KEYS)
     settings = {k: values.get(k) for k in sorted(keep)}
@@ -95,25 +96,53 @@ def export(s: Session, include_secrets: bool = False, hide_in_addresses: bool = 
             uploads.add(ch.logo["file"])
     fixes = [{"key": t.key, "title": t.title, "media": t.media, "pin": t.pin}
              for t in s.scalars(select(TmdbTitle).where(TmdbTitle.pin.is_not(None)).order_by(TmdbTitle.key))]
-    return {
+    data = {
         "app": APP, "format": FORMAT, "version": config.APP_VERSION,
         "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "secrets_included": include_secrets,
         "settings": settings,
-        "sources": [{"name": src.name, **{f: _address_out(getattr(src, f), f, hide_in_addresses) for f in SOURCE_FIELDS}}
+        "sources": [{"name": src.name, **{f: getattr(src, f) for f in SOURCE_FIELDS}}
                     for src in sources],
         "channels": channels,
         "logo_files": {name: base64.b64encode(path.read_bytes()).decode("ascii")
                        for name in sorted(uploads) if (path := logos.upload_path(name))},
         "tmdb_fixes": fixes,
     }
+    return _hide_addresses(data) if hide_in_addresses else data
 
 
 ADDRESSES = ("location", "dispatcharr_url")
 
 
-def _address_out(value: Any, field: str, hidden: bool) -> Any:
-    return hide(value) if hidden and field in ADDRESSES and isinstance(value, str) else value
+def _hide_addresses(data: dict[str, Any]) -> dict[str, Any]:
+    """The file without the passwords in its sources' addresses."""
+    def hidden(item: dict, fields: tuple[str, ...]) -> dict:
+        return {**item, **{f: hide(item[f]) for f in fields if isinstance(item.get(f), str)}}
+
+    return {**data, "sources": [hidden(src, ADDRESSES) for src in data.get("sources") or []],
+            "channels": [{**ch, "dispatcharr_pick": hidden(ch["dispatcharr_pick"], ("source_url",))} if ch.get("dispatcharr_pick") else ch
+                         for ch in data.get("channels") or []]}
+
+
+def load(name: str) -> dict[str, Any] | None:
+    """What a backup in the folder holds; None when there's no such backup."""
+    path = path_of(name)
+    if path is None or updates.NAME.match(name):  # those are databases, with passwords and keys
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ImportProblem("This backup is damaged") from exc
+    return read(data)
+
+
+def to_download(data: dict[str, Any], login: bool) -> dict[str, Any]:
+    """A backup as the app gives it out, the same as an export: with passwords and keys only if it was
+    saved with them and a login keeps others from downloading it."""
+    if login and data.get("secrets_included"):
+        return data
+    settings = {k: v for k, v in (data.get("settings") or {}).items() if k not in SECRETS | LOGIN_KEYS}
+    return _hide_addresses({**data, "secrets_included": False, "settings": settings})
 
 
 def _addresses_in(name: str, fields: dict[str, Any], existing: dict[str, Source], warnings: list[str]) -> None:
@@ -352,7 +381,11 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None,
         pick = item.get("dispatcharr_pick")
         if not ch.epg_hint and isinstance(pick, dict) and isinstance(pick.get("tvg_id"), str) and pick["tvg_id"]:
             # Only where Dispatcharr hasn't told this install one: a current pick is newer.
-            ch.epg_hint = {k: pick.get(k) for k in ("tvg_id", "name", "source_url", "source_name")}
+            hint = {k: pick.get(k) for k in ("tvg_id", "name", "source_url", "source_name")}
+            if HIDDEN in str(hint["source_url"]):  # its password was left out: a source here may have it
+                hint["source_url"] = next((v for src in s.scalars(select(Source)) for v in (src.dispatcharr_url, src.location)
+                                           if v and hide(v) == hint["source_url"]), hint["source_url"])
+            ch.epg_hint = hint
         selected += ch.selected
         for m in list(ch.mappings):
             ch.mappings.remove(m)
@@ -421,14 +454,14 @@ def folder() -> Path:
 
 
 def save(s: Session, kind: str, now: datetime | None = None) -> str:
-    """Save the current setup (no secrets) to the backups folder; returns the file's name."""
+    """Save the current setup to the backups folder; returns the file's name."""
     auto = kind == "auto"
     now = (now or datetime.now(timezone.utc)).astimezone(cron.zone(settings_store.get(s, "timezone")) if auto else None)
     stamp = now.strftime("%Y-%m-%d-%H%M%S")
     name = f"{kind}-{stamp}.json"
     path = folder() / name
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(export(s, include_secrets=False), indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(export(s, include_secrets=settings_store.get(s, "backup_secrets")), indent=1), encoding="utf-8")
     config.private(tmp)
     tmp.replace(path)
     keep = settings_store.get(s, "backup_keep") if auto else BEFORE_IMPORT_KEEP
@@ -470,7 +503,9 @@ def files() -> list[dict[str, Any]]:
     for path in folder().glob("*.json"):
         if _NAME.match(path.name):
             st = path.stat()
-            out.append({"name": path.name, "kind": path.name.split("-")[0] if path.name.startswith("auto") else "before-import",
+            with path.open(encoding="utf-8") as f:
+                secrets = '"secrets_included": true' in f.read(500)  # near the top, before anything the user typed
+            out.append({"name": path.name, "secrets": secrets, "kind": path.name.split("-")[0] if path.name.startswith("auto") else "before-import",
                         "size": st.st_size, "created": int(st.st_mtime)})
     return sorted(out, key=lambda f: f["created"], reverse=True)
 

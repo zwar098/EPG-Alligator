@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -33,9 +33,17 @@ def export(secrets: bool = False, s: Session = Depends(get_session)):
 
 
 class ImportBody(BaseModel):
-    data: dict[str, Any]
+    data: dict[str, Any] | None = None
+    file: str | None = None  # instead of `data`: a backup in the folder, whole as the page never gets it
     mode: str = "replace"
     finish_setup: bool = False  # the first-run restore: setup is complete once imported
+
+
+def _contents(body: ImportBody) -> dict[str, Any]:
+    data = backup.load(body.file) if body.file else backup.read(body.data)
+    if data is None:
+        raise backup.ImportProblem("That backup isn't there anymore")
+    return data
 
 
 def _dispatcharr_note(s: Session, data: dict[str, Any], first_run: bool) -> dict[str, Any]:
@@ -50,22 +58,22 @@ def preview(body: ImportBody, s: Session = Depends(get_session)):
     """What importing the file would do: the whole import, rolled back. Channels Dispatcharr hasn't
     told this app about yet show as unmatched; the import syncs with Dispatcharr first."""
     try:
-        backup.read(body.data)
-        dispatcharr = _dispatcharr_note(s, body.data, body.finish_setup)
-        result = backup.apply(s, body.data, body.mode, check_settings, body.finish_setup)
+        data = _contents(body)
+        dispatcharr = _dispatcharr_note(s, data, body.finish_setup)
+        result = backup.apply(s, data, body.mode, check_settings, body.finish_setup)
     except backup.ImportProblem as exc:
         s.rollback()
         raise HTTPException(400, str(exc)) from exc
     s.rollback()
     result.pop("removed_source_ids", None)
-    return {**result, "dispatcharr": dispatcharr, "secrets_included": bool(body.data.get("secrets_included")),
-            "exported_at": body.data.get("exported_at"), "from_version": body.data.get("version")}
+    return {**result, "dispatcharr": dispatcharr, "secrets_included": bool(data.get("secrets_included")),
+            "exported_at": data.get("exported_at"), "from_version": data.get("version")}
 
 
 @router.post("/import")
 def do_import(body: ImportBody, s: Session = Depends(get_session)):
     try:
-        backup.read(body.data)
+        data = _contents(body)
     except backup.ImportProblem as exc:
         raise HTTPException(400, str(exc)) from exc
     safety = backup.save(s, "before-import")
@@ -73,9 +81,9 @@ def do_import(body: ImportBody, s: Session = Depends(get_session)):
 
     # Channels the file names that this app hasn't seen yet: ask Dispatcharr (with the connection
     # the file brings) before matching them.
-    values = backup.connection(s, body.data, body.finish_setup)
+    values = backup.connection(s, data, body.finish_setup)
     synced = None
-    if body.data.get("channels") and backup.can_reach_dispatcharr(values):
+    if data.get("channels") and backup.can_reach_dispatcharr(values):
         try:
             synced = sync_channels(values)
         except Exception as exc:  # noqa: BLE001 - an unreachable Dispatcharr leaves channels unmatched
@@ -83,7 +91,7 @@ def do_import(body: ImportBody, s: Session = Depends(get_session)):
             synced = {"error": str(exc)}
 
     try:
-        result = backup.apply(s, body.data, body.mode, check_settings, body.finish_setup)
+        result = backup.apply(s, data, body.mode, check_settings, body.finish_setup)
     except backup.ImportProblem as exc:
         s.rollback()
         raise HTTPException(400, str(exc)) from exc
@@ -109,12 +117,16 @@ def list_files():
 
 
 @router.get("/files/{name}")
-def get_file(name: str):
-    path = backup.path_of(name)
-    if path is None or updates.NAME.match(name):  # those hold passwords and keys
+def get_file(name: str, s: Session = Depends(get_session)):
+    try:
+        data = backup.load(name)
+    except backup.ImportProblem as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if data is None:
         raise HTTPException(404, "No such backup")
-    media_type = "application/json" if path.suffix == ".json" else "application/octet-stream"
-    return FileResponse(path, media_type=media_type, filename=name)
+    data = backup.to_download(data, login=settings_store.get(s, "auth_enabled"))
+    return Response(json.dumps(data, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.delete("/files/{name}")
