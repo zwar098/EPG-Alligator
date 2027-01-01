@@ -9,6 +9,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 ### Fixed
 
 - In Settings › Login, Confirm password is under Password instead of under Username.
+- On the ESPN page, games in rugby union, the NRL, the AFL, Australian basketball, the Big Bash League and college volleyball link
+  to their pages on ESPN.com. UFL, CFL and PWHL games no longer do: ESPN has no pages for them, so the links didn't open.
 
 ## [0.11.0] - 2027-01-01
 

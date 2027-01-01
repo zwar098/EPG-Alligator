@@ -40,7 +40,15 @@ REASONS = {
     },
 }
 
-_GAME_SPORTS = {"football", "basketball", "baseball", "hockey", "soccer"}
+_GAME_PAGES = {
+    **dict.fromkeys(("football", "basketball", "baseball", "hockey", "volleyball", "australian-football"), "{league}/game/_/gameId/{id}"),
+    "soccer": "soccer/match/_/gameId/{id}",
+    "rugby": "rugby/match/_/gameId/{id}/league/{league}",
+    "rugby-league": "nrl/match/_/gameId/{id}/league/{league}",
+    "cricket": "cricket/series/{league}/game/{id}",
+}
+# ESPN has these leagues' scores, but the games' pages don't exist.
+_NO_GAME_PAGES = {"football/ufl", "football/cfl", "hockey/pwhl"}
 
 
 def _league_names() -> dict[str, str]:
@@ -69,15 +77,14 @@ def league_name(path: str | None) -> str | None:
 
 
 def game_url(event_id: str | None, path: str | None) -> str | None:
-    """The game's page on ESPN.com, for the team sports whose pages follow one pattern."""
-    if not event_id or not path or "/" not in path:
+    """The game's page on ESPN.com; None for a sport without one. Each was opened to check, with games
+    past and to come (January 2027)."""
+    if not event_id or not path or "/" not in path or path in _NO_GAME_PAGES:
         return None
     sport, league = path.split("/", 1)
-    if sport not in _GAME_SPORTS or league == "nbl":  # Australia's basketball has no pages there
+    if sport not in _GAME_PAGES:
         return None
-    if sport == "soccer":
-        return f"https://www.espn.com/soccer/match/_/gameId/{event_id}"
-    return f"https://www.espn.com/{league}/game/_/gameId/{event_id}"
+    return "https://www.espn.com/" + _GAME_PAGES[sport].format(league=league, id=event_id)
 
 
 def _game(e: dict | None) -> dict | None:

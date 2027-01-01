@@ -3,7 +3,6 @@ league or show around them."""
 
 import pytest
 
-from app.api.espn import game_url
 from app.formatting.sports import parse_sports
 from app.formatting.sportsort import season_of
 from app.formatting.teamnames import TeamNames
@@ -168,9 +167,6 @@ def test_repeat_of_the_round_the_listing_names(monkeypatch, title, day):
         {"title": title, "categories": ["Sports"]}, start, start + 9000)
     assert (found[0]["original_air_date"] if found else None) == day
 
-
-def test_no_espn_page_for_australian_basketball():
-    assert game_url("1", "basketball/nbl") is None and game_url("1", "basketball/nba")
 
 
 NBL_CASES = [

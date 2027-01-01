@@ -1,5 +1,7 @@
 """The ESPN page: what the last build's listings say ESPN did with them."""
 
+import pytest
+
 from types import SimpleNamespace
 
 from app.api import espn as page
@@ -62,3 +64,20 @@ def test_a_college_game_ESPN_only_recognised():
 def test_no_link_for_sports_without_game_pages():
     assert page.game_url("1", "racing/f1") is None
     assert page.game_url(None, "hockey/nhl") is None
+    for path in ("football/ufl", "football/cfl", "hockey/pwhl"):
+        assert page.game_url("1", path) is None
+
+
+@pytest.mark.parametrize("path, link", [
+    ("hockey/nhl", "nhl/game/_/gameId/7"), ("basketball/nbl", "nbl/game/_/gameId/7"), ("soccer/eng.1", "soccer/match/_/gameId/7"),
+    ("volleyball/womens-college-volleyball", "womens-college-volleyball/game/_/gameId/7"),
+    ("rugby/267979", "rugby/match/_/gameId/7/league/267979"), ("rugby-league/3", "nrl/match/_/gameId/7/league/3"),
+    ("australian-football/afl", "afl/game/_/gameId/7"), ("cricket/8044", "cricket/series/8044/game/7")])
+def test_links_to_game_pages(path, link):
+    assert page.game_url("7", path) == f"https://www.espn.com/{link}"
+
+
+def test_every_sport_looked_up_has_a_link_or_is_known_to_have_none():
+    from app.sportsdata import espn
+    paths = {p for targets in [*espn._BY_CODE.values(), *(t for _, t in espn._BY_TEXT)] for p, _ in targets}
+    assert {p for p in paths if not page.game_url("7", p)} == page._NO_GAME_PAGES

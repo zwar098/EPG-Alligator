@@ -1319,7 +1319,7 @@ preview (`preview`), no earlier meeting (`no_meeting`) or only at the other grou
 (`other_ground`), the source already said so
 (`source_said`) or dated it (`source_dated`), or ESPN unreachable. Filters: all changes, teams
 filled, replays (grouped by game, since one game re-airs many times), live games marked, college, and checked but
-not changed (by reason). Each listing links to the game on ESPN.com for the team sports, and
+not changed (by reason). Each listing links to the game on ESPN.com where it has a page (`api/espn.py`'s `game_url`; not the UFL, CFL and PWHL), and
 opens the Guide page's details. It is read-only: a listing is one airing, gone by the next
 build, so a wrong call is fixed with a rule, not a per-airing override.
 
