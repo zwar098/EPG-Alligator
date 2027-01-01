@@ -357,6 +357,13 @@ function Listing({ l }: { l: EspnListing }) {
   );
 }
 
+/** The day a game was played, with the year unless it's this one: a replay can be of any. */
+function gameDay(epoch: number): string {
+  const day = new Date(epoch * 1000);
+  const year = day.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year });
+}
+
 function Game({ game }: { game: EspnGame | null }) {
   if (!game) return <span className="muted small">—</span>;
   const name = `${game.away} at ${game.home}`;
@@ -370,7 +377,7 @@ function Game({ game }: { game: EspnGame | null }) {
         name
       )}
       <div className="muted small">
-        {[game.league, game.note, game.start ? `${fmtShortDate(game.start)}, ${fmtTime(game.start)}` : null].filter(Boolean).join(" · ")}
+        {[game.league, game.note, game.start ? `${gameDay(game.start)}, ${fmtTime(game.start)}` : null].filter(Boolean).join(" · ")}
       </div>
     </>
   );
