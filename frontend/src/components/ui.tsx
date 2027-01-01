@@ -198,8 +198,9 @@ export function fmtShortDate(epoch: number): string {
   return new Date(epoch * 1000).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
+/** "2:00 PM", which never breaks before the PM at the end of a line. */
 export function fmtTime(epoch: number): string {
-  return new Date(epoch * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return new Date(epoch * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
 }
 
 export function timeAgo(epoch: number | null | undefined): string {
