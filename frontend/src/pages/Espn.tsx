@@ -342,7 +342,7 @@ function Listing({ l }: { l: EspnListing }) {
     const field = l.before.sub_title !== l.after.sub_title ? "sub_title" : "title";
     return (
       <>
-        <strong>{field === "title" ? l.after.title : l.title}</strong>
+        <span>{field === "title" ? l.after.title : l.title}</span>
         <div className="small">
           <s className="muted">{l.before[field]}</s> → {l.after[field]}
         </div>
@@ -351,7 +351,7 @@ function Listing({ l }: { l: EspnListing }) {
   }
   return (
     <>
-      <strong>{l.title}</strong>
+      <span>{l.title}</span>
       {l.sub_title && <div className="small">{l.sub_title}</div>}
     </>
   );
