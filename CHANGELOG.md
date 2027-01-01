@@ -8,7 +8,8 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
-- On the ESPN page, When is the first column.
+- On the ESPN page, When is the first column, and opening a game's airings shows each as a small card with its time, channel and
+  what changed, instead of a row that repeats the game. Click a card for its details.
 
 ### Fixed
 

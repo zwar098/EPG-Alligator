@@ -206,8 +206,17 @@ export default function Espn() {
                     </td>
                     <td />
                   </tr>
-                  {open.has(row.key) &&
-                    row.listings.map((l) => <ListingRow key={l.id} l={l} sub showGame={filter !== "unchanged"} onOpen={setDetail} />)}
+                  {open.has(row.key) && (
+                    <tr className="espn-airings-row">
+                      <td colSpan={filter === "unchanged" ? 4 : 5}>
+                        <div className="airing-cards">
+                          {row.listings.map((l) => (
+                            <AiringCard key={l.id} l={l} main={row.listings[0]} onOpen={setDetail} />
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
                 </Fragment>
               ) : (
                 <ListingRow key={row.key} l={row.listings[0]} showGame={filter !== "unchanged"} onOpen={setDetail} />
@@ -280,18 +289,43 @@ function searchText(l: EspnListing): string {
     .toLowerCase();
 }
 
-function ListingRow({ l, sub, showGame, onOpen }: { l: EspnListing; sub?: boolean; showGame: boolean; onOpen: (id: number) => void }) {
+/** One airing of a game opened in the table: when, where and what changed. What it's called only where
+ * that isn't what the game's row (`main`) says. */
+function AiringCard({ l, main, onOpen }: { l: EspnListing; main: EspnListing; onOpen: (id: number) => void }) {
+  const named = l !== main && ((l.before && l.after) || l.title !== main.title || l.sub_title !== main.sub_title);
   return (
-    <tr className={`espn-row ${sub ? "espn-sub" : ""}`} onClick={() => onOpen(l.id)} title="Show the listing's details">
+    <button
+      type="button"
+      className="airing-card"
+      onClick={() => onOpen(l.id)}
+      title="Show the listing's details"
+      aria-label={`View listing: ${l.sub_title || l.title}, ${fmtShortDate(l.start)}, ${fmtTime(l.start)}, ${l.channel}`}
+    >
+      <div>
+        <When l={l} />
+      </div>
+      {named && (
+        <div>
+          <Listing l={l} />
+        </div>
+      )}
+      <Changes l={l} />
+    </button>
+  );
+}
+
+function ListingRow({ l, showGame, onOpen }: { l: EspnListing; showGame: boolean; onOpen: (id: number) => void }) {
+  return (
+    <tr className="espn-row" onClick={() => onOpen(l.id)} title="Show the listing's details">
       <td>
         <When l={l} />
       </td>
-      {showGame && <td>{!sub && <Game game={l.game} />}</td>}
-      <td className="espn-listing">
+      {showGame && <td><Game game={l.game} /></td>}
+      <td>
         <Listing l={l} />
       </td>
       <td>
-        <Changes l={l} brief={sub} />
+        <Changes l={l} />
       </td>
       <td className="espn-view">
         {/* The click reaches the row, which opens the listing. */}
@@ -348,8 +382,8 @@ function aired(day: string): string {
 
 type ChangeBadge = { text: string; tone: "ok" | "info" | "muted"; title?: string };
 
-/** What ESPN changed on a listing, as badges. `brief`: without the college one (shown on the game's row). */
-function changeBadges(l: EspnListing, brief = false): ChangeBadge[] {
+/** What ESPN changed on a listing, as badges. */
+function changeBadges(l: EspnListing): ChangeBadge[] {
   const live = l.kind === "live" || l.changed.includes("is_live");
   const out: ChangeBadge[] = [];
   if (l.kind === "teams") out.push({ text: "Teams", tone: "ok" });
@@ -364,7 +398,7 @@ function changeBadges(l: EspnListing, brief = false): ChangeBadge[] {
   if (l.kind === "replay" || (!live && l.changed.includes("previously_shown"))) out.push({ text: "Repeat", tone: "info" });
   if (l.original_air_date) out.push({ text: `First aired ${aired(l.original_air_date)}`, tone: "info" });
   else if (l.kind === "replay" && l.year) out.push({ text: `From ${l.year}`, tone: "info" });
-  if (!brief && l.college) out.push({ text: `College: ${l.college}`, tone: "muted" });
+  if (l.college) out.push({ text: `College: ${l.college}`, tone: "muted" });
   return out;
 }
 
@@ -390,7 +424,7 @@ function ChangeBadges({ badges }: { badges: ChangeBadge[] }) {
   );
 }
 
-function Changes({ l, brief }: { l: EspnListing; brief?: boolean }) {
+function Changes({ l }: { l: EspnListing }) {
   if (l.kind === "unchanged")
     return (
       <span className="small">
@@ -403,5 +437,5 @@ function Changes({ l, brief }: { l: EspnListing; brief?: boolean }) {
         {l.college && <Badge tone="muted">College: {l.college}</Badge>}
       </span>
     );
-  return <ChangeBadges badges={changeBadges(l, brief)} />;
+  return <ChangeBadges badges={changeBadges(l)} />;
 }
