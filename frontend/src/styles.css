@@ -374,8 +374,8 @@ textarea { resize: vertical; }
 .table tbody tr.espn-airings-row, .table tbody tr.espn-airings-row:hover { background: var(--bg-2); }
 /* As wide as what's in sight, and staying there while the table scrolls sideways on a phone. */
 .airing-cards { position: sticky; left: 12px; width: calc(100cqw - 24px); display: flex; flex-wrap: wrap; gap: 8px; }
-/* Each as wide as its text, or one to a line on a phone. */
-.airing-card { max-width: min(100%, 420px); display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+/* As wide as the widest one's text (--card, measured), or one to a line on a phone. */
+.airing-card { width: var(--card, auto); max-width: min(100%, 420px); display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 @container (max-width: 480px) { .airing-card { width: 100%; max-width: none; } }
 .airing-card:hover { background: var(--panel-2); border-color: #3c4658; }
 .espn-view { text-align: right; }

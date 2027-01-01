@@ -8,7 +8,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
-- On the ESPN page, each airing's card is as wide as what it says.
+- On the ESPN page, a game's airing cards are as wide as the widest needs, and when one has another title, all show theirs.
 
 ## [0.11.1] - 2027-01-01
 

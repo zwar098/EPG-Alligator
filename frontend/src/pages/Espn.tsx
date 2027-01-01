@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { EspnGame, EspnListing, Status } from "../api";
 import { useBuildFinished } from "../components/Activity";
@@ -209,11 +209,7 @@ export default function Espn() {
                   {open.has(row.key) && (
                     <tr className="espn-airings-row">
                       <td colSpan={filter === "unchanged" ? 4 : 5}>
-                        <div className="airing-cards">
-                          {row.listings.map((l) => (
-                            <AiringCard key={l.id} l={l} main={row.listings[0]} onOpen={setDetail} />
-                          ))}
-                        </div>
+                        <AiringCards listings={row.listings} onOpen={setDetail} />
                       </td>
                     </tr>
                   )}
@@ -301,10 +297,42 @@ function searchText(l: EspnListing): string {
     .toLowerCase();
 }
 
-/** One airing of a game opened in the table: when, where and what changed. What it's called only where
- * that isn't what the game's row (`main`) says. */
-function AiringCard({ l, main, onOpen }: { l: EspnListing; main: EspnListing; onOpen: (id: number) => void }) {
-  const named = l !== main && ((l.before && l.after) || l.title !== main.title || l.sub_title !== main.sub_title);
+/** The airings of a game opened in the table, each card as wide as the widest. What they're called is on
+ * all of them where one isn't called what the game's row (the first listing) says, and on none otherwise. */
+function AiringCards({ listings, onOpen }: { listings: EspnListing[]; onOpen: (id: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const main = listings[0];
+  const named = listings.some((l) => l !== main && ((l.before && l.after) || l.title !== main.title || l.sub_title !== main.sub_title));
+
+  // CSS can't size wrapping cards by the widest, so measure them, again whenever there's more or less room.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let room = -1;
+    const fit = () => {
+      if (el.clientWidth === room) return;
+      room = el.clientWidth;
+      el.style.removeProperty("--card");
+      const widest = Math.max(...Array.from(el.children, (c) => c.getBoundingClientRect().width));
+      el.style.setProperty("--card", `${widest}px`);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [listings]);
+
+  return (
+    <div className="airing-cards" ref={box}>
+      {listings.map((l) => (
+        <AiringCard key={l.id} l={l} named={named} onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
+
+/** One airing: when, where and what changed, and what it's called if `named`. */
+function AiringCard({ l, named, onOpen }: { l: EspnListing; named: boolean; onOpen: (id: number) => void }) {
   return (
     <button
       type="button"
