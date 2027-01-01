@@ -225,7 +225,7 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
           <table className="table">
             <thead>
               <tr>
-                <th style={{ width: 72 }}>In guide</th>
+                <th className="switch-cell" style={{ width: 72 }}>In guide</th>
                 <th style={{ width: 70 }}>#</th>
                 <th style={{ width: 64 }}>Logo</th>
                 <th>Channel</th>
@@ -236,7 +236,7 @@ export default function ChannelManager({ compact, autoSync, onDirty }: { compact
             <tbody>
               {list.map((c) => (
                 <tr key={c.id} className={`${c.id === activeId ? "active" : ""}${c.selected ? "" : " off"}`} onClick={(e) => open(c.id, e.detail === 0)}>
-                  <td onClick={(e) => e.stopPropagation()}>
+                  <td className="switch-cell" onClick={(e) => e.stopPropagation()}>
                     <label className="toggle" title={c.selected ? "In the guide. Click to take it out." : "Not in the guide. Click to put it in."}>
                       <input type="checkbox" role="switch" checked={c.selected} aria-label={`${c.name} in the guide`} onChange={(e) => setSelected([c.id], e.target.checked)} />
                       <span className="toggle-track" aria-hidden />

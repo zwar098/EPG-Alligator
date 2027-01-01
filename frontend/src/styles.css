@@ -173,6 +173,8 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .table td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .table tr:last-child td { border-bottom: none; }
 .table tbody tr:hover { background: #1e2531; }
+.table .switch-cell { text-align: center; }
+.switch-cell .toggle { justify-content: center; }
 .table tbody tr.off .row-name { color: var(--muted); }
 .table tbody tr.off .logo-btn { opacity: 0.45; }
 .table tbody tr.active { background: #1b2740; }
