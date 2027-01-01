@@ -23,14 +23,15 @@ import binascii
 import json
 import logging
 import re
-from datetime import datetime
+import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import config, logos, settings_store, updates
+from . import config, cron, logos, settings_store, updates
 from .fixes import channel_of
 from .formatting.formats import normalize_formats, validate_formats
 from .models import ChannelMapping, OutputChannel, Source, TmdbTitle
@@ -52,7 +53,7 @@ SECRETS = settings_store.SECRET_KEYS - {"session_secret", "revoked_sessions"}  #
 SOURCE_FIELDS = ("kind", "location", "enabled", "priority", "refresh_hours", "stale_after_hours",
                  "time_offset_minutes", "user_agent", "dispatcharr_id", "dispatcharr_url", "dispatcharr_unlinked")
 
-AUTO_KEEP = 7  # daily backups kept
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # as datetime.weekday counts
 BEFORE_IMPORT_KEEP = 5  # safety copies kept
 _NAME = re.compile(r"^(auto|before-import)-[\d-]+\.json$")
 
@@ -421,25 +422,47 @@ def folder() -> Path:
     return path
 
 
-def save(s: Session, kind: str) -> str:
+def save(s: Session, kind: str, now: datetime | None = None) -> str:
     """Save the current setup (no secrets) to the backups folder; returns the file's name."""
-    stamp = datetime.now().strftime("%Y-%m-%d" if kind == "auto" else "%Y-%m-%d-%H%M%S")
+    auto = kind == "auto"
+    now = (now or datetime.now(timezone.utc)).astimezone(cron.zone(settings_store.get(s, "timezone")) if auto else None)
+    stamp = now.strftime("%Y-%m-%d-%H%M%S")
     name = f"{kind}-{stamp}.json"
     path = folder() / name
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(export(s, include_secrets=False), indent=1), encoding="utf-8")
     tmp.replace(path)
-    keep = AUTO_KEEP if kind == "auto" else BEFORE_IMPORT_KEEP
-    for old in sorted(folder().glob(f"{kind}-*.json"), reverse=True)[keep:]:
+    keep = settings_store.get(s, "backup_keep") if auto else BEFORE_IMPORT_KEEP
+    for old in sorted(folder().glob(f"{kind}-*.json"), key=lambda p: p.stem, reverse=True)[keep:]:
         old.unlink(missing_ok=True)
     return name
 
 
-def daily(s: Session) -> str | None:
-    """Today's automatic backup, unless there is one already."""
-    if (folder() / f"auto-{datetime.now():%Y-%m-%d}.json").exists():
-        return None
-    return save(s, "auto")
+def last_due(day: str, at: str, tz_name: str | None, now: datetime) -> datetime:
+    """When the schedule last called for an automatic backup."""
+    today = now.astimezone(cron.zone(tz_name))
+    hour, minute = map(int, at.split(":"))
+    for back in range(9):
+        date = today.date() - timedelta(days=back)
+        due = datetime(date.year, date.month, date.day, hour, minute, tzinfo=today.tzinfo)
+        if due.timestamp() <= now.timestamp() and day in ("daily", DAYS[date.weekday()]):
+            return due
+    raise ValueError(f"no such day: {day}")
+
+
+_one_at_a_time = threading.Lock()
+
+
+def automatic(s: Session, now: datetime | None = None) -> str | None:
+    """The automatic backup, if they're on and none was made since the schedule last called for one.
+    So one missed while the computer was off is made once it's back."""
+    with _one_at_a_time:
+        if not settings_store.get(s, "auto_backup"):
+            return None
+        now = now or datetime.now(timezone.utc)
+        due = last_due(*(settings_store.get(s, k) for k in ("backup_day", "backup_time", "timezone")), now)
+        made = max((p.stat().st_mtime for p in folder().glob("auto-*.json")), default=0)
+        return save(s, "auto", now) if made < due.timestamp() else None
 
 
 def files() -> list[dict[str, Any]]:

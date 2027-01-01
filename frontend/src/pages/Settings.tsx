@@ -21,6 +21,7 @@ const sectionOf = (key: string) =>
   : /^logo_/.test(key) ? "logos"
   : /^tmdb_/.test(key) ? "tmdb"
   : /^(alert_|notify_)/.test(key) ? "notifications"
+  : /^(auto_backup|backup_)/.test(key) ? "backup"
   : "merging";
 const REBUILDS = /^(logo_|public_base_url)/; // as the server (system.put_settings)
 
@@ -103,7 +104,7 @@ export default function Settings() {
         <Section id="tmdb"><TmdbSettings s={s} set={set} /></Section>
         <Section id="notifications"><NotificationSettings s={s} set={set} settings={saved} onSaved={settings.setData} /></Section>
         <Section id="login"><LoginSettings key={imports} settings={saved} onSaved={settings.reload} onEdited={setLoginEdited} /></Section>
-        <Section id="backup"><BackupSection onImported={onImported} /></Section>
+        <Section id="backup"><BackupSection s={s} set={set} saved={saved} onImported={onImported} /></Section>
         <SaveBar
           dirty={dirty}
           where={edited.map(([id]) => link(id))}

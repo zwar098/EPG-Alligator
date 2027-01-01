@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { api } from "../api";
-import { ErrorNote, Toggle, fmtDateTime, useAction, useApi } from "./ui";
+import { Settings, api } from "../api";
+import { ErrorNote, Field, NumberInput, Toggle, fmtDateTime, useAction, useApi } from "./ui";
 
 export type ImportMode = "replace" | "merge";
 
@@ -28,16 +28,23 @@ type BackupFile = {
   version?: string | null; // before-update: the version it's for, null if unknown
   updated_to?: string;
 };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 type Loaded = { label: string; data: Record<string, unknown> };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const names = (list: string[]) => (list.length > 4 ? `${list.slice(0, 4).join(", ")} and ${list.length - 4} more` : list.join(", "));
 
-/** Settings › Backup: export, import a file, and the automatic backups. `onImported`: the setup changed. */
-export function BackupSection({ onImported }: { onImported: () => void }) {
+/** Settings › Backup: export, import a file, and the automatic backups. `s` is `saved` with the page's
+ * unsaved changes; `onImported`: the setup changed. */
+export function BackupSection({ s, set, saved, onImported }: { s: Settings; set: (p: Partial<Settings>) => void; saved: Settings; onImported: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const files = useApi<BackupFile[]>("/api/backup/files");
   const importPart = useRef<HTMLDivElement>(null);
+  const wasOn = useRef(saved.auto_backup);
+  useEffect(() => {
+    if (saved.auto_backup && !wasOn.current) files.reload(); // turning them on can save one
+    wasOn.current = saved.auto_backup;
+  }, [saved.auto_backup]);
   const restore = (l: Loaded) => {
     setLoaded(l);
     importPart.current?.scrollIntoView({ behavior: "smooth" });
@@ -49,7 +56,34 @@ export function BackupSection({ onImported }: { onImported: () => void }) {
         <h4>Import</h4>
         <BackupImport loaded={loaded} onLoaded={setLoaded} onImported={() => (files.reload(), onImported())} />
       </div>
-      <BackupFiles files={files} onRestore={restore} />
+      <BackupFiles files={files} onRestore={restore} on={saved.auto_backup}>
+        <Toggle
+          checked={s.auto_backup}
+          onChange={(v) => set({ auto_backup: v })}
+          label="Back up the setup automatically"
+          hint="Saved to the backups folder in /config. Turned off, the ones already saved stay."
+        />
+        {s.auto_backup && (
+          <div className="grid-3">
+            <Field label="How often">
+              <select value={s.backup_day} onChange={(e) => set({ backup_day: e.target.value })}>
+                <option value="daily">Every day</option>
+                {DAYS.map((d) => (
+                  <option key={d} value={d.slice(0, 3).toLowerCase()}>
+                    Every {d}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="At" hint={`In the time zone set under Guide (${s.timezone || "UTC"}). One missed while the computer is off is made once it's back.`}>
+              <input type="time" value={s.backup_time} onChange={(e) => set({ backup_time: e.target.value })} />
+            </Field>
+            <Field label="How many to keep" hint="1 to 30. Older ones are deleted when the next one is made.">
+              <NumberInput min={1} max={30} value={s.backup_keep} onChange={(v) => set({ backup_keep: v })} />
+            </Field>
+          </div>
+        )}
+      </BackupFiles>
     </div>
   );
 }
@@ -79,12 +113,17 @@ function BackupExport() {
   );
 }
 
-function BackupFiles({ files, onRestore }: { files: ReturnType<typeof useApi<BackupFile[]>>; onRestore: (l: Loaded) => void }) {
+function BackupFiles({ files, onRestore, on, children }: {
+  files: ReturnType<typeof useApi<BackupFile[]>>;
+  onRestore: (l: Loaded) => void;
+  on: boolean;
+  children: ReactNode;
+}) {
   const { error, run } = useAction();
   const restore = (f: BackupFile) =>
     run(async () => {
       const data = await api.get<Record<string, unknown>>(`/api/backup/files/${encodeURIComponent(f.name)}`);
-      onRestore({ label: `${f.kind === "auto" ? "Daily backup" : "Before an import"}, ${fmtDateTime(f.created)}`, data });
+      onRestore({ label: `${f.kind === "auto" ? "Automatic backup" : "Before an import"}, ${fmtDateTime(f.created)}`, data });
     });
   const list = (files.data ?? []).filter((f) => f.kind !== "before-update");
   const updates = (files.data ?? []).filter((f) => f.kind === "before-update");
@@ -92,22 +131,23 @@ function BackupFiles({ files, onRestore }: { files: ReturnType<typeof useApi<Bac
     <>
     <div className="stack">
       <h4>Automatic backups</h4>
+      {children}
       <p className="muted small">
-        Saved to the backups folder in /config once a day (the last 7), and before every import (the last 5). They leave out the passwords and keys in Settings, so
-        restoring one keeps the ones set now. Sources' addresses are kept whole, with any password in them.
+        A backup is also saved before every import (the last 5), whether or not this is on. Backups leave out the passwords and keys in Settings, so restoring one
+        keeps the ones set now. Sources' addresses are kept whole, with any password in them.
       </p>
       <ErrorNote error={error || files.error} />
       {list.length === 0 ? (
-        <p className="muted small">None yet. The first is saved a few minutes after setup is finished.</p>
+        <p className="muted small">{on ? "None yet. The first is saved a few minutes after setup is finished." : "None yet. Automatic backups are off."}</p>
       ) : (
         <table className="table compact">
           <tbody>
             {list.map((f) => (
               <tr key={f.name}>
-                <td>{f.kind === "auto" ? "Daily" : "Before an import"}</td>
+                <td>{f.kind === "auto" ? "Automatic" : "Before an import"}</td>
                 <td className="muted">{fmtDateTime(f.created)}</td>
                 <td className="muted small">{Math.max(1, Math.round(f.size / 1024))} KB</td>
-                <td className="row gap end">
+                <td className="row gap end wrap">
                   <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
                     Download
                   </a>
@@ -140,7 +180,7 @@ function BackupFiles({ files, onRestore }: { files: ReturnType<typeof useApi<Bac
                 </td>
                 <td className="muted">{fmtDateTime(f.created)}</td>
                 <td className="muted small">{(f.size / 1024 / 1024).toFixed(1)} MB</td>
-                <td className="row gap end">
+                <td className="row gap end wrap">
                   <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
                     Download
                   </a>

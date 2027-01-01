@@ -6,6 +6,17 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Added
+
+- A schedule for the automatic backups, in Settings › Backup: every day or once a week, the time, and how many to keep (1 to
+  30). One missed while the computer was off is made once it's back. You can also turn them off. The backup before every
+  import and the database copy before every update are always made.
+
+### Changed
+
+- Automatic backups are made at 3:00 AM in your time zone, unless you choose another time. Before, they were made at no set
+  time, once a day.
+
 ## [0.10.0] - 2026-12-30
 
 Safer updates: a copy of the database is kept to go back with, and the app no longer runs as root.

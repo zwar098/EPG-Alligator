@@ -1456,8 +1456,11 @@ import syncs channels from Dispatcharr first, so a fresh install finds them. The
 whole import and rolls it back, so its counts are the import's. The import is one transaction;
 afterwards sources refresh and the guide rebuilds.
 
-**Backups folder** (`/config/backups`): `auto-YYYY-MM-DD.json` once a day (a job checks every 3
-hours; the last 7 kept) and `before-import-….json`, the setup as it was before each import (the
+**Backups folder** (`/config/backups`): `auto-YYYY-MM-DD-HHMMSS.json` by a schedule (`auto_backup`, `backup_day`: daily or
+a day of the week, `backup_time` in the `timezone` setting's time; the last `backup_keep` are kept, 7 to start with).
+`backup.automatic` makes one when none was made since the schedule last called for it (`last_due`). It runs at that time, and
+2 minutes after the start and every 3 hours for one missed while the computer was off; turning backups on looks at once. Turning
+them off leaves the ones there. Up to 0.10.0 they were `auto-YYYY-MM-DD.json`, at no set time. Also `before-import-….json`, the setup as it was before each import (the
 last 5). Neither holds secrets, so restoring one keeps the ones set. Settings › Backup lists them
 to download or restore (`GET /api/backup/files`, `/files/{name}`; only those names are served).
 

@@ -35,7 +35,7 @@ class CronError(ValueError):
     """An expression that can't be used, with why in words."""
 
 
-def _tz(name: str | None):
+def zone(name: str | None):
     try:
         return ZoneInfo(name or "UTC")
     except Exception:  # noqa: BLE001 - an unknown zone falls back to UTC, as elsewhere
@@ -111,7 +111,7 @@ def trigger(expr: str | None, tz_name: str | None = None) -> CronTrigger:
         raise CronError("Set the day of the month or the day of the week, not both")
     try:
         return _Trigger(minute=minute, hour=hour, day="*" if dom == "?" else dom, month=month,
-                        day_of_week=None if dow in ("*", "?") else _weekdays(dow), timezone=_tz(tz_name))
+                        day_of_week=None if dow in ("*", "?") else _weekdays(dow), timezone=zone(tz_name))
     except CronError:
         raise
     except ValueError as exc:

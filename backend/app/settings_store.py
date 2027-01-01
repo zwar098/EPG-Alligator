@@ -74,6 +74,11 @@ DEFAULTS: dict[str, Any] = {
     "logo_fill_iptv": True,
     "logo_newest_gracenote": False,  # Gracenote logos' newest versions (logos.find_newest)
     "logo_prefer_iptv": False,  # iptv-org's logos ahead of the sources' non-Gracenote ones
+    # Automatic backups of the setup (backup.automatic), in the "timezone" below's time.
+    "auto_backup": True,
+    "backup_day": "daily",  # daily, or the day of a weekly one: sun … sat
+    "backup_time": "03:00",
+    "backup_keep": 7,
     "logo_stations": False,  # local stations' own logos ahead of their network's (stationlogos.py)
     "logo_background": "dark",  # the player's guide the logos are for: dark | light
     "dispatcharr_epg_source_name": "EPG Alligator",

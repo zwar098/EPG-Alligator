@@ -108,17 +108,17 @@ def _schedule_retry(source_id: int) -> None:
                       next_run_time=_now() + timedelta(seconds=delay))
 
 
-def job_daily_backup() -> None:
-    """Today's automatic backup of the setup (Settings › Backup), if there isn't one yet."""
+def job_backup() -> None:
+    """The automatic backup of the setup (Settings › Backup), if one is due."""
     from . import backup
 
     try:
         with session_scope() as s:
-            name = backup.daily(s)
+            name = backup.automatic(s)
         if name:
-            log.info("Saved the daily backup %s", name)
+            log.info("Saved the automatic backup %s", name)
     except Exception:  # noqa: BLE001 - a failed backup must not stop anything else
-        log.exception("Saving the daily backup failed")
+        log.exception("Saving the automatic backup failed")
 
 
 def check_logos_soon() -> None:
@@ -551,7 +551,7 @@ def reschedule() -> None:
 
     enabled = {f"retry-source-{sid}" for sid, _, _ in sources}
     for job in scheduler.get_jobs():
-        if job.id.startswith("source-") or job.id in ("build-interval", "dispatcharr-sync", "alerts-check", "daily-backup",
+        if job.id.startswith("source-") or job.id in ("build-interval", "dispatcharr-sync", "alerts-check", "backup", "backup-missed",
                                                      "iptv-logos", "logo-checks"):
             job.remove()
         elif job.id.startswith("retry-source-") and job.id not in enabled:
@@ -568,9 +568,12 @@ def reschedule() -> None:
                           id=f"source-{sid}", next_run_time=first)
 
     scheduler.add_job(job_check_alerts, "interval", minutes=ALERT_CHECK_MINUTES, id="alerts-check")
-    # Checked every few hours, saved once a day (backup.daily).
-    scheduler.add_job(job_daily_backup, "interval", hours=3, id="daily-backup",
-                      next_run_time=_now() + timedelta(minutes=2))
+    if values.get("auto_backup"):
+        hour, minute = values["backup_time"].split(":")
+        day = "*" if values["backup_day"] == "daily" else values["backup_day"]
+        scheduler.add_job(job_backup, cron.trigger(f"{int(minute)} {int(hour)} * * {day}", values.get("timezone")), id="backup")
+        # Also looked at now and every few hours, for one missed while the computer was off or asleep.
+        scheduler.add_job(job_backup, "interval", hours=3, id="backup-missed", next_run_time=_now() + timedelta(minutes=2))
     # iptv-org's logo list, for the Channels page's logo picker and filling in missing logos: looked
     # at every few hours, downloaded once a day (logos.refresh_iptv). The next build uses it.
     scheduler.add_job(job_iptv_logos, "interval", hours=4, id="iptv-logos",

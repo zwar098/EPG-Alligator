@@ -100,8 +100,9 @@ guide sources left out. This product uses the TMDB API but is not endorsed or ce
 - **See how every listing was made.** Click a listing on the Guide page to see each step that shaped it, and fix it there.
   The Rules page explains every rule and what it changed. Most rules can be adjusted or switched off.
 - **Alerts (optional).** Get notified by Discord, Telegram, email and more when a guide source stays down.
-- **Backups.** Your setup is backed up automatically once a day, and the last 7 backups are kept. You can also save it as a
-  file yourself, to restore later or to move to another EPG Alligator install.
+- **Backups (optional).** Your setup can be backed up automatically, every day or once a week at a time you choose. It's on by
+  default: every day at 3:00 AM, keeping the last 7. You can also save your setup as a file yourself, to restore later or to
+  move to another EPG Alligator install.
 
 ## Run it
 

@@ -122,6 +122,10 @@ export type Settings = {
   logo_newest_gracenote: boolean;
   logo_prefer_iptv: boolean;
   logo_stations: boolean;
+  auto_backup: boolean;
+  backup_day: string; // "daily", or the day of a weekly one: "sun" … "sat"
+  backup_time: string; // "03:00"
+  backup_keep: number;
   logo_background: LogoBackground;
   max_parallel_downloads: number;
   merge_mode: "priority" | "majority";

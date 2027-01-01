@@ -129,6 +129,8 @@ export function settingsProblems(s: Settings): { section: string; text: string }
     ["guide", s.build_cron !== undefined ? cronProblem(s.build_cron) : null],
     ["merging", matchingProblem(s)],
     ["notifications", alertProblem(s)],
+    ["backup", s.auto_backup && !s.backup_time ? "Choose a time for the automatic backups." : null],
+    ["backup", s.backup_keep !== undefined && !between(s.backup_keep, 1, 30) ? "How many backups to keep is from 1 to 30." : null],
   ];
   return found.flatMap(([section, text]) => (text ? [{ section, text }] : []));
 }

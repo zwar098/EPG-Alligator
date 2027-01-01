@@ -2,6 +2,8 @@
 
 import os
 import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +11,9 @@ from sqlalchemy import select
 
 from app import backup, config, db, scheduler, settings_store
 from app.models import ChannelMapping, OutputChannel, Source, TmdbTitle
+
+
+set_the_jobs = scheduler.reschedule  # the real one: app_client puts a stand-in in its place
 
 
 @pytest.fixture
@@ -166,15 +171,87 @@ def test_backups_folder(tmp_path, app_client):
         p.write_text("{}")
         os.utime(p, (time.time() - 86400 * (10 - day),) * 2)
     with db.session_scope() as s:
-        assert backup.daily(s) is not None and backup.daily(s) is None  # once a day
-    autos = sorted(p.name for p in folder.glob("auto-*.json"))
-    assert len(autos) == backup.AUTO_KEEP and "auto-2026-11-01.json" not in autos
+        backup.save(s, "auto")
+    assert len(autos()) == 7 and "auto-2026-11-01.json" not in autos()
     listed = client.get("/api/backup/files").json()
-    assert listed[0]["kind"] == "auto" and len(listed) == backup.AUTO_KEEP
+    assert listed[0]["kind"] == "auto" and len(listed) == 7
     saved = client.get(f"/api/backup/files/{listed[0]['name']}").json()
     assert saved["app"] == "epg-alligator" and "dispatcharr_api_key" not in saved["settings"]
     assert client.get("/api/backup/files/..%2Fepg-alligator.db").status_code == 404
     assert client.get("/api/backup/files/notes.json").status_code == 404
+
+
+def autos():
+    return sorted(p.name for p in backup.folder().glob("auto-*.json"))
+
+
+def test_automatic_backups_can_be_turned_off(tmp_path, app_client):
+    client, _ = app_client
+    a_setup(tmp_path / "g.db")
+    assert client.get("/api/settings").json()["auto_backup"] is True
+    old = backup.folder() / "auto-2026-11-01.json"  # as 0.10.0 named them
+    old.write_text("{}")
+    os.utime(old, (1_790_000_000,) * 2)
+    assert client.put("/api/settings", json={"auto_backup": False}).status_code == 200
+    scheduler.job_backup()
+    assert autos() == [old.name]  # none made, and the ones there stay
+    with db.session_scope() as s:
+        backup.save(s, "before-import")  # these don't go by it
+    assert client.get("/api/backup/export").json()["settings"]["auto_backup"] is False
+    client.put("/api/settings", json={"auto_backup": True})  # on again: the missed one right away
+    assert len(autos()) == 2
+    scheduler.job_backup()
+    assert len(autos()) == 2
+
+
+NY = ZoneInfo("America/New_York")
+
+
+@pytest.mark.parametrize("day, at, now, due", [
+    ("daily", "03:00", (2027, 1, 1, 12, 0), (2027, 1, 1, 3, 0)),
+    ("daily", "03:00", (2027, 1, 1, 3, 0), (2027, 1, 1, 3, 0)),
+    ("daily", "03:00", (2027, 1, 1, 2, 59), (2026, 12, 31, 3, 0)),
+    ("fri", "21:30", (2027, 1, 1, 21, 29), (2026, 12, 25, 21, 30)),  # a Friday
+    ("fri", "21:30", (2027, 1, 1, 21, 30), (2027, 1, 1, 21, 30)),
+    ("sun", "03:00", (2027, 1, 1, 12, 0), (2026, 12, 27, 3, 0)),
+    ("daily", "01:30", (2027, 11, 7, 1, 45), (2027, 11, 7, 1, 30)),  # the clocks go back at 2:00
+])
+def test_when_a_backup_was_last_due(day, at, now, due):
+    assert backup.last_due(day, at, "America/New_York", datetime(*now, tzinfo=NY)) == datetime(*due, tzinfo=NY)
+
+
+def test_backups_follow_the_schedule(tmp_path, app_client):
+    client, _ = app_client
+    a_setup(tmp_path / "h.db")
+    client.put("/api/settings", json={"timezone": "America/New_York", "backup_day": "mon", "backup_time": "03:00", "backup_keep": 2})
+    made = []
+    at = datetime(2027, 1, 1, 12, 0, tzinfo=NY)
+    for _ in range(24 * 30):  # looked at every hour for 30 days
+        with db.session_scope() as s:
+            if name := backup.automatic(s, at):
+                os.utime(backup.folder() / name, (at.timestamp(),) * 2)  # as if saved then
+                made.append(f"{at:%a %d %H:%M}")
+        at += timedelta(hours=1)
+    assert made == ["Fri 01 12:00", "Mon 04 03:00", "Mon 11 03:00", "Mon 18 03:00", "Mon 25 03:00"]  # first the missed one
+    assert autos() == ["auto-2027-01-18-030000.json", "auto-2027-01-25-030000.json"]
+
+
+def test_the_schedule_is_checked_and_set(tmp_path, app_client):
+    client, _ = app_client
+    a_setup(tmp_path / "i.db")
+    for bad in ({"backup_time": "3:00"}, {"backup_time": "24:00"}, {"backup_time": ""}, {"backup_day": "someday"}):
+        assert client.put("/api/settings", json=bad).status_code == 400, bad
+    assert client.put("/api/settings", json={"backup_keep": 99}).json()["backup_keep"] == 30
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"setup_complete": True})
+    client.put("/api/settings", json={"timezone": "America/New_York", "backup_day": "sun", "backup_time": "21:05"})
+    set_the_jobs()
+    fires = scheduler.scheduler.get_job("backup").trigger.get_next_fire_time(None, datetime(2027, 1, 1, tzinfo=NY))
+    assert fires == datetime(2027, 1, 3, 21, 5, tzinfo=NY)
+    client.put("/api/settings", json={"auto_backup": False})
+    set_the_jobs()
+    assert scheduler.scheduler.get_job("backup") is None and scheduler.scheduler.get_job("backup-missed") is None
+    scheduler.scheduler.remove_all_jobs()
 
 
 def test_files_and_names_from_before_the_rename(tmp_path, app_client, monkeypatch):

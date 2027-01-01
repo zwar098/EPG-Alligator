@@ -44,6 +44,40 @@ def test_moving_through_the_guide(app, page):
     app.until("the listings from before", lambda: page.locator(".guide-prog").all_inner_texts() == was)
 
 
+def test_the_backup_schedule(app, page):
+    page.goto("/settings#backup")
+    section, bar = page.locator("#backup"), page.locator(".save-bar")
+    on = section.get_by_label("Back up the setup automatically")
+
+    def save():
+        expect(bar).to_contain_text("Unsaved changes in Backup")
+        bar.get_by_role("button", name="Save").click()
+        expect(bar).not_to_contain_text("Unsaved changes")
+
+    section.get_by_label("How often").select_option("Every Sunday")
+    time = section.locator("input[type=time]")
+    time.fill("")
+    expect(bar).to_contain_text("Choose a time")
+    time.fill("21:30")
+    section.get_by_label("How many to keep").fill("10")
+    save()
+    page.reload()
+    expect(time).to_have_value("21:30")
+    expect(section.get_by_label("How often")).to_have_value("sun")
+    now = app.call("GET", "/settings")
+    assert (now["backup_day"], now["backup_time"], now["backup_keep"]) == ("sun", "21:30", 10)
+
+    section.get_by_text("Back up the setup automatically").click()
+    expect(time).to_have_count(0)
+    save()
+    expect(section).to_contain_text("Automatic backups are off")
+    page.reload()
+    expect(on).not_to_be_checked()
+    section.get_by_text("Back up the setup automatically").click()
+    save()
+    expect(section.get_by_role("cell", name="Automatic", exact=True)).to_be_visible()  # the missed one
+
+
 def test_export_change_and_restore(app, page, tmp_path):
     page.goto("/settings#backup")
     with page.expect_download() as got:

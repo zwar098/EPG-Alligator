@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import address, alerts, auth, config, cron, ignore, pipeline, rulebook, scheduler, settings_store, updates
+from .. import address, alerts, auth, backup, config, cron, ignore, pipeline, rulebook, scheduler, settings_store, updates
 from ..db import get_session, session_scope
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
 from ..dispatcharr.sync import sync_channels
@@ -44,6 +44,7 @@ NUMBER_LIMITS = {
     "title_similarity": (1, 100, True, "How alike titles must be"),
     "min_overlap": (0.01, 1, False, "How much times must overlap"),
     "min_gap_fill_minutes": (1, 240, False, "Smallest gap to fill"),
+    "backup_keep": (1, 30, True, "How many backups to keep"),
 }
 
 
@@ -198,9 +199,13 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, f"Rebuild schedule: {exc}") from exc
     if "skip_build_if_recent" in values:
         values["skip_build_if_recent"] = bool(values["skip_build_if_recent"])
-    for key in ("logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations"):
+    for key in ("auto_backup", "logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations"):
         if key in values:
             values[key] = bool(values[key])
+    if values.get("backup_day", "daily") not in ("daily", *backup.DAYS):
+        raise HTTPException(400, "Backups are daily, or weekly on a day from sun to sat")
+    if "backup_time" in values and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(values["backup_time"])):
+        raise HTTPException(400, "The time for backups looks like 03:00 or 21:30")
     if values.get("logo_background", "dark") not in ("dark", "light"):
         raise HTTPException(400, "Logos are for a dark or a light guide")
     if "guide_days" in values:
@@ -266,11 +271,14 @@ def put_settings(body: dict[str, Any], s: Session = Depends(get_session)):
         raise HTTPException(400, f"Unknown or read-only settings: {', '.join(sorted(unknown))}")
     values = {k: v for k, v in body.items() if not (k in WRITE_ONLY and v in (None, ""))}
     values = check_settings(values)
+    backups_on = values.get("auto_backup") and not settings_store.get(s, "auto_backup")
     settings_store.set_many(s, values)
     s.flush()
     channels_changed = any(k in values for k in ignore.SETTING_KEYS) and ignore.apply_ignore_rules(s) > 0
     s.commit()
     scheduler.reschedule()
+    if backups_on:
+        scheduler.job_backup()  # the one missed while they were off, now: it's then in the list
     if any(k in values for k in ("logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations", "logo_background", "public_base_url")):
         scheduler.request_build(delay=5)  # the guide's logos depend on them
     if values.get("logo_newest_gracenote") or values.get("logo_stations") or "logo_background" in values:
