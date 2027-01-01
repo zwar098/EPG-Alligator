@@ -6,11 +6,17 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.11.1] - 2027-01-01
+
+An easier to read ESPN page, and links to more sports' games.
+
 ### Changed
 
-- Dates and times have "at" between them instead of a comma, and none after the weekday: Fri Jan 1 at 2:00 PM.
-- On the ESPN page, dates have no weekday, and a game from another year says which. When is the first column, and opening a game's airings shows each as a small card with its time, channel and
-  what changed, instead of a row that repeats the game. Click a card for its details.
+- On the ESPN page, opening a game's airings shows each as a small card with its time, channel and what changed, instead of a
+  row that repeats the game. Click a card for its details.
+- On the ESPN page, When is the first column, listings' titles aren't bold, and dates have no weekday. A game from another year
+  says which.
+- Dates and times read "Fri Jan 1 at 2:00 PM" across the app, instead of "Fri, Jan 1, 2:00 PM".
 
 ### Fixed
 
@@ -680,7 +686,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.3...v0.9.0
