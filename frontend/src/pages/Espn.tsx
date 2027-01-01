@@ -261,7 +261,7 @@ function When({ l }: { l: EspnListing }) {
 
 const SPAN = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
-/** The days a game's airings span ("Dec 6 – 13", or "Sun, Dec 6" for one day), where they are
+/** The days a game's airings span ("Dec 6 – 13", or "Sun Dec 6" for one day), where they are
  * (the channel, or how many), and how many airings, to open them. Nothing that holds for only some. */
 function Airings({ listings, open }: { listings: EspnListing[]; open: boolean }) {
   const first = listings[0];
@@ -359,9 +359,7 @@ function Listing({ l }: { l: EspnListing }) {
 
 /** The day a game was played, with the year unless it's this one: a replay can be of any. */
 function gameDay(epoch: number): string {
-  const day = new Date(epoch * 1000);
-  const year = day.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
-  return day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year });
+  return fmtShortDate(epoch, new Date(epoch * 1000).getFullYear() !== new Date().getFullYear());
 }
 
 function Game({ game }: { game: EspnGame | null }) {

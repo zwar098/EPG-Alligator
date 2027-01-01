@@ -189,13 +189,15 @@ export function fmtDateTime(epoch: number | null | undefined): string {
   return `${new Date(epoch * 1000).toLocaleDateString(undefined, { dateStyle: "medium" })} at ${fmtTime(epoch)}`;
 }
 
-/** "Fri, Jan 1 at 2:00 PM" */
+/** "Fri Jan 1 at 2:00 PM" */
 export function fmtWhen(epoch: number): string {
   return `${fmtShortDate(epoch)} at ${fmtTime(epoch)}`;
 }
 
-export function fmtShortDate(epoch: number): string {
-  return new Date(epoch * 1000).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric" });
+/** "Fri Jan 1", or with `year` "Thu Nov 26, 2026": no comma after the weekday. */
+export function fmtShortDate(epoch: number, year = false): string {
+  const day = new Date(epoch * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: year ? "numeric" : undefined });
+  return day.replace(/^(\p{L}+\.?),\s/u, "$1 ");
 }
 
 /** "2:00 PM", which never breaks before the PM at the end of a line. */

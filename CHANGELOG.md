@@ -8,7 +8,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
-- Dates and times have "at" between them instead of a comma: Fri, Jan 1 at 2:00 PM.
+- Dates and times have "at" between them instead of a comma, and none after the weekday: Fri Jan 1 at 2:00 PM.
 - On the ESPN page, a game from another year says which. When is the first column, and opening a game's airings shows each as a small card with its time, channel and
   what changed, instead of a row that repeats the game. Click a card for its details.
 
