@@ -375,6 +375,7 @@ textarea { resize: vertical; }
 /* As wide as what's in sight, and staying there while the table scrolls sideways on a phone. */
 .airing-cards { position: sticky; left: 12px; width: calc(100cqw - 24px); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 8px; }
 .airing-card { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.airing-card strong { font-weight: inherit; } /* like the time: the bold title is the game's own row */
 .airing-card:hover { background: var(--panel-2); border-color: #3c4658; }
 .espn-view { text-align: right; }
 .espn-row:hover .espn-view .link-btn { text-decoration: underline; }
