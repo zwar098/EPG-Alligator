@@ -150,11 +150,11 @@ def test_history_in_words():
     assert order[0] == "merged" and order.index("espn_replay") < order.index("sorted") < order.index("sponsors")
     assert "left_out" not in order
     assert got["merged"]["text"] == "Boston" and got["merged"]["note"] == "US added the description."
-    assert got["espn_replay"]["text"] == "Replay of the Dec 26 · 2:00 PM game, found by ESPN"
+    assert got["espn_replay"]["text"] == "Replay of the game on Dec 26 at 2:00 PM, found by ESPN"
     assert (got["sorted"]["label"], got["sorted"]["text"]) == ("Content type", "Game Replays")
     assert "two sides" not in got["sorted"]["note"]  # the teams are in their own step
     h.start = 1830000000  # it airs in another year: the game's is said
-    assert "Dec 26, 2026 · 2:00 PM" in {s["rule"]: s for s in h.steps()}["espn_replay"]["text"]
+    assert "Dec 26, 2026 at 2:00 PM" in {s["rule"]: s for s in h.steps()}["espn_replay"]["text"]
     assert got["sponsors"]["text"] == "Removed “Wasabi”" and got["sponsors"]["setting"]["to"] == "/rules#sponsors"
     assert h.checked()[0].startswith("Odd was left out") and "12%" in h.checked()[0]
     assert h.checked()[1] == "ESPN, for the teams: ESPN has no game"

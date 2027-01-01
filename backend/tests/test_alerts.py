@@ -62,7 +62,7 @@ def test_down_alert_after_the_threshold_once(env):
     body = env["sent"][0][1]
     assert "failed to download for 7 h" in body and "Could not connect" in body
     assert "1 channel relies on it alone: NHL Network." in body  # ESPN has another working source
-    assert "runs out Sat Jan 16 · 2:00 PM" in body  # its last good copy, in the user's time zone
+    assert "runs out Sat Jan 16 at 2:00 PM" in body  # its last good copy, in the user's time zone
     assert alerts.check(now=NOW + 60) == []  # not twice
 
 

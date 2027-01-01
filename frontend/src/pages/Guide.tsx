@@ -197,7 +197,7 @@ export default function Guide() {
         <div className="guide-inner" style={{ width: width + chWidth }}>
           <div className="guide-row guide-times">
             <div className="guide-ch guide-when" style={{ width: chWidth }}>
-              <span className="guide-when-text">{fmtDateTime(now)}</span>
+              <span className="guide-when-text">{fmtDateTime(now).replace(" at ", " · ")}</span>
               <span
                 className="col-resize"
                 onPointerDown={resizeFrom}

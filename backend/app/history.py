@@ -290,12 +290,12 @@ class History:
     def source(self, sid) -> str:
         return self.sources.get(sid, f"source {sid} (removed)")
 
-    def when(self, ts: int | None, before_time: str = " at ") -> str:
+    def when(self, ts: int | None) -> str:
         if not ts:
             return "an unknown time"
         t = datetime.fromtimestamp(ts, self.tz)
         year = f", {t.year}" if self.start and datetime.fromtimestamp(self.start, self.tz).year != t.year else ""
-        return f"{t:%b} {t.day}{year}{before_time}{t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
+        return f"{t:%b} {t.day}{year} at {t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
 
     @staticmethod
     def day(text: str | None) -> str:
@@ -437,7 +437,7 @@ class History:
     def _espn_replay(self, x, c):
         g = self.d.get("_espn_replay") or {}
         if self.game("_espn_replay") and g.get("start"):
-            return f"Replay of the {self.when(g['start'], ' · ')} game, found by ESPN", ""
+            return f"Replay of the game on {self.when(g['start'])}, found by ESPN", ""
         return "A replay, by ESPN's schedule", "ESPN has no game between these teams at this time."
 
     def _tmdb_fill(self, x, c):

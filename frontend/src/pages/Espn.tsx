@@ -377,7 +377,7 @@ function Game({ game }: { game: EspnGame | null }) {
         name
       )}
       <div className="muted small">
-        {[game.league, game.note, game.start ? `${gameDay(game.start)} · ${fmtTime(game.start)}` : null].filter(Boolean).join(" · ")}
+        {[game.league, game.note, game.start ? `${gameDay(game.start)} at ${fmtTime(game.start)}` : null].filter(Boolean).join(" · ")}
       </div>
     </>
   );
@@ -398,7 +398,7 @@ function changeBadges(l: EspnListing): ChangeBadge[] {
     out.push({
       text: "Teams, from the earlier airing",
       tone: "ok",
-      title: l.encore_of ? `Repeats the airing at ${fmtWhen(l.encore_of)}` : undefined,
+      title: l.encore_of ? `Repeats the airing on ${fmtWhen(l.encore_of)}` : undefined,
     });
   if (live) out.push({ text: `Live${l.changed.includes("is_new") ? ", New" : ""}`, tone: "ok" });
   if (live && l.changed.includes("previously_shown")) out.push({ text: "Repeat flag removed", tone: "muted" });
