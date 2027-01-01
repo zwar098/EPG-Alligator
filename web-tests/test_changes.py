@@ -198,8 +198,7 @@ def test_a_source_that_goes_down(app, page):
     expect(page.locator(".source-problem")).to_contain_text("HTTP 503")
     page.reload()  # the count is looked at every half minute
     expect(page.locator(".nav-count")).to_have_text("1")
-    row.get_by_role("button", name="More for Source B").click()
-    page.get_by_role("menuitem", name="Delete").click()
+    row.get_by_role("button", name="Delete").click()
     page.get_by_role("dialog").get_by_role("button", name="Delete", exact=False).last.click()
     expect(row).to_have_count(0)
     assert [s["name"] for s in app.call("GET", "/sources")] == ["Source A", "Source C"]

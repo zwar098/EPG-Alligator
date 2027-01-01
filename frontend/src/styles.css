@@ -430,13 +430,16 @@ textarea { resize: vertical; }
 h4.divider { margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
 
 /* Sources: a row for each, and a line under one with a problem */
-.sources-table { min-width: 860px; }
+.sources-table { min-width: 900px; }
 .sources-table td { vertical-align: middle; white-space: nowrap; }
 .sources-table .source-name { width: 100%; max-width: 0; } /* takes the room left over, and cuts a long address short */
 .name-btn { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .name-btn:hover { color: var(--accent); }
 .source-address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.linked-mark { margin-right: 5px; color: var(--accent); }
+.linked-mark { margin: -5px 0 -5px -6px; padding: 4px 6px; background: none; border: 0; border-radius: 5px; color: var(--accent); cursor: pointer; } /* easier to hit than the icon alone */
+.linked-mark:hover, .linked-mark[aria-expanded="true"] { background: var(--line); }
+.linked-box { width: 300px; gap: 8px; padding: 12px; white-space: normal; color: var(--text); font-size: 13px; }
+.linked-box .btn { align-self: flex-start; }
 .linked-mark svg { vertical-align: -1.5px; }
 .sources-table select { min-width: 104px; padding: 3px 6px; }
 .schedule-typed { gap: 6px; }
@@ -447,8 +450,8 @@ h4.divider { margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--lin
 .sources-table .source-problem td { padding-top: 0; white-space: normal; }
 .source-problem .stack { gap: 4px; }
 .source-problem .break { overflow-wrap: anywhere; }
-@media (max-width: 1350px) { .sources-table td, .sources-table th { padding-left: 8px; padding-right: 8px; } }
-@media (max-width: 1300px) { /* a card for each source */
+@media (max-width: 1400px) { .sources-table td, .sources-table th { padding-left: 8px; padding-right: 8px; } }
+@media (max-width: 1340px) { /* a card for each source */
   .sources-table { min-width: 0; }
   .sources-table thead { display: none; }
   .sources-table, .sources-table tbody { display: block; }
@@ -465,9 +468,9 @@ h4.divider { margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--lin
   .sources-table .source-problem td:first-child { display: none; }
   .sources-table .empty { text-align: center; }
 }
-@media (min-width: 761px) and (max-width: 1300px) { /* with its details side by side, under the name and buttons */
+@media (min-width: 761px) and (max-width: 1340px) { /* with its details side by side, under the name and buttons */
   .sources-table tr:not(.source-problem):has(.sort-cell) { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-  .sources-table .source-name { flex: 1 1 100%; min-width: 0; padding-right: 290px; }
+  .sources-table .source-name { flex: 1 1 100%; min-width: 0; padding-right: 320px; }
   .sources-table td[data-label] { display: block; flex: 0 0 112px; } /* the same widths in each, so they line up */
   .sources-table td[data-label="Used by"] { flex-basis: 168px; }
   .sources-table td[data-label="Status"] { flex-basis: 128px; }

@@ -1,11 +1,11 @@
-import { Fragment, useState } from "react";
+import { Fragment, MouseEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, Settings, Source } from "../api";
 import DispatcharrImport from "../components/DispatcharrImport";
 import Outage, { span } from "../components/Outage";
 import SourceForm from "../components/SourceForm";
 import { SortHandle, moved, useSortable } from "../components/Sortable";
-import { DirtyDot, DotsMenu, ErrorNote, MenuItem, Modal, PageHeader, SaveBar, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, plural, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { DirtyDot, ErrorNote, Modal, PageHeader, SaveBar, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, plural, timeAgo, useAction, useApi, useLeaveWarning, useMenu } from "../components/ui";
 
 const MOST_AT_ONCE = 10; // as the server (scheduler.PARALLEL_DOWNLOADS_LIMIT)
 
@@ -101,13 +101,29 @@ function Problem({ source: s, act, onChanged }: { source: Source; act: Act; onCh
   );
 }
 
-function LinkedMark({ name }: { name?: string }) {
-  const says = `Linked to ${name ? `“${name}” in ` : ""}Dispatcharr: if its URL changes there, you're told here`;
+/** The link icon of a source that came from Dispatcharr. It opens a box that says what that means, with Unlink. */
+function LinkedMark({ name, onUnlink }: { name?: string; onUnlink: () => void }) {
+  const { at, setAt, wrap } = useMenu();
+  const toggle = (e: MouseEvent<HTMLButtonElement>) => {
+    if (at) return setAt(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - 308));
+    setAt(r.bottom + 170 <= window.innerHeight ? { top: r.bottom + 4, left } : { bottom: window.innerHeight - r.top + 4, left });
+  };
   return (
-    <span className="linked-mark" title={says}>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" role="img" aria-label={says}>
-        <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
-      </svg>
+    <span ref={wrap}>
+      <button type="button" className="linked-mark" onClick={toggle} title="Linked to Dispatcharr" aria-label="Linked to Dispatcharr" aria-haspopup="dialog" aria-expanded={!!at}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+          <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+        </svg>
+      </button>
+      {at && (
+        <div className="menu linked-box no-drag" role="dialog" aria-label="Linked to Dispatcharr" style={at}>
+          <strong>Linked to {name ? `“${name}” in ` : ""}Dispatcharr</strong>
+          <span className="muted small">If its address changes there, you're told here. Once unlinked, it isn't linked again by itself.</span>
+          <button type="button" className="btn small" onClick={() => (setAt(null), onUnlink())}>Unlink</button>
+        </div>
+      )}
     </span>
   );
 }
@@ -148,10 +164,6 @@ export default function Sources() {
   useLeaveWarning(dirty, "source");
 
   const act = (fn: () => Promise<unknown>) => action.run(async () => (await fn(), sources.reload()));
-  const choices = (s: Source): MenuItem[] => [
-    ...(s.dispatcharr?.linked ? [{ label: "Unlink from Dispatcharr", onClick: () => act(() => api.post(`/api/sources/${s.id}/dispatcharr/unlink`)) }] : []),
-    { label: "Delete", onClick: () => setConfirmDelete(s) },
-  ];
   const sortable = useSortable(list.length, (from, to) => setOrder(moved(list.map((s) => s.id), from, to)));
   const submit = () =>
     save.run(async () => {
@@ -212,7 +224,7 @@ export default function Sources() {
           <thead>
             <tr>
               <th style={{ width: 36 }} aria-label="Order" />
-              <th className="switch-cell">On</th>
+              <th className="switch-cell">Active</th>
               <th>Source</th>
               <th>Used by</th>
               <th>Status</th>
@@ -232,15 +244,15 @@ export default function Sources() {
                       <SortHandle {...sortable.handle(i, s.name)} />
                     </td>
                     <td className="switch-cell">
-                      <label className="toggle" title={isOn(s) ? "On. Click to leave it out of the guide and stop checking it." : "Off: not checked, and not used in the guide. Click to turn it on."}>
-                        <input type="checkbox" role="switch" checked={isOn(s)} aria-label={`${s.name} on`} onChange={(e) => setSwitched({ ...switched, [s.id]: e.target.checked })} />
+                      <label className="toggle" title={isOn(s) ? "Active. Click to leave it out of the guide and stop checking it." : "Not active: not checked, and not used in the guide. Click to use it."}>
+                        <input type="checkbox" role="switch" checked={isOn(s)} aria-label={`${s.name} active`} onChange={(e) => setSwitched({ ...switched, [s.id]: e.target.checked })} />
                         <span className="toggle-track" aria-hidden />
                       </label>
                     </td>
                     <td className="source-name">
                       <button type="button" className="name-btn" onClick={() => setEditing(s)} title="Edit this source">{s.name}{isOn(s) !== s.enabled && <DirtyDot />}</button>
                       <div className="muted small source-address" title={s.location}>
-                        {s.dispatcharr?.linked && <LinkedMark name={s.dispatcharr.dispatcharr_name} />}
+                        {s.dispatcharr?.linked && <LinkedMark name={s.dispatcharr.dispatcharr_name} onUnlink={() => act(() => api.post(`/api/sources/${s.id}/dispatcharr/unlink`))} />}
                         {s.location.replace(/^https?:\/\//i, "")}
                       </div>
                     </td>
@@ -269,7 +281,7 @@ export default function Sources() {
                           items={[{ label: "Force full refresh", hint: "Download the whole file and read it, changed or not",
                             onClick: () => act(() => api.post(`/api/sources/${s.id}/refresh?force=true`)) }]} />
                         <button className="btn small" onClick={() => setEditing(s)}>Edit</button>
-                        <DotsMenu label={`More for ${s.name}`} items={choices(s)} />
+                        <button className="btn small danger" onClick={() => setConfirmDelete(s)}>Delete</button>
                       </div>
                     </td>
                   </tr>
@@ -301,7 +313,7 @@ export default function Sources() {
       )}
       <SaveBar
         dirty={dirty}
-        where={[unsaved && "the source order", toggled.length > 0 && "which sources are on", rescheduled.length > 0 && "how often sources are checked", atOnceEdited && "downloads at once"].filter(Boolean)}
+        where={[unsaved && "the source order", toggled.length > 0 && "which sources are active", rescheduled.length > 0 && "how often sources are checked", atOnceEdited && "downloads at once"].filter(Boolean)}
         note={(unsaved || toggled.length > 0) && "Saving rebuilds the guide."}
         problem={!atOnceOk && `Sources to download at once must be a whole number from 1 to ${MOST_AT_ONCE}.`}
         save={save}

@@ -424,7 +424,7 @@ export type MenuItem = { label: string; hint?: string; onClick: () => void };
 type MenuAt = { top?: number; bottom?: number; left?: number; right?: number };
 
 /** Where an open menu is (null: closed). A click elsewhere, Escape, scrolling and resizing close it. */
-function useMenu() {
+export function useMenu() {
   const [at, setAt] = useState<MenuAt | null>(null);
   const wrap = useRef<HTMLSpanElement>(null);
   useEffect(() => {
