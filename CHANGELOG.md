@@ -11,8 +11,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - How often a source is checked is set right on the Sources page, where it's next to when the next check is, instead of in the
   source's advanced options. Changing it no longer rebuilds the guide.
 - The window for adding or editing a source shows all its options, without "Show advanced options".
-- The Sources page is easier to read: two lines for each source, problems on a line of their own, and Edit, Force full refresh,
-  Unlink and Delete in a ⋯ menu. On a phone, each source is a card with everything in sight.
+- The Sources page is easier to read: two lines for each source, problems on a line of their own, and Unlink and Delete in a ⋯
+  menu. On a phone, each source is a card with everything in sight.
+- The Sources page says how many of the guide's channels use each source, and for how many it's a backup. Click the number to see
+  them. Sources are turned on and off there too, with a switch in the row instead of in the Edit window.
 - On the ESPN page, a game's airing cards are as wide as the widest needs, and when one has another title, all show theirs.
 
 ## [0.11.1] - 2027-01-01

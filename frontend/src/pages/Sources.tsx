@@ -1,10 +1,11 @@
 import { Fragment, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, Settings, Source } from "../api";
 import DispatcharrImport from "../components/DispatcharrImport";
 import Outage, { span } from "../components/Outage";
 import SourceForm from "../components/SourceForm";
 import { SortHandle, moved, useSortable } from "../components/Sortable";
-import { DotsMenu, ErrorNote, MenuItem, Modal, PageHeader, SaveBar, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, plural, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { DirtyDot, DotsMenu, ErrorNote, MenuItem, Modal, PageHeader, SaveBar, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, plural, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
 
 const MOST_AT_ONCE = 10; // as the server (scheduler.PARALLEL_DOWNLOADS_LIMIT)
 
@@ -32,7 +33,7 @@ function Schedule({ label, saved, value, onChange }: { label: string; saved: num
   }
   const finish = () => {
     const n = Number(typed);
-    if (typed.trim() && n > 0) onChange(Math.min(336, Math.max(0.25, n))); // as the server (sources.ScheduleBody)
+    if (typed.trim() && n > 0) onChange(Math.min(336, Math.max(0.25, n))); // as the server (sources.RowsBody)
     setTyped(null);
   };
   return (
@@ -51,6 +52,23 @@ function nextCheck(s: Source): string {
   if (!s.next_check_at) return "";
   const left = s.next_check_at - Date.now() / 1000;
   return left < 30 ? "due now" : `${s.next_check_at === s.retry_at ? "retry" : "next"} in ${span(left)}`;
+}
+
+/** How many of the guide's channels use a source, linked to them, and how many it has. */
+function UsedBy({ source: s }: { source: Source }) {
+  const { first, backup } = s.used_by ?? { first: 0, backup: 0 };
+  const to = `/channels?show=selected&source=${s.id}`;
+  return (
+    <div>
+      {first + backup === 0 ? <span className="muted">Not used</span> : (
+        <Link to={to} title="Show these channels. First choice: it's the first source in their list that's on. Backup: it fills in for one above it.">
+          {first ? plural(first, "channel") : `Backup for ${backup.toLocaleString()}`}
+        </Link>
+      )}
+      {first > 0 && backup > 0 && <span className="muted">, backup for {backup.toLocaleString()}</span>}
+      <div className="muted small">of {s.channel_count.toLocaleString()} in the source</div>
+    </div>
+  );
 }
 
 const hasProblem = (s: Source) => (s.status === "error" && !!s.last_error) || (s.enabled && !!s.failing_since) || !!s.dispatcharr?.notice;
@@ -109,6 +127,7 @@ export default function Sources() {
   const [atOnce, setAtOnce] = useState<string | null>(null);
   // How often each source is checked, as chosen and not saved yet: hours by source.
   const [hours, setHours] = useState<Record<number, number>>({});
+  const [switched, setSwitched] = useState<Record<number, boolean>>({}); // and turned on or off
   const save = useAction();
   const [done, setDone] = useState<string | null>(null);
   const loaded = sources.data ?? [];
@@ -123,14 +142,13 @@ export default function Sources() {
   const atOnceOk = !atOnceEdited || (atOnce.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= MOST_AT_ONCE);
   const hoursOf = (s: Source) => hours[s.id] ?? s.refresh_hours;
   const rescheduled = list.filter((s) => hoursOf(s) !== s.refresh_hours);
-  const dirty = unsaved || atOnceEdited || rescheduled.length > 0;
+  const isOn = (s: Source) => switched[s.id] ?? s.enabled;
+  const toggled = list.filter((s) => isOn(s) !== s.enabled);
+  const dirty = unsaved || atOnceEdited || rescheduled.length > 0 || toggled.length > 0;
   useLeaveWarning(dirty, "source");
 
   const act = (fn: () => Promise<unknown>) => action.run(async () => (await fn(), sources.reload()));
   const choices = (s: Source): MenuItem[] => [
-    { label: "Edit", onClick: () => setEditing(s) },
-    ...(s.status === "fetching" ? [] : [{ label: "Force full refresh", hint: "Download the whole file and read it, changed or not",
-      onClick: () => act(() => api.post(`/api/sources/${s.id}/refresh?force=true`)) }]),
     ...(s.dispatcharr?.linked ? [{ label: "Unlink from Dispatcharr", onClick: () => act(() => api.post(`/api/sources/${s.id}/dispatcharr/unlink`)) }] : []),
     { label: "Delete", onClick: () => setConfirmDelete(s) },
   ];
@@ -142,10 +160,15 @@ export default function Sources() {
         settings.setData(await api.put<Settings>("/api/settings", { max_parallel_downloads: n }));
         setAtOnce(null);
       }
-      if (rescheduled.length) {
-        await api.put("/api/sources/schedules", { hours: Object.fromEntries(rescheduled.map((s) => [s.id, hoursOf(s)])) });
+      if (rescheduled.length || toggled.length) {
+        const r = await api.put<{ rebuilding: boolean }>("/api/sources/rows", {
+          hours: Object.fromEntries(rescheduled.map((s) => [s.id, hoursOf(s)])),
+          enabled: Object.fromEntries(toggled.map((s) => [s.id, isOn(s)])),
+        });
         await sources.reload();
         setHours({});
+        setSwitched({});
+        if (r.rebuilding) said = "Saved. The guide is rebuilding.";
       }
       if (unsaved) {
         const r = await api.post<{ reordered: number }>("/api/sources/reorder", { ids: list.map((s) => s.id) });
@@ -189,7 +212,9 @@ export default function Sources() {
           <thead>
             <tr>
               <th style={{ width: 36 }} aria-label="Order" />
+              <th className="switch-cell">On</th>
               <th>Source</th>
+              <th>Used by</th>
               <th>Status</th>
               <th>Guide until</th>
               <th>Checked</th>
@@ -202,23 +227,27 @@ export default function Sources() {
               const problem = hasProblem(s);
               return (
                 <Fragment key={s.id}>
-                  <tr {...sortable.row(i, problem ? "has-problem" : "")}>
+                  <tr {...sortable.row(i, `${problem ? "has-problem" : ""}${isOn(s) ? "" : " off"}`)}>
                     <td className="sort-cell">
                       <SortHandle {...sortable.handle(i, s.name)} />
                     </td>
+                    <td className="switch-cell">
+                      <label className="toggle" title={isOn(s) ? "On. Click to leave it out of the guide and stop checking it." : "Off: not checked, and not used in the guide. Click to turn it on."}>
+                        <input type="checkbox" role="switch" checked={isOn(s)} aria-label={`${s.name} on`} onChange={(e) => setSwitched({ ...switched, [s.id]: e.target.checked })} />
+                        <span className="toggle-track" aria-hidden />
+                      </label>
+                    </td>
                     <td className="source-name">
-                      <button type="button" className="name-btn" onClick={() => setEditing(s)} title="Edit this source">{s.name}</button>
+                      <button type="button" className="name-btn" onClick={() => setEditing(s)} title="Edit this source">{s.name}{isOn(s) !== s.enabled && <DirtyDot />}</button>
                       <div className="muted small source-address" title={s.location}>
                         {s.dispatcharr?.linked && <LinkedMark name={s.dispatcharr.dispatcharr_name} />}
                         {s.location.replace(/^https?:\/\//i, "")}
                       </div>
                     </td>
+                    <td data-label="Used by"><UsedBy source={s} /></td>
                     <td data-label="Status"><SourceStatus status={s.status} stale={s.stale} enabled={s.enabled} /></td>
                     <td data-label="Guide until" title={s.data_end ? fmtDateTime(s.data_end) : undefined}>
-                      <div>
-                        {s.data_end ? fmtShortDate(s.data_end) : <span className="muted">—</span>}
-                        <div className="muted small">{plural(s.channel_count, "channel")}</div>
-                      </div>
+                      {s.data_end ? fmtShortDate(s.data_end) : <span className="muted">—</span>}
                     </td>
                     <td data-label="Checked">
                       <div>
@@ -235,15 +264,19 @@ export default function Sources() {
                     </td>
                     <td className="source-actions">
                       <div className="row">
-                        <button className="btn small" disabled={s.status === "fetching"} onClick={() => act(() => api.post(`/api/sources/${s.id}/refresh`))}>Refresh</button>
+                        <SplitButton small label="Refresh" disabled={s.status === "fetching"}
+                          onClick={() => act(() => api.post(`/api/sources/${s.id}/refresh`))}
+                          items={[{ label: "Force full refresh", hint: "Download the whole file and read it, changed or not",
+                            onClick: () => act(() => api.post(`/api/sources/${s.id}/refresh?force=true`)) }]} />
+                        <button className="btn small" onClick={() => setEditing(s)}>Edit</button>
                         <DotsMenu label={`More for ${s.name}`} items={choices(s)} />
                       </div>
                     </td>
                   </tr>
                   {problem && (
                     <tr {...sortable.row(i, "source-problem")}>
-                      <td />
-                      <td colSpan={6}><Problem source={s} act={act} onChanged={sources.reload} /></td>
+                      <td colSpan={2} />
+                      <td colSpan={7}><Problem source={s} act={act} onChanged={sources.reload} /></td>
                     </tr>
                   )}
                 </Fragment>
@@ -251,7 +284,7 @@ export default function Sources() {
             })}
             {!list.length && !sources.loading && (
               <tr>
-                <td colSpan={7} className="empty">No sources yet.</td>
+                <td colSpan={9} className="empty">No sources yet.</td>
               </tr>
             )}
           </tbody>
@@ -268,14 +301,14 @@ export default function Sources() {
       )}
       <SaveBar
         dirty={dirty}
-        where={[unsaved && "the source order", rescheduled.length > 0 && "how often sources are checked", atOnceEdited && "downloads at once"].filter(Boolean)}
-        note={unsaved && "Saving rebuilds the guide."}
+        where={[unsaved && "the source order", toggled.length > 0 && "which sources are on", rescheduled.length > 0 && "how often sources are checked", atOnceEdited && "downloads at once"].filter(Boolean)}
+        note={(unsaved || toggled.length > 0) && "Saving rebuilds the guide."}
         problem={!atOnceOk && `Sources to download at once must be a whole number from 1 to ${MOST_AT_ONCE}.`}
         save={save}
         done={done}
         onDone={() => setDone(null)}
         onSave={submit}
-        onDiscard={() => { setOrder(null); setHours({}); setAtOnce(null); }}
+        onDiscard={() => { setOrder(null); setHours({}); setSwitched({}); setAtOnce(null); }}
       />
 
       {editing && (

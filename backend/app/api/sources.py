@@ -16,7 +16,7 @@ from ..automap import _same_url, follow_source_order, search_source_channels
 from ..db import get_session
 from ..dispatcharr import sources as dispatcharr_sources
 from ..dispatcharr.client import DispatcharrClient, DispatcharrError
-from ..models import Source
+from ..models import ChannelMapping, OutputChannel, Source
 from ..sources.ingest import cached_path, is_stale
 
 router = APIRouter(prefix="/api/sources", dependencies=[Depends(auth.require_user)])
@@ -52,6 +52,25 @@ def _out(src: Source, snap: dict | None = None) -> dict:
     }
 
 
+def _used_by(s: Session, enabled: set[int]) -> dict[int, dict]:
+    """How many channels in the guide have each source first in their list, or lower as a backup. Ones
+    that are turned off don't count as being ahead; for one of those, it's as if it were on."""
+    lists: dict[int, list[int]] = {}
+    for channel_id, source_id in s.execute(
+            select(ChannelMapping.channel_id, ChannelMapping.source_id).join(OutputChannel)
+            .where(OutputChannel.selected.is_(True), OutputChannel.present.is_(True), OutputChannel.ignored.is_(None))
+            .order_by(ChannelMapping.channel_id, ChannelMapping.rank, ChannelMapping.id)):
+        ids = lists.setdefault(channel_id, [])
+        if source_id not in ids:
+            ids.append(source_id)
+    out: dict[int, dict] = {}
+    for ids in lists.values():
+        for i, source_id in enumerate(ids):
+            count = out.setdefault(source_id, {"first": 0, "backup": 0})
+            count["backup" if enabled.intersection(ids[:i]) else "first"] += 1
+    return out
+
+
 def _next_check(src: Source) -> float | None:
     """When it's checked next: its schedule, or a failure's early retry if that's sooner."""
     times = [t for job in ("source", "retry-source") if (t := scheduler.next_run_at(f"{job}-{src.id}"))]
@@ -78,7 +97,9 @@ def _check_same_address(s: Session, body: SourceBody, source_id: int | None = No
 @router.get("")
 def list_sources(s: Session = Depends(get_session)):
     snap = dispatcharr_sources.snapshot(s)
-    return [_out(src, snap) for src in s.scalars(select(Source).order_by(Source.priority, Source.id))]
+    sources = s.scalars(select(Source).order_by(Source.priority, Source.id)).all()
+    used = _used_by(s, {src.id for src in sources if src.enabled})
+    return [{**_out(src, snap), "used_by": used.get(src.id, {"first": 0, "backup": 0})} for src in sources]
 
 
 @router.get("/problems")
@@ -228,20 +249,26 @@ def create_source(body: SourceBody, s: Session = Depends(get_session)):
     return _out(src)
 
 
-class ScheduleBody(BaseModel):
-    hours: dict[int, Annotated[float, Field(ge=0.25, le=24 * 14)]]
+class RowsBody(BaseModel):
+    """What's set in the Sources page's rows, by source id: how often it's checked, and whether it's on."""
+    hours: dict[int, Annotated[float, Field(ge=0.25, le=24 * 14)]] = {}
+    enabled: dict[int, bool] = {}
 
 
-@router.put("/schedules")
-def set_schedules(body: ScheduleBody, s: Session = Depends(get_session)):
-    """How often sources are checked. The guide isn't rebuilt: what's in it stays the same."""
-    found = {src.id: src for src in s.scalars(select(Source).where(Source.id.in_(body.hours)))}
-    for source_id, hours in body.hours.items():
-        if source_id in found:  # not one deleted meanwhile
-            found[source_id].refresh_hours = hours
+@router.put("/rows")
+def save_rows(body: RowsBody, s: Session = Depends(get_session)):
+    """The guide is rebuilt only if a source was turned on or off: when it's checked doesn't change it."""
+    switched = False
+    for src in s.scalars(select(Source).where(Source.id.in_({*body.hours, *body.enabled}))):
+        src.refresh_hours = body.hours.get(src.id, src.refresh_hours)
+        on = body.enabled.get(src.id, src.enabled)
+        switched |= on != src.enabled
+        src.enabled = on
     s.commit()
     scheduler.reschedule()
-    return {"ok": True}
+    if switched:
+        scheduler.request_build()
+    return {"rebuilding": switched}
 
 
 @router.put("/{source_id}")

@@ -145,6 +145,22 @@ def test_leaving_with_unsaved_changes_asks_first(app, page):
     assert len(asked) == 1
 
 
+def test_turning_a_source_off(app, page):
+    page.goto("/sources")
+    row = page.get_by_role("row", name="Reorder Source A")
+    switch = row.get_by_role("switch")
+    expect(switch).to_be_checked()
+    used = row.get_by_role("link")
+    expect(used).to_contain_text("channel")
+    row.locator(".toggle").click()
+    page.get_by_role("button", name=SAVE).click()
+    expect(row).to_contain_text("Disabled")
+    assert [s["name"] for s in app.call("GET", "/sources") if not s["enabled"]] == ["Source A"]
+    count = sum(next(s for s in app.call("GET", "/sources") if s["name"] == "Source A")["used_by"].values())
+    used.click()
+    expect(page.locator(".split tbody .row-name")).to_have_count(count)
+
+
 def test_how_often_a_source_is_checked(app, page):
     page.goto("/sources")
     row = page.get_by_role("row", name="Reorder Source B")

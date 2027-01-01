@@ -495,7 +495,8 @@ export function SplitButton({ label, onClick, items, disabled, small, primary }:
     const r = e.currentTarget.getBoundingClientRect();
     const start = wrap.current?.getBoundingClientRect().left ?? r.left;
     // Under the button, from its left edge; near the window's right edge, ending at the ▾ instead.
-    setAt(start + 330 <= window.innerWidth ? { top: r.bottom + 4, left: start } : { top: r.bottom + 4, right: window.innerWidth - r.right });
+    // On a phone there may be room for neither.
+    setAt({ top: r.bottom + 4, ...(start + 330 <= window.innerWidth ? { left: start } : r.right >= 330 ? { right: window.innerWidth - r.right } : { left: Math.max(8, window.innerWidth - 328) }) });
   };
   return (
     <span className="split-btn" ref={wrap}>

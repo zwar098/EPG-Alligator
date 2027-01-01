@@ -208,6 +208,8 @@ export type Source = {
   retry_at: number | null; // next early retry after a failure
   next_check_at: number | null; // by its schedule, or that retry if sooner
   acknowledged: boolean; // the user acknowledged the outage: no reminders
+  /** Channels in the guide with it first in their list, and with it lower (only from the list of sources). */
+  used_by?: { first: number; backup: number };
   // Set when the source is linked to a Dispatcharr EPG source.
   dispatcharr: { linked: boolean; notice: null | "url_changed" | "gone"; new_url?: string; dispatcharr_name?: string } | null;
 };

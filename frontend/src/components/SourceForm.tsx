@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { api, ApiError, Source } from "../api";
-import { ErrorNote, Field, NumberInput, Toggle, useAction } from "./ui";
+import { ErrorNote, Field, NumberInput, useAction } from "./ui";
 
 type Draft = Pick<Source, "name" | "kind" | "location" | "enabled" | "refresh_hours" | "stale_after_hours" | "time_offset_minutes"> & {
   user_agent: string;
@@ -88,7 +88,6 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
           </div>
         </Field>
       )}
-      <Toggle checked={d.enabled} onChange={(v) => set("enabled", v)} label="Enabled" />
       <div className="grid-2">
         <Field label="Consider outdated after (hours)" hint="Data older than this is only used when no up-to-date source has the channel.">
           <NumberInput min={1} max={1440} value={d.stale_after_hours} onChange={(v) => set("stale_after_hours", v)} />
