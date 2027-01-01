@@ -1470,8 +1470,16 @@ back to the version before; the last 3 are kept. It's the older version's own ta
 without only the finished guide's listings, which the first build makes again. The sources' listings are in it: an older
 version doesn't read a source's saved file again until the source answers, so a source that's down would lose its
 listings. No copy is kept that leaves under 100 MB free; the app starts without one and the Dashboard says so. The changes
-themselves (`db._bring_up_to_date`) are one transaction. `tests/test_updates.py` updates databases made by real old
+themselves (`db._bring_up_to_date`) are one transaction. The
+copies can't be downloaded in the app, and can be deleted there (`DELETE /api/backup/files/{name}`, only for these). `updates.delete_old`
+deletes those older than `update_copy_days` (30; 0 never), every 6 hours, once a build that began after the newest copy was made
+went well. `tests/test_updates.py` updates databases made by real old
 releases (`tests/old_setups`, made with `make.py`); add one when a release changes how something is stored.
+
+**Who can read the passwords**: they're in the database as they are, since the app has to start by itself and a key would lie
+beside them. `config.private` makes the database (its WAL files too) 0600, and the backups folder 0700, at each start and when a
+file is made. Windows folders and some network drives can't do that, which is ignored. `GET /api/backup/export?secrets=true` is
+refused (403) while no login is on.
 
 **The user it runs as** (`backend/app/start.py`, the image's command): root only changes the owner of what's in the data
 folder (what has the right one is left alone), checks as the new user that it can write there, drops to PUID:PGID and becomes

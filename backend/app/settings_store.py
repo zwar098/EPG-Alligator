@@ -79,6 +79,7 @@ DEFAULTS: dict[str, Any] = {
     "backup_day": "daily",  # daily, or the day of a weekly one: sun … sat
     "backup_time": "03:00",
     "backup_keep": 7,
+    "update_copy_days": 30,  # database copies from before updates are deleted after this; 0: never
     "logo_stations": False,  # local stations' own logos ahead of their network's (stationlogos.py)
     "logo_background": "dark",  # the player's guide the logos are for: dark | light
     "dispatcharr_epg_source_name": "EPG Alligator",

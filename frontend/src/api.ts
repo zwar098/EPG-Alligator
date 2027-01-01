@@ -126,6 +126,7 @@ export type Settings = {
   backup_day: string; // "daily", or the day of a weekly one: "sun" … "sat"
   backup_time: string; // "03:00"
   backup_keep: number;
+  update_copy_days: number; // 0: never deleted
   logo_background: LogoBackground;
   max_parallel_downloads: number;
   merge_mode: "priority" | "majority";

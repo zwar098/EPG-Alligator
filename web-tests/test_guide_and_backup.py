@@ -4,6 +4,8 @@ import re
 
 from playwright.sync_api import expect
 
+from stack import docker
+
 
 def test_find_a_listing_and_fix_it(app, page):
     page.goto("/guide")
@@ -76,6 +78,34 @@ def test_the_backup_schedule(app, page):
     section.get_by_text("Back up the setup automatically").click()
     save()
     expect(section.get_by_role("cell", name="Automatic", exact=True)).to_be_visible()  # the missed one
+
+
+def test_deleting_a_copy_from_before_an_update(app, page):
+    name = "before-9.9.9-2026-12-30.db"
+    docker("exec", "-u", "1000", app.id, "python", "-c", "import os, sqlite3; os.makedirs('/config/backups', exist_ok=True); "
+           f"sqlite3.connect('/config/epg-alligator.db').execute(\"VACUUM INTO '/config/backups/{name}'\")")
+    page.goto("/settings#backup")
+    section, bar = page.locator("#backup"), page.locator(".save-bar")
+    row = section.get_by_role("row").filter(has_text="9.9.9")
+    expect(row).to_contain_text("Kept until")
+    expect(row.get_by_text("Download")).to_have_count(0)
+    section.get_by_label("Delete them automatically").select_option("Never")
+    bar.get_by_role("button", name="Save").click()
+    expect(row).not_to_contain_text("Kept until")
+    assert app.call("GET", "/settings")["update_copy_days"] == 0
+    row.get_by_role("button", name="Delete…").click()
+    page.get_by_role("button", name="Cancel").click()
+    expect(row).to_be_visible()
+    row.get_by_role("button", name="Delete…").click()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    expect(row).to_have_count(0)
+    assert name not in docker("exec", app.id, "ls", "/config/backups")
+
+
+def test_passwords_cant_be_exported_without_a_login(app, page):
+    page.goto("/settings#backup")
+    expect(page.get_by_label("Include passwords and keys")).to_be_disabled()
+    expect(page.locator("#backup")).to_contain_text("turn on a login")
 
 
 def test_export_change_and_restore(app, page, tmp_path):

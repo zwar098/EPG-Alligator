@@ -21,7 +21,7 @@ const sectionOf = (key: string) =>
   : /^logo_/.test(key) ? "logos"
   : /^tmdb_/.test(key) ? "tmdb"
   : /^(alert_|notify_)/.test(key) ? "notifications"
-  : /^(auto_backup|backup_)/.test(key) ? "backup"
+  : /^(auto_backup|backup_|update_copy_)/.test(key) ? "backup"
   : "merging";
 const REBUILDS = /^(logo_|public_base_url)/; // as the server (system.put_settings)
 

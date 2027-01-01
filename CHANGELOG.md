@@ -11,9 +11,16 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 - A schedule for the automatic backups, in Settings › Backup: every day or once a week, the time, and how many to keep (1 to
   30). One missed while the computer was off is made once it's back. You can also turn them off. The backup before every
   import and the database copy before every update are always made. A long list of backups scrolls.
+- The database copies from before updates, which hold your passwords and keys, can be deleted in Settings › Backup. They're also
+  deleted automatically after 30 days, once the new version has made a guide. You can choose 7, 14, 30 or 90 days, or never.
 
 ### Changed
 
+- Exporting your setup with its passwords and keys needs a login to be turned on. Without one, anyone who could open the app
+  could download them.
+- The copies from before updates can't be downloaded in the app anymore. Going back uses the file in `config/backups`.
+- The database and the backups folder can only be read by the user the app runs as, where the drive allows it. A backup tool
+  that runs as another user may need to run as that one, or as root.
 - Automatic backups are made at 3:00 AM in your time zone, unless you choose another time. Before, they were made at no set
   time, once a day.
 

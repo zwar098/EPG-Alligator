@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Settings, api } from "../api";
-import { ErrorNote, Field, NumberInput, Toggle, fmtDateTime, useAction, useApi } from "./ui";
+import { ErrorNote, Field, Modal, NumberInput, Toggle, fmtDateTime, fmtShortDate, useAction, useApi } from "./ui";
 
 export type ImportMode = "replace" | "merge";
 
@@ -51,7 +51,7 @@ export function BackupSection({ s, set, saved, onImported }: { s: Settings; set:
   };
   return (
     <div className="stack-lg">
-      <BackupExport />
+      <BackupExport login={saved.auth_enabled} />
       <div className="stack scroll-to" ref={importPart}>
         <h4>Import</h4>
         <BackupImport loaded={loaded} onLoaded={setLoaded} onImported={() => (files.reload(), onImported())} />
@@ -84,12 +84,14 @@ export function BackupSection({ s, set, saved, onImported }: { s: Settings; set:
           </div>
         )}
       </BackupFiles>
+      <UpdateCopies files={files} s={s} set={set} saved={saved} />
     </div>
   );
 }
 
-function BackupExport() {
-  const [secrets, setSecrets] = useState(false);
+function BackupExport({ login }: { login: boolean }) {
+  const [wanted, setSecrets] = useState(false);
+  const secrets = wanted && login;
   return (
     <div className="stack">
       <h4>Export</h4>
@@ -100,9 +102,15 @@ function BackupExport() {
       <Toggle
         checked={secrets}
         onChange={setSecrets}
+        disabled={!login}
         label="Include passwords and keys"
         hint="The Dispatcharr API key or password, the TMDB key, notification URLs, the login and passwords in sources' addresses. Without them, an import keeps whatever is already set."
       />
+      {!login && (
+        <p className="muted small">
+          To include them, turn on a login in <a href="#login">Settings › Login</a> first. Without one, anyone who can open the app could download them.
+        </p>
+      )}
       {secrets && <div className="note">This file will hold your passwords and keys. Keep it somewhere private.</div>}
       <div className="row end">
         <a className="btn primary" href={`/api/backup/export${secrets ? "?secrets=true" : ""}`} download>
@@ -126,9 +134,7 @@ function BackupFiles({ files, onRestore, on, children }: {
       onRestore({ label: `${f.kind === "auto" ? "Automatic backup" : "Before an import"}, ${fmtDateTime(f.created)}`, data });
     });
   const list = (files.data ?? []).filter((f) => f.kind !== "before-update");
-  const updates = (files.data ?? []).filter((f) => f.kind === "before-update");
   return (
-    <>
     <div className="stack">
       <h4>Automatic backups</h4>
       {children}
@@ -163,37 +169,91 @@ function BackupFiles({ files, onRestore, on, children }: {
         </div>
       )}
     </div>
+  );
+}
+
+const COPY_DAYS = [7, 14, 30, 90];
+
+/** The database copies from before updates: they hold passwords and keys, so they can be deleted, and are after a while. */
+function UpdateCopies({ files, s, set, saved }: {
+  files: ReturnType<typeof useApi<BackupFile[]>>;
+  s: Settings;
+  set: (p: Partial<Settings>) => void;
+  saved: Settings;
+}) {
+  const { busy, error, run } = useAction();
+  const [deleting, setDeleting] = useState<BackupFile | null>(null);
+  const list = (files.data ?? []).filter((f) => f.kind === "before-update");
+  const goneAt = (f: BackupFile) => f.created + saved.update_copy_days * 86400;
+  const close = () => setDeleting(null);
+  return (
     <div className="stack">
       <h4>Copies from before updates</h4>
       <p className="muted small">
         Saved to the same folder the first time a new version starts (the last 3), for going back to the version before. The{" "}
         <a href="https://github.com/zwar098/EPG-Alligator#going-back-to-an-older-version" target="_blank" rel="noreferrer">README</a> has the steps. They hold your
-        passwords and keys, so keep them private. To undo a change to your setup, restore an automatic backup instead.
+        passwords and keys, so delete them once you know the update works. To undo a change to your setup, restore an automatic backup instead.
       </p>
-      {updates.length === 0 ? (
-        <p className="muted small">None yet. The first is saved at the next update.</p>
-      ) : (
-        <table className="table compact">
-          <tbody>
-            {updates.map((f) => (
-              <tr key={f.name}>
-                <td>
-                  {f.version ?? "Earlier version"} → {f.updated_to}
-                </td>
-                <td className="muted">{fmtDateTime(f.created)}</td>
-                <td className="muted small">{(f.size / 1024 / 1024).toFixed(1)} MB</td>
-                <td className="row gap end wrap">
-                  <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
-                    Download
-                  </a>
-                </td>
-              </tr>
+      <div className="grid-3">
+        <Field label="Delete them automatically" hint="Only once the new version has made a guide.">
+          <select value={s.update_copy_days} onChange={(e) => set({ update_copy_days: Number(e.target.value) })}>
+            {COPY_DAYS.map((d) => (
+              <option key={d} value={d}>
+                After {d} days
+              </option>
             ))}
-          </tbody>
-        </table>
+            <option value={0}>Never</option>
+          </select>
+        </Field>
+      </div>
+      {list.length === 0 ? (
+        <p className="muted small">None right now. One is saved at the next update.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table compact">
+            <tbody>
+              {list.map((f) => (
+                <tr key={f.name}>
+                  <td>
+                    {f.version ?? "Earlier version"} → {f.updated_to}
+                  </td>
+                  <td className="muted">
+                    {fmtDateTime(f.created)}
+                    {saved.update_copy_days > 0 && goneAt(f) * 1000 > Date.now() && <div className="small">Kept until {fmtShortDate(goneAt(f))}</div>}
+                  </td>
+                  <td className="muted small">{(f.size / 1024 / 1024).toFixed(1)} MB</td>
+                  <td className="row gap end">
+                    <button className="btn small" onClick={() => setDeleting(f)}>
+                      Delete…
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {deleting && (
+        <Modal title="Delete this copy?" onClose={close}>
+          <p>
+            It's for going back to {deleting.version ?? "the version before"} from {deleting.updated_to}, with your setup as it was then. Once it's deleted, you can't get it back.
+          </p>
+          <ErrorNote error={error} />
+          <div className="row end gap">
+            <button className="btn" onClick={close}>
+              Cancel
+            </button>
+            <button
+              className="btn danger"
+              disabled={busy}
+              onClick={() => run(async () => (await api.del(`/api/backup/files/${encodeURIComponent(deleting.name)}`), files.reload(), close()))}
+            >
+              Delete
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
-    </>
   );
 }
 

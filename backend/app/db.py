@@ -29,6 +29,11 @@ def init_engine(url: str | None = None):
     if url is None:
         _move_old_database()
         updates.copy_before({t.name: {c.name for c in t.columns} for t in Base.metadata.sorted_tables})
+        config.DB_PATH.touch()  # made here to be private from the start; SQLite gives its -wal and -shm the same mode
+        for name in ("", "-wal", "-shm"):
+            config.private(config.DB_PATH.with_name(config.DB_PATH.name + name))
+        for path in config.backups_dir().iterdir():
+            config.private(path)
     url = url or f"sqlite:///{config.DB_PATH}"
     engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30})
 

@@ -3,7 +3,8 @@
 The first time a version starts, before it touches the database, it's copied to
 `/config/backups/before-<version>-<date>.db`. Only the finished guide's listings are left out: the first
 build makes them again. The sources' are in it, for a source that's down when going back. So are
-passwords and keys: going back needs all of it. README.md says how.
+passwords and keys: going back needs all of it. README.md says how. So they aren't kept for ever
+(`delete_old`), and the app doesn't offer them for download.
 
 This runs before SQLAlchemy opens the database, and reads it with sqlite3 only: the tables are the
 older version's, which this version's models may not fit.
@@ -17,11 +18,16 @@ import logging
 import re
 import shutil
 import sqlite3
+import time
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from . import config
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import config, settings_store
+from .models import BuildRun
 
 log = logging.getLogger(__name__)
 
@@ -37,9 +43,7 @@ problem: dict | None = None
 
 
 def folder() -> Path:
-    path = config.DATA_DIR / "backups"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return config.backups_dir()
 
 
 def _open(path: Path) -> sqlite3.Connection:
@@ -86,7 +90,8 @@ def _copy(conn: sqlite3.Connection) -> str:
     name = f"before-{config.header_version(config.APP_VERSION)}-{datetime.now():%Y-%m-%d}.db"
     path = folder() / name
     tmp = path.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
+    for left in folder().glob("before-*.tmp"):  # by a start that was cut short
+        left.unlink(missing_ok=True)
     try:
         with closing(sqlite3.connect(tmp, isolation_level=None)) as out:
             out.execute("PRAGMA journal_mode = OFF")  # a copy that fails is thrown away
@@ -105,6 +110,7 @@ def _copy(conn: sqlite3.Connection) -> str:
                 raise OSError(f"the copy is damaged ({check})")
         if shutil.disk_usage(tmp.parent).free < KEEP_FREE:
             raise OSError(errno.ENOSPC, "too little free space")  # the app needs it more
+        config.private(tmp)
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -115,6 +121,22 @@ def _copy(conn: sqlite3.Connection) -> str:
 
 def _files() -> list[Path]:
     return [p for p in folder().glob("before-*.db") if NAME.match(p.name)]
+
+
+def delete_old(s: Session, now: float | None = None) -> list[str]:
+    """Delete the copies older than the `update_copy_days` setting. Not before this version has made a
+    guide: until then, going back may be needed. Returns the names deleted."""
+    days = settings_store.get(s, "update_copy_days")
+    made = {p: p.stat().st_mtime for p in _files()}
+    if not days or not made:
+        return []
+    updated = max(made.values())
+    if s.scalar(select(BuildRun.id).where(BuildRun.status == "ok", BuildRun.started_at > updated).limit(1)) is None:
+        return []
+    old = [p for p, at in made.items() if at < (now or time.time()) - days * 86400]
+    for path in old:
+        path.unlink(missing_ok=True)
+    return sorted(p.name for p in old)
 
 
 def files() -> list[dict]:

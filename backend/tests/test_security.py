@@ -193,7 +193,7 @@ def test_an_exported_file(client):
         s.add_all([Source(name="A", kind="url", location=ADDRESS), Source(name="B", kind="url", location="http://b/x.xml")])
     data = client.get("/api/backup/export").json()
     assert [x["location"] for x in data["sources"]] == [SHOWN, "http://b/x.xml"]
-    assert "s3cret" in client.get("/api/backup/export", params={"secrets": True}).text
+    assert "s3cret" not in client.get("/api/backup/export", params={"secrets": True}).text  # no login is on
     with db.session_scope() as s:
         assert "s3cret" in json.dumps(backup.export(s))  # the app's own copy
 

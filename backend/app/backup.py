@@ -417,9 +417,7 @@ def apply(s: Session, data: dict[str, Any], mode: str, check_settings=None,
 
 
 def folder() -> Path:
-    path = config.DATA_DIR / "backups"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return config.backups_dir()
 
 
 def save(s: Session, kind: str, now: datetime | None = None) -> str:
@@ -431,6 +429,7 @@ def save(s: Session, kind: str, now: datetime | None = None) -> str:
     path = folder() / name
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(export(s, include_secrets=False), indent=1), encoding="utf-8")
+    config.private(tmp)
     tmp.replace(path)
     keep = settings_store.get(s, "backup_keep") if auto else BEFORE_IMPORT_KEEP
     for old in sorted(folder().glob(f"{kind}-*.json"), key=lambda p: p.stem, reverse=True)[keep:]:

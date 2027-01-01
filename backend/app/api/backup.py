@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import auth, backup, scheduler, settings_store
+from .. import auth, backup, scheduler, settings_store, updates
 from ..db import get_session, session_scope
 from ..dispatcharr.sync import sync_channels
 from ..sources.ingest import cached_path
@@ -23,6 +23,9 @@ router = APIRouter(prefix="/api/backup", dependencies=[Depends(auth.require_user
 
 @router.get("/export")
 def export(secrets: bool = False, s: Session = Depends(get_session)):
+    if secrets and not settings_store.get(s, "auth_enabled"):
+        raise HTTPException(403, "Anyone who can open the app could download your passwords and keys. Turn on a login "
+                                 "in Settings › Login first, or export without them.")
     data = backup.export(s, include_secrets=secrets, hide_in_addresses=not secrets)
     name = backup.file_name("setup-with-secrets" if secrets else "setup")
     return Response(json.dumps(data, indent=1), media_type="application/json",
@@ -108,7 +111,18 @@ def list_files():
 @router.get("/files/{name}")
 def get_file(name: str):
     path = backup.path_of(name)
-    if path is None:
+    if path is None or updates.NAME.match(name):  # those hold passwords and keys
         raise HTTPException(404, "No such backup")
     media_type = "application/json" if path.suffix == ".json" else "application/octet-stream"
     return FileResponse(path, media_type=media_type, filename=name)
+
+
+@router.delete("/files/{name}")
+def delete_file(name: str):
+    """Delete a database copy from before an update. The setup's backups go by how many to keep."""
+    path = backup.path_of(name)
+    if path is None or not updates.NAME.match(name):
+        raise HTTPException(404, "No such copy")
+    path.unlink(missing_ok=True)
+    log.info("Deleted the database copy %s", name)
+    return backup.files()

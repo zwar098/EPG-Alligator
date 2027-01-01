@@ -173,7 +173,9 @@ Click **Save** after making changes on a page. The app then rebuilds the guide b
 
 The first time a new version starts, it saves a copy of the database from before the update in `config/backups`,
 named after the new version and the date, such as `before-0.10.0-2027-01-15.db`. The last 3 are kept. They hold your
-passwords and keys. To go back:
+passwords and keys, so each is deleted after 30 days, once the new version has made a guide. You can change that, or delete
+them yourself, in Settings › Backup. On Linux, only the user the app runs as (see `PUID` below) and root can open them, so you
+may need `sudo` for the steps below. To go back:
 
 1. Stop the app: `docker compose down`.
 2. In the `config` folder, move `epg-alligator.db`, `epg-alligator.db-wal` and `epg-alligator.db-shm` somewhere else.
@@ -243,7 +245,7 @@ A bigger guide also takes longer to build. Channels you don't select don't count
 ### Security
 
 - The app has no login until you turn one on, in the setup wizard or in Settings › Login. Turn it on before you let other
-  people reach the app. The guide file (`/epg.xml`) never needs a login, so Dispatcharr can read it.
+  people reach the app. Exporting your setup with its passwords and keys needs it on. The guide file (`/epg.xml`) never needs a login, so Dispatcharr can read it.
 - Behind a reverse proxy, pass on `X-Forwarded-Proto` (https) and `X-Forwarded-For` (so one device's wrong
   passwords don't make the others wait). nginx refuses uploads over 1 MB unless you raise its limit, for example
   `client_max_body_size 1g;`.

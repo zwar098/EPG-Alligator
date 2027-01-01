@@ -121,6 +121,18 @@ def job_backup() -> None:
         log.exception("Saving the automatic backup failed")
 
 
+def job_old_update_copies() -> None:
+    """Delete the database copies from before updates that are past their time (Settings › Backup)."""
+    from . import updates
+
+    try:
+        with session_scope() as s:
+            for name in updates.delete_old(s):
+                log.info("Deleted the database copy %s: it's past the time set in Settings › Backup", name)
+    except Exception:  # noqa: BLE001 - one that can't be deleted must not stop anything else
+        log.exception("Deleting old database copies failed")
+
+
 def check_logos_soon() -> None:
     """Run the logo checks in a few seconds instead of at the next hour."""
     try:
@@ -551,7 +563,7 @@ def reschedule() -> None:
 
     enabled = {f"retry-source-{sid}" for sid, _, _ in sources}
     for job in scheduler.get_jobs():
-        if job.id.startswith("source-") or job.id in ("build-interval", "dispatcharr-sync", "alerts-check", "backup", "backup-missed",
+        if job.id.startswith("source-") or job.id in ("build-interval", "dispatcharr-sync", "alerts-check", "backup", "backup-missed", "old-update-copies",
                                                      "iptv-logos", "logo-checks"):
             job.remove()
         elif job.id.startswith("retry-source-") and job.id not in enabled:
@@ -568,6 +580,8 @@ def reschedule() -> None:
                           id=f"source-{sid}", next_run_time=first)
 
     scheduler.add_job(job_check_alerts, "interval", minutes=ALERT_CHECK_MINUTES, id="alerts-check")
+    scheduler.add_job(job_old_update_copies, "interval", hours=6, id="old-update-copies",
+                      next_run_time=_now() + timedelta(minutes=5))
     if values.get("auto_backup"):
         hour, minute = values["backup_time"].split(":")
         day = "*" if values["backup_day"] == "daily" else values["backup_day"]

@@ -28,6 +28,7 @@ EDITABLE = set(settings_store.DEFAULTS) - {
     "formats",  # saved through /api/formats, which validates templates
     *rulebook.SETTING_KEYS,  # saved through /api/rules, which rebuilds the guide
 }
+COPY_DAYS = (0, 7, 14, 30, 90)  # update_copy_days: 0 never deletes them
 WRITE_ONLY = {"dispatcharr_api_key", "dispatcharr_password", "notify_urls", "tmdb_api_key"}
 # Alert settings: (lowest, highest, label).
 ALERT_LIMITS = {
@@ -202,6 +203,8 @@ def check_settings(values: dict[str, Any]) -> dict[str, Any]:
     for key in ("auto_backup", "logo_fill_iptv", "logo_newest_gracenote", "logo_prefer_iptv", "logo_stations"):
         if key in values:
             values[key] = bool(values[key])
+    if values.get("update_copy_days", 30) not in COPY_DAYS:
+        raise HTTPException(400, "Copies from before updates are kept for 7, 14, 30 or 90 days, or 0 to keep them")
     if values.get("backup_day", "daily") not in ("daily", *backup.DAYS):
         raise HTTPException(400, "Backups are daily, or weekly on a day from sun to sat")
     if "backup_time" in values and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(values["backup_time"])):

@@ -143,6 +143,7 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
 .toggle-track { flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--line); position: relative; transition: background 0.15s; margin-top: 1px; }
 .toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: white; transition: transform 0.15s; }
+.toggle:has(input:disabled) { opacity: 0.6; cursor: default; }
 .toggle input:checked + .toggle-track { background: var(--accent); }
 .toggle input:checked + .toggle-track::after { transform: translateX(14px); }
 .toggle input:focus-visible + .toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }

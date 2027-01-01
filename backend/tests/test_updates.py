@@ -2,17 +2,20 @@
 
 import gzip
 import logging
+import os
 import re
 import sqlite3
+import time
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import auth, backup, config, db, logos, pipeline, settings_store, updates
-from app.models import OutputChannel
+from app.models import BuildRun, OutputChannel
 
 OLD = sorted((Path(__file__).parent / "old_setups").glob("*.db.gz"))
 VERSIONS = [p.name.removesuffix(".db.gz") for p in OLD]
@@ -225,10 +228,70 @@ def test_a_copy_never_takes_the_last_of_the_space(data, monkeypatch):
     assert copies(data) == [] and updates.problem["error"] == "the disk is nearly full"
 
 
+# ------------------------------------------------------------------ keeping them no longer than needed
+
+DAY = 86400
+
+
+def test_old_copies_go_once_the_new_version_has_made_a_guide(data):
+    put("0.9.0", config.DB_PATH)
+    db.init_engine()
+    now = time.time()
+    for age, version in ((40, "98.0.0"), (31, "98.1.0"), (29, "99.0.0")):
+        path = data / "backups" / f"before-{version}-2027-01-01.db"
+        path.write_bytes(b"x")
+        os.utime(path, (now - age * DAY,) * 2)
+    for real in (data / "backups").glob(f"before-99.0.0-{datetime.now():%Y}-*.db"):
+        if real.name != "before-99.0.0-2027-01-01.db":
+            real.unlink()
+
+    def go(**built):
+        with db.session_scope() as s:
+            s.execute(delete(BuildRun))
+            if built:
+                s.add(BuildRun(**built))
+            s.flush()
+            return updates.delete_old(s, now)
+
+    after, before = int(now - 28 * DAY), int(now - 30 * DAY)
+    assert go() == [] and go(started_at=after, status="error") == [] and go(started_at=before, status="ok") == []
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"update_copy_days": 0})
+    assert go(started_at=after, status="ok") == []
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"update_copy_days": 30})
+    assert go(started_at=after, status="ok") == ["before-98.0.0-2027-01-01.db", "before-98.1.0-2027-01-01.db"]
+    assert copies(data) == ["before-99.0.0-2027-01-01.db"]
+
+
+def test_what_a_start_cut_short_left_goes_at_the_next_copy(data):
+    put("0.9.0", config.DB_PATH)
+    left = config.backups_dir() / "before-99.0.0-2026-01-01.tmp"
+    left.write_bytes(b"half")
+    db.init_engine()
+    assert not left.exists() and len(copies(data)) == 1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such permissions")
+def test_files_with_passwords_are_private(data):
+    put("0.9.0", config.DB_PATH)
+    config.DB_PATH.chmod(0o644)
+    old = config.backups_dir() / "auto-2026-11-01.json"
+    old.write_text("{}")
+    old.chmod(0o644)
+    db.init_engine()
+    with db.session_scope() as s:
+        settings_store.set_many(s, {"guide_days": 5})
+        backup.save(s, "auto")
+        mode = lambda p: p.stat().st_mode & 0o777  # noqa: E731
+        assert mode(data / "backups") == 0o700
+        assert {p.name: mode(p) for p in [*data.glob("epg-alligator.db*"), *(data / "backups").iterdir()] if mode(p) != 0o600} == {}
+
+
 # ------------------------------------------------------------------ Settings › Backup
 
 
-def test_copies_are_listed_and_downloaded(data):
+def test_copies_are_listed_and_deleted_but_not_downloaded(data):
     put("0.9.0", config.DB_PATH)
     db.init_engine()
     with db.session_scope() as s:
@@ -240,7 +303,15 @@ def test_copies_are_listed_and_downloaded(data):
     assert {f["kind"] for f in files} == {"auto", "before-update"}
     copy = next(f for f in files if f["kind"] == "before-update")
     assert copy["version"] is None and copy["updated_to"] == "99.0.0"
-    assert client.get(f"/api/backup/files/{copy['name']}").content.startswith(b"SQLite format 3")
+    url = f"/api/backup/files/{copy['name']}"
+    assert client.get(url).status_code == 404  # it holds passwords and keys
+    auto = next(f["name"] for f in files if f["kind"] == "auto")
+    assert client.get(f"/api/backup/files/{auto}").status_code == 200
+    for name in (auto, "before-x.db", "epg-alligator.db"):
+        assert client.delete(f"/api/backup/files/{name}").status_code == 404
+    assert client.delete(url, headers={"origin": "http://evil.example"}).status_code == 403 and len(copies(data)) == 1
+    left = client.delete(url)
+    assert left.status_code == 200 and [f["name"] for f in left.json()] == [auto] and copies(data) == []
     assert client.get("/api/backup/files/before-x.db").status_code == 404
     for name in ("before-../../epg-alligator-2026-12-30.db", "before-..\\x-2026-12-30.db", "epg-alligator.db"):
         assert backup.path_of(name) is None

@@ -41,6 +41,24 @@ def header_version(version: str) -> str:
 UA_VERSION = header_version(APP_VERSION)
 
 
+def private(path: Path) -> None:
+    """Keep a file or folder that holds passwords to the user the app runs as. Some drives (Windows
+    folders, network drives) can't: it stays as it is there."""
+    try:
+        mode = 0o700 if path.is_dir() else 0o600
+        if path.exists() and path.stat().st_mode & 0o777 != mode:
+            path.chmod(mode)
+    except OSError:
+        pass
+
+
+def backups_dir() -> Path:
+    path = DATA_DIR / "backups"
+    path.mkdir(parents=True, exist_ok=True)
+    private(path)
+    return path
+
+
 def ensure_dirs() -> None:
     for d in (DATA_DIR, SOURCES_DIR, OUTPUT_DIR, LOGOS_DIR, IPTV_DIR):
         d.mkdir(parents=True, exist_ok=True)

@@ -69,11 +69,36 @@ def state():
     return values, sources, channels, pins
 
 
+def with_secrets(client):
+    """The export with passwords and keys, which needs a login."""
+    from app import auth
+    from app.main import app
+    with db.session_scope() as s:
+        before = {k: settings_store.get(s, k) for k in ("auth_enabled",)}
+        settings_store.set_many(s, {"auth_enabled": True})
+    app.dependency_overrides[auth.require_user] = lambda: None
+    try:
+        return client.get("/api/backup/export", params={"secrets": True})
+    finally:
+        app.dependency_overrides.clear()
+        with db.session_scope() as s:
+            settings_store.set_many(s, before)
+
+
+def test_passwords_are_exported_only_behind_a_login(tmp_path, app_client):
+    client, _ = app_client
+    a_setup(tmp_path / "j.db")
+    refused = client.get("/api/backup/export", params={"secrets": True})
+    assert refused.status_code == 403 and "KEY-1" not in refused.text
+    assert client.get("/api/backup/export").status_code == 200
+    assert "KEY-1" in with_secrets(client).text
+
+
 def test_a_setup_moves_to_a_fresh_install(tmp_path, app_client):
     client, calls = app_client
     a_setup(tmp_path / "old.db")
     plain = client.get("/api/backup/export").json()
-    full = client.get("/api/backup/export", params={"secrets": True})
+    full = with_secrets(client)
     assert "attachment" in full.headers["content-disposition"]
     full = full.json()
     assert "dispatcharr_api_key" not in plain["settings"] and "auth_password_hash" not in plain["settings"]
@@ -150,7 +175,7 @@ def test_the_first_run_form_gets_the_files_dispatcharr_address(tmp_path, app_cli
 def test_bad_files_and_the_login(tmp_path, app_client):
     client, _ = app_client
     a_setup(tmp_path / "b.db")
-    data = client.get("/api/backup/export", params={"secrets": True}).json()
+    data = with_secrets(client).json()
     for bad, says in (({"app": "other"}, "isn't an EPG Alligator"), ({**data, "format": 99}, "newer version"),
                       ({**data, "settings": {"guide_days": 50}}, "Days ahead"),
                       ({**data, "sources": [{"name": "A"}, {"name": "A"}]}, "twice")):
@@ -239,7 +264,7 @@ def test_backups_follow_the_schedule(tmp_path, app_client):
 def test_the_schedule_is_checked_and_set(tmp_path, app_client):
     client, _ = app_client
     a_setup(tmp_path / "i.db")
-    for bad in ({"backup_time": "3:00"}, {"backup_time": "24:00"}, {"backup_time": ""}, {"backup_day": "someday"}):
+    for bad in ({"backup_time": "3:00"}, {"backup_time": "24:00"}, {"backup_time": ""}, {"backup_day": "someday"}, {"update_copy_days": 3}):
         assert client.put("/api/settings", json=bad).status_code == 400, bad
     assert client.put("/api/settings", json={"backup_keep": 99}).json()["backup_keep"] == 30
     with db.session_scope() as s:
