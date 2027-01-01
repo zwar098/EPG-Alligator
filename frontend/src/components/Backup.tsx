@@ -140,25 +140,27 @@ function BackupFiles({ files, onRestore, on, children }: {
       {list.length === 0 ? (
         <p className="muted small">{on ? "None yet. The first is saved a few minutes after setup is finished." : "None yet. Automatic backups are off."}</p>
       ) : (
-        <table className="table compact">
-          <tbody>
-            {list.map((f) => (
-              <tr key={f.name}>
-                <td>{f.kind === "auto" ? "Automatic" : "Before an import"}</td>
-                <td className="muted">{fmtDateTime(f.created)}</td>
-                <td className="muted small">{Math.max(1, Math.round(f.size / 1024))} KB</td>
-                <td className="row gap end wrap">
-                  <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
-                    Download
-                  </a>
-                  <button className="btn small" onClick={() => restore(f)}>
-                    Restore…
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap backup-list">
+          <table className="table compact">
+            <tbody>
+              {list.map((f) => (
+                <tr key={f.name}>
+                  <td>{f.kind === "auto" ? "Automatic" : "Before an import"}</td>
+                  <td className="muted">{fmtDateTime(f.created)}</td>
+                  <td className="muted small">{Math.max(1, Math.round(f.size / 1024))} KB</td>
+                  <td className="row gap end wrap">
+                    <a className="btn small" href={`/api/backup/files/${encodeURIComponent(f.name)}`} download>
+                      Download
+                    </a>
+                    <button className="btn small" onClick={() => restore(f)}>
+                      Restore…
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
     <div className="stack">

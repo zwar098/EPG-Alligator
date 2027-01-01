@@ -10,7 +10,7 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 - A schedule for the automatic backups, in Settings › Backup: every day or once a week, the time, and how many to keep (1 to
   30). One missed while the computer was off is made once it's back. You can also turn them off. The backup before every
-  import and the database copy before every update are always made.
+  import and the database copy before every update are always made. A long list of backups scrolls.
 
 ### Changed
 
