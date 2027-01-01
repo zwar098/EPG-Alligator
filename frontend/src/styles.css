@@ -370,8 +370,8 @@ textarea { resize: vertical; }
 .espn-table td { vertical-align: top; }
 .espn-row, .espn-group { cursor: pointer; }
 .espn-row:hover td, .espn-group:hover td { background: var(--panel-2); }
-.espn-sub td { background: #262c37; } /* lighter than the rows around them, as they belong to the one above */
-.espn-sub:hover td { background: #2e3543; }
+.espn-sub td { background: var(--bg-2); }
+.espn-sub .espn-listing { color: #a3acbb; } /* grayer than in the game's own row above, which says the same */
 .espn-view { text-align: right; }
 .espn-row:hover .espn-view .link-btn { text-decoration: underline; }
 @media (max-width: 700px) { /* only the arrow, kept in sight as the table scrolls sideways */

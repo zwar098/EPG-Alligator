@@ -287,7 +287,7 @@ function ListingRow({ l, sub, showGame, onOpen }: { l: EspnListing; sub?: boolea
         <When l={l} />
       </td>
       {showGame && <td>{!sub && <Game game={l.game} />}</td>}
-      <td>
+      <td className="espn-listing">
         <Listing l={l} />
       </td>
       <td>
