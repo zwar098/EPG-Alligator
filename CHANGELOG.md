@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Fixed
+
+- In Settings › Login, Confirm password is under Password instead of under Username.
+
 ## [0.11.0] - 2027-01-01
 
 Backups on a schedule you choose, better protection for your passwords and keys, and a clearer Channels page.

@@ -235,9 +235,11 @@ function LoginSettings({ settings, onSaved, onEdited }: { settings: SettingsData
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
           </Field>
           {password !== "" && (
-            <Field label="Confirm password">
-              <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
-            </Field>
+            <div className="second-column">
+              <Field label="Confirm password">
+                <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+              </Field>
+            </div>
           )}
         </div>
       )}
