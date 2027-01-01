@@ -371,7 +371,6 @@ textarea { resize: vertical; }
 .espn-row, .espn-group { cursor: pointer; }
 .espn-row:hover td, .espn-group:hover td { background: var(--panel-2); }
 .espn-sub td { background: var(--bg-2); }
-.espn-sub td:first-child { padding-left: 28px; }
 .espn-view { text-align: right; }
 .espn-row:hover .espn-view .link-btn { text-decoration: underline; }
 @media (max-width: 700px) { /* only the arrow, kept in sight as the table scrolls sideways */
