@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-01
+
+Backups on a schedule you choose, better protection for your passwords and keys, and a clearer Channels page.
+
 ### Added
 
 - A schedule for the automatic backups, in Settings › Backup: every day or once a week, the time, and how many to keep (1 to
@@ -664,7 +668,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/zwar098/EPG-Alligator/compare/v0.8.2...v0.8.3

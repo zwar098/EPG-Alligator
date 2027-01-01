@@ -191,7 +191,7 @@ Changes made since the update are gone. The guide is rebuilt about a minute afte
 Images are built for Intel/AMD (amd64) and ARM (arm64, e.g. Raspberry Pi 4/5). Tags:
 
 - `latest`: the newest release.
-- `0.10.0`, `0.10`: a specific release, if you'd rather update by hand.
+- `0.11.0`, `0.11`: a specific release, if you'd rather update by hand.
 - `main`: the main branch, ready for the next release.
 - `dev`: work in progress, for trying changes early. It may break.
 
