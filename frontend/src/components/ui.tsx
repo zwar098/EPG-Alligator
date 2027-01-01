@@ -186,7 +186,12 @@ export async function copyText(text: string): Promise<boolean> {
 
 export function fmtDateTime(epoch: number | null | undefined): string {
   if (!epoch) return "never";
-  return new Date(epoch * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return `${new Date(epoch * 1000).toLocaleDateString(undefined, { dateStyle: "medium" })} · ${fmtTime(epoch)}`;
+}
+
+/** "Fri, Jan 1 · 2:00 PM" */
+export function fmtWhen(epoch: number): string {
+  return `${fmtShortDate(epoch)} · ${fmtTime(epoch)}`;
 }
 
 export function fmtShortDate(epoch: number): string {

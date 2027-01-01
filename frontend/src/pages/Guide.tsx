@@ -2,7 +2,7 @@ import { PointerEvent as ReactPointerEvent, RefObject, useEffect, useLayoutEffec
 import { GuideData, GuideProgramme, GuideSearch, LogoVia, ProgrammeDetail, api } from "../api";
 import { DetailsUsed, HistorySteps, SourcesSay } from "../components/ListingHistory";
 import LogoPicker, { LogoMark, logoVia } from "../components/LogoPicker";
-import { Artwork, Badge, ErrorNote, Modal, PageHeader, SearchInput, fmtDateTime, fmtShortDate, fmtTime, plural, useApi, useDebounced } from "../components/ui";
+import { Artwork, Badge, ErrorNote, Modal, PageHeader, SearchInput, fmtDateTime, fmtTime, fmtWhen, plural, useApi, useDebounced } from "../components/ui";
 import { UpdatingNote, useBuildFinished } from "../components/Activity";
 import { FixListing } from "../components/FixListing";
 import { FIELD_LABELS } from "../components/Tried";
@@ -259,7 +259,7 @@ function Results({ found, stale, named, onOpen, onShow }: { found: GuideSearch; 
           <li key={r.channels[0].id}>
             <button className="guide-result" onClick={() => onOpen(r.channels[0].id)} title="Open its details">
               <span className="guide-result-when">
-                {fmtShortDate(r.start)}, {fmtTime(r.start)}
+                {fmtWhen(r.start)}
               </span>
               <span className="grow">
                 <Flags p={r} />

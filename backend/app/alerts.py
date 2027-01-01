@@ -92,7 +92,7 @@ def _when(epoch: int, tz: str) -> str:
     except Exception:  # noqa: BLE001
         zone = ZoneInfo("UTC")
     dt = datetime.fromtimestamp(epoch, zone)
-    return f"{dt:%a %b} {dt.day}, {dt.hour % 12 or 12}:{dt:%M %p}"
+    return f"{dt:%a %b} {dt.day} · {dt.hour % 12 or 12}:{dt:%M %p}"
 
 
 def _channel_list(names: list[str]) -> str:

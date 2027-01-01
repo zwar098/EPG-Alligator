@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { EspnGame, EspnListing, Status } from "../api";
 import { useBuildFinished } from "../components/Activity";
-import { Badge, ErrorNote, PageHeader, SearchInput, fmtShortDate, fmtTime, useApi } from "../components/ui";
+import { Badge, ErrorNote, PageHeader, SearchInput, fmtShortDate, fmtTime, fmtWhen, useApi } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
 
 // What ESPN did in the last build: games it filled in, replays and live games it marked, college games it
@@ -249,7 +249,7 @@ function When({ l }: { l: EspnListing }) {
   return (
     <>
       <span className="nowrap">
-        {fmtShortDate(l.start)}, {fmtTime(l.start)}
+        {fmtWhen(l.start)}
       </span>
       <div className="muted small">
         {l.number && `${l.number} `}
@@ -377,7 +377,7 @@ function Game({ game }: { game: EspnGame | null }) {
         name
       )}
       <div className="muted small">
-        {[game.league, game.note, game.start ? `${gameDay(game.start)}, ${fmtTime(game.start)}` : null].filter(Boolean).join(" · ")}
+        {[game.league, game.note, game.start ? `${gameDay(game.start)} · ${fmtTime(game.start)}` : null].filter(Boolean).join(" · ")}
       </div>
     </>
   );
@@ -398,7 +398,7 @@ function changeBadges(l: EspnListing): ChangeBadge[] {
     out.push({
       text: "Teams, from the earlier airing",
       tone: "ok",
-      title: l.encore_of ? `Repeats the airing at ${fmtShortDate(l.encore_of)}, ${fmtTime(l.encore_of)}` : undefined,
+      title: l.encore_of ? `Repeats the airing at ${fmtWhen(l.encore_of)}` : undefined,
     });
   if (live) out.push({ text: `Live${l.changed.includes("is_new") ? ", New" : ""}`, tone: "ok" });
   if (live && l.changed.includes("previously_shown")) out.push({ text: "Repeat flag removed", tone: "muted" });

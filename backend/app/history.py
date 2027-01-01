@@ -437,7 +437,7 @@ class History:
     def _espn_replay(self, x, c):
         g = self.d.get("_espn_replay") or {}
         if self.game("_espn_replay") and g.get("start"):
-            return f"Replay of the {self.when(g['start'], ', ')} game, found by ESPN", ""
+            return f"Replay of the {self.when(g['start'], ' · ')} game, found by ESPN", ""
         return "A replay, by ESPN's schedule", "ESPN has no game between these teams at this time."
 
     def _tmdb_fill(self, x, c):

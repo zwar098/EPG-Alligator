@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import cronstrue from "cronstrue";
 import { Settings, api } from "../api";
-import { Choice, ErrorNote, Field, NumberInput, Toggle, fmtShortDate, fmtTime, useAction } from "./ui";
+import { Choice, ErrorNote, Field, NumberInput, Toggle, fmtTime, fmtWhen, useAction } from "./ui";
 
 type Props = { s: Settings; set: (patch: Partial<Settings>) => void; advanced?: boolean };
 
@@ -155,7 +155,7 @@ function matchingProblem(s: Settings): string | null {
 
 function fmtRun(epoch: number): string {
   const sameDay = new Date(epoch * 1000).toDateString() === new Date().toDateString();
-  return sameDay ? fmtTime(epoch) : `${fmtShortDate(epoch)}, ${fmtTime(epoch)}`;
+  return sameDay ? fmtTime(epoch) : fmtWhen(epoch);
 }
 
 function RebuildSchedule({ s, set }: Props) {

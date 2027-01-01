@@ -413,7 +413,7 @@ function PreviewSummary({ p }: { p: ImportPreview }) {
   return (
     <div className="panel stack-sm">
       <span className="muted small">
-        {p.exported_at ? `Exported ${new Date(p.exported_at).toLocaleString()}` : "Setup file"}
+        {p.exported_at ? `Exported ${fmtDateTime(Date.parse(p.exported_at) / 1000)}` : "Setup file"}
         {p.from_version && ` from version ${p.from_version}`}
         {p.secrets_included ? " · with passwords and keys" : " · without passwords and keys (the ones set here are kept)"}
       </span>
