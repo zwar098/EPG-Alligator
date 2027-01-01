@@ -180,9 +180,9 @@ export default function Espn() {
         <table className="table espn-table">
           <thead>
             <tr>
+              <th style={{ width: 210 }}>When</th>
               {filter !== "unchanged" && <th>ESPN game</th>}
               <th>Listing</th>
-              <th style={{ width: 210 }}>When</th>
               <th>{filter === "unchanged" ? "Why nothing changed" : "What changed"}</th>
               <th aria-label="Details" />
             </tr>
@@ -193,13 +193,13 @@ export default function Espn() {
                 <Fragment key={row.key}>
                   <tr className="espn-group" onClick={() => toggle(row.key)} title="Show or hide each airing">
                     <td>
+                      <Airings listings={row.listings} open={open.has(row.key)} />
+                    </td>
+                    <td>
                       <Game game={row.listings[0].game} />
                     </td>
                     <td>
                       <Listing l={row.listings[0]} />
-                    </td>
-                    <td>
-                      <Airings listings={row.listings} open={open.has(row.key)} />
                     </td>
                     <td>
                       <ChangeBadges badges={unique(row.listings.flatMap((l) => changeBadges(l)))} />
@@ -283,12 +283,12 @@ function searchText(l: EspnListing): string {
 function ListingRow({ l, sub, showGame, onOpen }: { l: EspnListing; sub?: boolean; showGame: boolean; onOpen: (id: number) => void }) {
   return (
     <tr className={`espn-row ${sub ? "espn-sub" : ""}`} onClick={() => onOpen(l.id)} title="Show the listing's details">
+      <td>
+        <When l={l} />
+      </td>
       {showGame && <td>{!sub && <Game game={l.game} />}</td>}
       <td>
         <Listing l={l} />
-      </td>
-      <td>
-        <When l={l} />
       </td>
       <td>
         <Changes l={l} brief={sub} />

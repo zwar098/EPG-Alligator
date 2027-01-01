@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Changed
+
+- On the ESPN page, When is the first column.
+
 ### Fixed
 
 - In Settings › Login, Confirm password is under Password instead of under Username.
