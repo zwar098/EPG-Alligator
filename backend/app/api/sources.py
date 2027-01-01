@@ -256,16 +256,13 @@ def update_source(source_id: int, body: SourceBody, s: Session = Depends(get_ses
     if src.location != body.location.strip():
         _check_same_address(s, body, source_id)
     location_changed = src.location != body.location.strip() or src.time_offset_minutes != body.time_offset_minutes
-    new = body.model_dump(exclude={"same_address"})
-    only_schedule = new["refresh_hours"] != src.refresh_hours and all(
-        v == getattr(src, k) for k, v in new.items() if k != "refresh_hours")
-    for k, v in new.items():
+    for k, v in body.model_dump(exclude={"same_address"}).items():
         setattr(src, k, v.strip() if isinstance(v, str) and k in ("name", "location") else v)
     s.commit()
     scheduler.reschedule()
     if location_changed:
         scheduler.run_now(scheduler.job_refresh_source, src.id, job_id=f"refresh-now-{src.id}")
-    elif not only_schedule:
+    else:
         scheduler.request_build()
     return _out(src)
 

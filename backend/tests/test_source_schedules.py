@@ -42,16 +42,6 @@ def test_impossible_schedules_are_refused(env, bad):
     assert hours(client) == {"A": 12, "B": 12} and calls == []
 
 
-def test_the_edit_window_builds_only_if_the_guide_could_change(env):
-    client, calls = env
-    a = client.get("/api/sources").json()[0]
-    body = {k: a[k] for k in ("name", "kind", "location", "enabled", "refresh_hours", "stale_after_hours", "time_offset_minutes", "user_agent")}
-    client.put(f"/api/sources/{a['id']}", json={**body, "refresh_hours": 6})
-    assert calls == ["reschedule"]
-    client.put(f"/api/sources/{a['id']}", json={**body, "refresh_hours": 8, "enabled": False})
-    assert calls == ["reschedule", "reschedule", "build"]
-
-
 def test_the_next_check_is_the_schedules_or_an_earlier_retry(env, monkeypatch):
     client, _ = env
     a, b = (x["id"] for x in client.get("/api/sources").json())

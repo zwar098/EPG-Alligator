@@ -427,6 +427,7 @@ textarea { resize: vertical; }
 .match-settings summary, .unmatched summary { cursor: pointer; }
 .match-settings p { margin: 0; }
 .at-once input { width: 70px; }
+h4.divider { margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
 
 /* Sources: a row for each, and a line under one with a problem */
 .sources-table { min-width: 700px; }
@@ -438,6 +439,8 @@ textarea { resize: vertical; }
 .linked-mark { margin-right: 5px; color: var(--accent); }
 .linked-mark svg { vertical-align: -1.5px; }
 .sources-table select { min-width: 104px; padding: 3px 6px; }
+.schedule-typed { gap: 6px; }
+.sources-table .schedule-typed input { width: 62px; padding: 3px 6px; }
 .sources-table .source-actions .row { gap: 4px; justify-content: flex-end; }
 .sources-table .has-problem td { border-bottom: 0; }
 .sources-table .source-problem td { padding-top: 0; white-space: normal; }

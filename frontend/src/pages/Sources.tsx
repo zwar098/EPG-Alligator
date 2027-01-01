@@ -8,7 +8,7 @@ import { DotsMenu, ErrorNote, MenuItem, Modal, PageHeader, SaveBar, SourceStatus
 
 const MOST_AT_ONCE = 10; // as the server (scheduler.PARALLEL_DOWNLOADS_LIMIT)
 
-const SCHEDULES = [1, 2, 3, 4, 6, 8, 12, 24, 48, 168]; // hours; any other number is typed in the Edit window
+const SCHEDULES = [1, 2, 3, 4, 6, 8, 12, 24, 48, 168]; // hours; any other is typed, with "Other…"
 
 /** "12 hours", "Day": follows "Check every". */
 function every(hours: number): string {
@@ -17,6 +17,32 @@ function every(hours: number): string {
   if (hours === 24) return "Day";
   if (hours === 168) return "Week";
   return hours > 24 && hours % 24 === 0 ? `${hours / 24} days` : `${hours} hours`;
+}
+
+/** The choice of how often a source is checked. "Other…" turns it into a box to type the hours in. */
+function Schedule({ label, saved, value, onChange }: { label: string; saved: number; value: number; onChange: (hours: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  if (typed === null) {
+    return (
+      <select aria-label={label} value={value} onChange={(e) => (e.target.value === "other" ? setTyped(String(value)) : onChange(Number(e.target.value)))}>
+        {[...new Set([...SCHEDULES, saved, value])].sort((x, y) => x - y).map((h) => <option key={h} value={h}>{every(h)}</option>)}
+        <option value="other">Other…</option>
+      </select>
+    );
+  }
+  const finish = () => {
+    const n = Number(typed);
+    if (typed.trim() && n > 0) onChange(Math.min(336, Math.max(0.25, n))); // as the server (sources.ScheduleBody)
+    setTyped(null);
+  };
+  return (
+    <span className="row schedule-typed">
+      <input type="number" min={0.25} max={336} step="any" aria-label={`${label}, in hours`} value={typed} autoFocus onFocus={(e) => e.target.select()}
+        onChange={(e) => setTyped(e.target.value)} onBlur={finish}
+        onKeyDown={(e) => (e.key === "Enter" ? finish() : e.key === "Escape" && setTyped(null))} />
+      hours
+    </span>
+  );
 }
 
 function nextCheck(s: Source): string {
@@ -202,12 +228,8 @@ export default function Sources() {
                     </td>
                     <td data-label="Check every">
                       <div>
-                        <select className="compact" aria-label={`Check ${s.name} every`} value={hoursOf(s)}
-                          onChange={(e) => setHours({ ...hours, [s.id]: Number(e.target.value) })}>
-                          {[...new Set([...SCHEDULES, s.refresh_hours, hoursOf(s)])].sort((x, y) => x - y).map((h) => (
-                            <option key={h} value={h}>{every(h)}</option>
-                          ))}
-                        </select>
+                        <Schedule label={`Check ${s.name} every`} saved={s.refresh_hours} value={hoursOf(s)}
+                          onChange={(h) => setHours((was) => ({ ...was, [s.id]: h }))} />
                         <div className="muted small">{hoursOf(s) !== s.refresh_hours ? "not saved yet" : nextCheck(s)}</div>
                       </div>
                     </td>
@@ -258,11 +280,7 @@ export default function Sources() {
 
       {editing && (
         <Modal title={editing === "new" ? "Add source" : `Edit ${editing.name}`} onClose={() => setEditing(null)}>
-          <SourceForm source={editing === "new" ? undefined : editing} onCancel={() => setEditing(null)} onSaved={({ id }) => {
-            setEditing(null);
-            setHours(({ [id]: _, ...rest }) => rest); // the window's number wins over one chosen in the row
-            sources.reload();
-          }} />
+          <SourceForm source={editing === "new" ? undefined : editing} onCancel={() => setEditing(null)} onSaved={() => (setEditing(null), sources.reload())} />
         </Modal>
       )}
       {importing && (

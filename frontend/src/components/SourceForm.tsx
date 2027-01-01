@@ -20,7 +20,6 @@ const EMPTY: Draft = {
 // As the server (sources.SourceBody).
 function numberProblem(d: Draft): string | null {
   const between = (v: number, low: number, high: number) => v >= low && v <= high;
-  if (!between(d.refresh_hours, 0.25, 336)) return "Check every is from 0.25 to 336 hours.";
   if (!between(d.stale_after_hours, 1, 1440)) return "Consider outdated after is from 1 to 1,440 hours.";
   if (!between(d.time_offset_minutes, -1440, 1440)) return "Time correction is from -1,440 to 1,440 minutes; 0 for none.";
   return null;
@@ -28,7 +27,6 @@ function numberProblem(d: Draft): string | null {
 
 export default function SourceForm({ source, onSaved, onCancel }: { source?: Source; onSaved: (s: Source) => void; onCancel?: () => void }) {
   const [d, setD] = useState<Draft>(source ? { ...source, user_agent: source.user_agent ?? "" } : EMPTY);
-  const [advanced, setAdvanced] = useState(false);
   const [same, setSame] = useState(false); // another source has this address, which may be meant
   const { busy, error, setError, run } = useAction();
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => (setSame(false), setD((prev) => ({ ...prev, [k]: v })));
@@ -45,7 +43,7 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
   const submit = (e: FormEvent) => (e.preventDefault(), save(false));
   const save = (sameAddress: boolean) => {
     const problem = numberProblem(d);
-    if (problem) return setAdvanced(true), setError(problem);
+    if (problem) return setError(problem);
     run(async () => {
       const body = { ...d, user_agent: d.user_agent.trim() || null, same_address: sameAddress };
       setSame(false);
@@ -90,28 +88,19 @@ export default function SourceForm({ source, onSaved, onCancel }: { source?: Sou
           </div>
         </Field>
       )}
+      <Toggle checked={d.enabled} onChange={(v) => set("enabled", v)} label="Enabled" />
       <div className="grid-2">
-        <Field label="Check every (hours)" hint="How often to look for a newer guide.">
-          <NumberInput min={0.25} step={0.25} max={336} value={d.refresh_hours} onChange={(v) => set("refresh_hours", v)} />
+        <Field label="Consider outdated after (hours)" hint="Data older than this is only used when no up-to-date source has the channel.">
+          <NumberInput min={1} max={1440} value={d.stale_after_hours} onChange={(v) => set("stale_after_hours", v)} />
+        </Field>
+        <Field label="Time correction (minutes)" hint="Shift every time in this source; for feeds with wrong time zones.">
+          <NumberInput min={-1440} max={1440} value={d.time_offset_minutes} onChange={(v) => set("time_offset_minutes", v)} />
         </Field>
       </div>
-      <Toggle checked={d.enabled} onChange={(v) => set("enabled", v)} label="Enabled" />
-      <button type="button" className="link-btn" onClick={() => setAdvanced(!advanced)}>
-        {advanced ? "Hide" : "Show"} advanced options
-      </button>
-      {advanced && (
-        <div className="grid-2">
-          <Field label="Consider outdated after (hours)" hint="Data older than this is only used when no up-to-date source has the channel.">
-            <NumberInput min={1} max={1440} value={d.stale_after_hours} onChange={(v) => set("stale_after_hours", v)} />
-          </Field>
-          <Field label="Time correction (minutes)" hint="Shift every time in this source; for feeds with wrong time zones.">
-            <NumberInput min={-1440} max={1440} value={d.time_offset_minutes} onChange={(v) => set("time_offset_minutes", v)} />
-          </Field>
-          <Field label="User agent" hint="Some providers require a specific one.">
-            <input value={d.user_agent} onChange={(e) => set("user_agent", e.target.value)} placeholder="Default" spellCheck={false} />
-          </Field>
-        </div>
-      )}
+      <h4 className="divider">Advanced options</h4>
+      <Field label="User agent" hint="Some providers require a specific one.">
+        <input value={d.user_agent} onChange={(e) => set("user_agent", e.target.value)} placeholder="Default" spellCheck={false} />
+      </Field>
       <ErrorNote error={error} />
       <div className="row gap end">
         {onCancel && (

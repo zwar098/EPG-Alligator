@@ -157,6 +157,17 @@ def test_how_often_a_source_is_checked(app, page):
     assert {s["name"]: s["refresh_hours"] for s in app.call("GET", "/sources")} == {"Source A": 12, "Source B": 24, "Source C": 12}
     page.reload()
     expect(every).to_have_value("24")
+    every.select_option("Other…")
+    typed = row.get_by_label("Check Source B every, in hours")
+    typed.fill("5")
+    typed.press("Enter")
+    expect(every).to_have_value("5")
+    page.get_by_role("button", name=SAVE).click()
+    expect(row).to_contain_text("next in 5 h")
+    row.get_by_role("button", name="Source B", exact=True).click()  # set on the page only
+    window = page.get_by_role("dialog")
+    expect(window.get_by_label("User agent")).to_be_visible()
+    expect(window.get_by_text("Check every")).to_have_count(0)
 
 
 def test_a_source_that_goes_down(app, page):
