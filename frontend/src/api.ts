@@ -206,6 +206,7 @@ export type Source = {
   failing_since: number | null; // the current outage's start
   fail_count: number;
   retry_at: number | null; // next early retry after a failure
+  next_check_at: number | null; // by its schedule, or that retry if sooner
   acknowledged: boolean; // the user acknowledged the outage: no reminders
   // Set when the source is linked to a Dispatcharr EPG source.
   dispatcharr: { linked: boolean; notice: null | "url_changed" | "gone"; new_url?: string; dispatcharr_name?: string } | null;

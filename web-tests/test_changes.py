@@ -145,18 +145,34 @@ def test_leaving_with_unsaved_changes_asks_first(app, page):
     assert len(asked) == 1
 
 
+def test_how_often_a_source_is_checked(app, page):
+    page.goto("/sources")
+    row = page.get_by_role("row", name="Reorder Source B")
+    every = row.get_by_label("Check Source B every")
+    expect(every).to_have_value("12")
+    every.select_option("Day")
+    expect(row).to_contain_text("not saved yet")
+    page.get_by_role("button", name=SAVE).click()
+    expect(row).to_contain_text("next in 24 h")
+    assert {s["name"]: s["refresh_hours"] for s in app.call("GET", "/sources")} == {"Source A": 12, "Source B": 24, "Source C": 12}
+    page.reload()
+    expect(every).to_have_value("24")
+
+
 def test_a_source_that_goes_down(app, page):
     page.goto("/sources")
     row = page.get_by_role("row", name="Reorder Source B")
-    row.get_by_role("button", name="Edit").click()
+    row.get_by_role("button", name="Source B", exact=True).click()
     window = page.get_by_role("dialog")
     window.get_by_label("URL").last.fill("http://mock-dispatcharr:9191/xmltv/down.xml")
     window.get_by_role("button", name=SAVE).last.click()
     expect(window).to_have_count(0)
-    expect(row).to_contain_text("HTTP 503")
+    expect(row).to_contain_text("Down")
+    expect(page.locator(".source-problem")).to_contain_text("HTTP 503")
     page.reload()  # the count is looked at every half minute
     expect(page.locator(".nav-count")).to_have_text("1")
-    row.get_by_role("button", name="Delete").click()
+    row.get_by_role("button", name="More for Source B").click()
+    page.get_by_role("menuitem", name="Delete").click()
     page.get_by_role("dialog").get_by_role("button", name="Delete", exact=False).last.click()
     expect(row).to_have_count(0)
     assert [s["name"] for s in app.call("GET", "/sources")] == ["Source A", "Source C"]

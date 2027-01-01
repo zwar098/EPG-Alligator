@@ -8,6 +8,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ### Changed
 
+- How often a source is checked can be set right on the Sources page, where it's next to when the next check is. Before, it was
+  only in a source's advanced options. Changing it no longer rebuilds the guide.
+- The Sources page is easier to read: two lines for each source, problems on a line of their own, and Edit, Force full refresh,
+  Unlink and Delete in a ⋯ menu. On a phone, each source is a card with everything in sight.
 - On the ESPN page, a game's airing cards are as wide as the widest needs, and when one has another title, all show theirs.
 
 ## [0.11.1] - 2027-01-01

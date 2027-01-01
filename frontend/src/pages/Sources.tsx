@@ -1,12 +1,72 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { api, Settings, Source } from "../api";
 import DispatcharrImport from "../components/DispatcharrImport";
-import Outage from "../components/Outage";
+import Outage, { span } from "../components/Outage";
 import SourceForm from "../components/SourceForm";
 import { SortHandle, moved, useSortable } from "../components/Sortable";
-import { ErrorNote, Modal, PageHeader, SaveBar, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, plural, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
+import { DotsMenu, ErrorNote, MenuItem, Modal, PageHeader, SaveBar, SourceStatus, SplitButton, fmtDateTime, fmtShortDate, plural, timeAgo, useAction, useApi, useLeaveWarning } from "../components/ui";
 
 const MOST_AT_ONCE = 10; // as the server (scheduler.PARALLEL_DOWNLOADS_LIMIT)
+
+const SCHEDULES = [1, 2, 3, 4, 6, 8, 12, 24, 48, 168]; // hours; any other number is typed in the Edit window
+
+/** "12 hours", "Day": follows "Check every". */
+function every(hours: number): string {
+  if (hours < 1) return `${Math.round(hours * 60)} minutes`;
+  if (hours === 1) return "Hour";
+  if (hours === 24) return "Day";
+  if (hours === 168) return "Week";
+  return hours > 24 && hours % 24 === 0 ? `${hours / 24} days` : `${hours} hours`;
+}
+
+function nextCheck(s: Source): string {
+  if (!s.enabled) return "off";
+  if (s.status === "fetching") return "checking now";
+  if (!s.next_check_at) return "";
+  const left = s.next_check_at - Date.now() / 1000;
+  return left < 30 ? "due now" : `${s.next_check_at === s.retry_at ? "retry" : "next"} in ${span(left)}`;
+}
+
+const hasProblem = (s: Source) => (s.status === "error" && !!s.last_error) || (s.enabled && !!s.failing_since) || !!s.dispatcharr?.notice;
+
+type Act = (fn: () => Promise<unknown>) => Promise<unknown>;
+
+/** What's wrong with a source, or what changed about it in Dispatcharr, on a line of its own under its row. */
+function Problem({ source: s, act, onChanged }: { source: Source; act: Act; onChanged: () => void }) {
+  const post = (what: string) => act(() => api.post(`/api/sources/${s.id}/dispatcharr/${what}`));
+  return (
+    <div className="stack small">
+      {s.status === "error" && s.last_error && <div className="error-text">{s.last_error}</div>}
+      {s.enabled && <Outage source={s} onChanged={onChanged} retry={false} />}
+      {s.dispatcharr?.notice === "url_changed" && (
+        <div className="note note-info row gap wrap between">
+          <span>Dispatcharr's URL for this source changed to <code className="break">{s.dispatcharr.new_url}</code></span>
+          <span className="row gap">
+            <button className="btn small primary" onClick={() => post("use-new-url")}>Use new URL</button>
+            <button className="btn small" onClick={() => post("keep-current")}>Keep current</button>
+          </span>
+        </div>
+      )}
+      {s.dispatcharr?.notice === "gone" && (
+        <div className="note row gap wrap between">
+          <span>No longer in Dispatcharr. This source keeps working here.</span>
+          <button className="btn small" onClick={() => post("unlink")}>Unlink</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LinkedMark({ name }: { name?: string }) {
+  const says = `Linked to ${name ? `“${name}” in ` : ""}Dispatcharr: if its URL changes there, you're told here`;
+  return (
+    <span className="linked-mark" title={says}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" role="img" aria-label={says}>
+        <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+      </svg>
+    </span>
+  );
+}
 
 export default function Sources() {
   const sources = useApi<Source[]>("/api/sources", 5000);
@@ -21,6 +81,8 @@ export default function Sources() {
   // How many sources "Refresh all sources" downloads together, as typed (null: as saved).
   const settings = useApi<Settings>("/api/settings");
   const [atOnce, setAtOnce] = useState<string | null>(null);
+  // How often each source is checked, as chosen and not saved yet: hours by source.
+  const [hours, setHours] = useState<Record<number, number>>({});
   const save = useAction();
   const [done, setDone] = useState<string | null>(null);
   const loaded = sources.data ?? [];
@@ -33,10 +95,19 @@ export default function Sources() {
   const n = Number(atOnce);
   const atOnceEdited = atOnce !== null && savedAtOnce !== undefined && atOnce.trim() !== String(savedAtOnce);
   const atOnceOk = !atOnceEdited || (atOnce.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= MOST_AT_ONCE);
-  const dirty = unsaved || atOnceEdited;
+  const hoursOf = (s: Source) => hours[s.id] ?? s.refresh_hours;
+  const rescheduled = list.filter((s) => hoursOf(s) !== s.refresh_hours);
+  const dirty = unsaved || atOnceEdited || rescheduled.length > 0;
   useLeaveWarning(dirty, "source");
 
   const act = (fn: () => Promise<unknown>) => action.run(async () => (await fn(), sources.reload()));
+  const choices = (s: Source): MenuItem[] => [
+    { label: "Edit", onClick: () => setEditing(s) },
+    ...(s.status === "fetching" ? [] : [{ label: "Force full refresh", hint: "Download the whole file and read it, changed or not",
+      onClick: () => act(() => api.post(`/api/sources/${s.id}/refresh?force=true`)) }]),
+    ...(s.dispatcharr?.linked ? [{ label: "Unlink from Dispatcharr", onClick: () => act(() => api.post(`/api/sources/${s.id}/dispatcharr/unlink`)) }] : []),
+    { label: "Delete", onClick: () => setConfirmDelete(s) },
+  ];
   const sortable = useSortable(list.length, (from, to) => setOrder(moved(list.map((s) => s.id), from, to)));
   const submit = () =>
     save.run(async () => {
@@ -44,6 +115,11 @@ export default function Sources() {
       if (atOnceEdited) {
         settings.setData(await api.put<Settings>("/api/settings", { max_parallel_downloads: n }));
         setAtOnce(null);
+      }
+      if (rescheduled.length) {
+        await api.put("/api/sources/schedules", { hours: Object.fromEntries(rescheduled.map((s) => [s.id, hoursOf(s)])) });
+        await sources.reload();
+        setHours({});
       }
       if (unsaved) {
         const r = await api.post<{ reordered: number }>("/api/sources/reorder", { ids: list.map((s) => s.id) });
@@ -83,77 +159,77 @@ export default function Sources() {
         </div>
       )}
       <div className="table-wrap">
-        <table className="table">
+        <table className="table sources-table">
           <thead>
             <tr>
               <th style={{ width: 36 }} aria-label="Order" />
               <th>Source</th>
               <th>Status</th>
-              <th>Last checked</th>
-              <th>Guide covers</th>
+              <th>Guide until</th>
+              <th>Checked</th>
+              <th>Check every</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {sortable.arrange(list).map(({ item: s, index: i }) => (
-              <tr key={s.id} {...sortable.row(i)}>
-                <td className="sort-cell">
-                  <SortHandle {...sortable.handle(i, s.name)} />
-                </td>
-                <td>
-                  <strong>{s.name}</strong>
-                  <div className="muted small ellipsis" title={s.location}>{s.location}</div>
-                  {s.status === "error" && s.last_error && <div className="error-text small">{s.last_error}</div>}
-                  {s.enabled && <Outage source={s} onChanged={sources.reload} />}
-                  {s.dispatcharr?.linked && !s.dispatcharr.notice && (
-                    <div className="muted small">
-                      Linked to Dispatcharr{s.dispatcharr.dispatcharr_name && s.dispatcharr.dispatcharr_name !== s.name ? ` (${s.dispatcharr.dispatcharr_name})` : ""}
-                      {" · "}
-                      <button className="link-btn" onClick={() => act(() => api.post(`/api/sources/${s.id}/dispatcharr/unlink`))}>Unlink</button>
-                    </div>
-                  )}
-                  {s.dispatcharr?.notice === "url_changed" && (
-                    <div className="note note-info small" style={{ marginTop: 6 }}>
-                      Dispatcharr's URL for this source changed to
-                      <div className="ellipsis" title={s.dispatcharr.new_url}><code>{s.dispatcharr.new_url}</code></div>
-                      <div className="row gap" style={{ marginTop: 6 }}>
-                        <button className="btn small primary" onClick={() => act(() => api.post(`/api/sources/${s.id}/dispatcharr/use-new-url`))}>Use new URL</button>
-                        <button className="btn small" onClick={() => act(() => api.post(`/api/sources/${s.id}/dispatcharr/keep-current`))}>Keep current</button>
+            {sortable.arrange(list).map(({ item: s, index: i }) => {
+              const problem = hasProblem(s);
+              return (
+                <Fragment key={s.id}>
+                  <tr {...sortable.row(i, problem ? "has-problem" : "")}>
+                    <td className="sort-cell">
+                      <SortHandle {...sortable.handle(i, s.name)} />
+                    </td>
+                    <td className="source-name">
+                      <button type="button" className="name-btn" onClick={() => setEditing(s)} title="Edit this source">{s.name}</button>
+                      <div className="muted small source-address" title={s.location}>
+                        {s.dispatcharr?.linked && <LinkedMark name={s.dispatcharr.dispatcharr_name} />}
+                        {s.location.replace(/^https?:\/\//i, "")}
                       </div>
-                    </div>
+                    </td>
+                    <td data-label="Status"><SourceStatus status={s.status} stale={s.stale} enabled={s.enabled} /></td>
+                    <td data-label="Guide until" title={s.data_end ? fmtDateTime(s.data_end) : undefined}>
+                      <div>
+                        {s.data_end ? fmtShortDate(s.data_end) : <span className="muted">—</span>}
+                        <div className="muted small">{plural(s.channel_count, "channel")}</div>
+                      </div>
+                    </td>
+                    <td data-label="Checked">
+                      <div>
+                        {timeAgo(s.last_attempt_at ?? s.last_success_at)}
+                        {s.content_changed_at && <div className="muted small">new data {timeAgo(s.content_changed_at)}</div>}
+                      </div>
+                    </td>
+                    <td data-label="Check every">
+                      <div>
+                        <select className="compact" aria-label={`Check ${s.name} every`} value={hoursOf(s)}
+                          onChange={(e) => setHours({ ...hours, [s.id]: Number(e.target.value) })}>
+                          {[...new Set([...SCHEDULES, s.refresh_hours, hoursOf(s)])].sort((x, y) => x - y).map((h) => (
+                            <option key={h} value={h}>{every(h)}</option>
+                          ))}
+                        </select>
+                        <div className="muted small">{hoursOf(s) !== s.refresh_hours ? "not saved yet" : nextCheck(s)}</div>
+                      </div>
+                    </td>
+                    <td className="source-actions">
+                      <div className="row">
+                        <button className="btn small" disabled={s.status === "fetching"} onClick={() => act(() => api.post(`/api/sources/${s.id}/refresh`))}>Refresh</button>
+                        <DotsMenu label={`More for ${s.name}`} items={choices(s)} />
+                      </div>
+                    </td>
+                  </tr>
+                  {problem && (
+                    <tr {...sortable.row(i, "source-problem")}>
+                      <td />
+                      <td colSpan={6}><Problem source={s} act={act} onChanged={sources.reload} /></td>
+                    </tr>
                   )}
-                  {s.dispatcharr?.notice === "gone" && (
-                    <div className="note small" style={{ marginTop: 6 }}>
-                      No longer in Dispatcharr. This source keeps working here.{" "}
-                      <button className="btn small" onClick={() => act(() => api.post(`/api/sources/${s.id}/dispatcharr/unlink`))}>Unlink</button>
-                    </div>
-                  )}
-                </td>
-                <td>
-                  <SourceStatus status={s.status} stale={s.stale} enabled={s.enabled} />
-                  <div className="muted small">{s.channel_count} channels</div>
-                </td>
-                <td>
-                  <span className="nowrap">{timeAgo(s.last_success_at)}</span>
-                  {s.content_changed_at && <div className="muted small nowrap">changed {timeAgo(s.content_changed_at)}</div>}
-                  <div className="muted small nowrap">every {s.refresh_hours} h</div>
-                </td>
-                <td className="small nowrap" title={s.data_end ? fmtDateTime(s.data_end) : undefined}>
-                  {s.data_end ? <>until {fmtShortDate(s.data_end)}</> : <span className="muted">—</span>}
-                </td>
-                <td className="nowrap">
-                  <SplitButton small label="Refresh" disabled={s.status === "fetching"}
-                    onClick={() => act(() => api.post(`/api/sources/${s.id}/refresh`))}
-                    items={[{ label: "Force full refresh", hint: "Download the whole file and read it, changed or not",
-                      onClick: () => act(() => api.post(`/api/sources/${s.id}/refresh?force=true`)) }]} />{" "}
-                  <button className="btn small" onClick={() => setEditing(s)}>Edit</button>{" "}
-                  <button className="btn small danger" onClick={() => setConfirmDelete(s)}>Delete</button>
-                </td>
-              </tr>
-            ))}
+                </Fragment>
+              );
+            })}
             {!list.length && !sources.loading && (
               <tr>
-                <td colSpan={6} className="empty">No sources yet.</td>
+                <td colSpan={7} className="empty">No sources yet.</td>
               </tr>
             )}
           </tbody>
@@ -170,19 +246,23 @@ export default function Sources() {
       )}
       <SaveBar
         dirty={dirty}
-        where={[unsaved && "the source order", atOnceEdited && "downloads at once"].filter(Boolean)}
+        where={[unsaved && "the source order", rescheduled.length > 0 && "how often sources are checked", atOnceEdited && "downloads at once"].filter(Boolean)}
         note={unsaved && "Saving rebuilds the guide."}
         problem={!atOnceOk && `Sources to download at once must be a whole number from 1 to ${MOST_AT_ONCE}.`}
         save={save}
         done={done}
         onDone={() => setDone(null)}
         onSave={submit}
-        onDiscard={() => { setOrder(null); setAtOnce(null); }}
+        onDiscard={() => { setOrder(null); setHours({}); setAtOnce(null); }}
       />
 
       {editing && (
         <Modal title={editing === "new" ? "Add source" : `Edit ${editing.name}`} onClose={() => setEditing(null)}>
-          <SourceForm source={editing === "new" ? undefined : editing} onCancel={() => setEditing(null)} onSaved={() => (setEditing(null), sources.reload())} />
+          <SourceForm source={editing === "new" ? undefined : editing} onCancel={() => setEditing(null)} onSaved={({ id }) => {
+            setEditing(null);
+            setHours(({ [id]: _, ...rest }) => rest); // the window's number wins over one chosen in the row
+            sources.reload();
+          }} />
         </Modal>
       )}
       {importing && (

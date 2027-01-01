@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -45,9 +46,16 @@ def _out(src: Source, snap: dict | None = None) -> dict:
         "data_start": src.data_start, "data_end": src.data_end,
         "content_changed_at": (src.fetch_state or {}).get("changed_at"),
         "failing_since": src.failing_since, "fail_count": src.fail_count,
+        "next_check_at": _next_check(src),
         "retry_at": scheduler.next_run_at(f"retry-source-{src.id}"),
         "acknowledged": bool((src.alert or {}).get("acknowledged")),
     }
+
+
+def _next_check(src: Source) -> float | None:
+    """When it's checked next: its schedule, or a failure's early retry if that's sooner."""
+    times = [t for job in ("source", "retry-source") if (t := scheduler.next_run_at(f"{job}-{src.id}"))]
+    return min(times) if src.enabled and times else None
 
 
 def _validate(body: SourceBody) -> None:
@@ -220,6 +228,22 @@ def create_source(body: SourceBody, s: Session = Depends(get_session)):
     return _out(src)
 
 
+class ScheduleBody(BaseModel):
+    hours: dict[int, Annotated[float, Field(ge=0.25, le=24 * 14)]]
+
+
+@router.put("/schedules")
+def set_schedules(body: ScheduleBody, s: Session = Depends(get_session)):
+    """How often sources are checked. The guide isn't rebuilt: what's in it stays the same."""
+    found = {src.id: src for src in s.scalars(select(Source).where(Source.id.in_(body.hours)))}
+    for source_id, hours in body.hours.items():
+        if source_id in found:  # not one deleted meanwhile
+            found[source_id].refresh_hours = hours
+    s.commit()
+    scheduler.reschedule()
+    return {"ok": True}
+
+
 @router.put("/{source_id}")
 def update_source(source_id: int, body: SourceBody, s: Session = Depends(get_session)):
     _validate(body)
@@ -232,13 +256,16 @@ def update_source(source_id: int, body: SourceBody, s: Session = Depends(get_ses
     if src.location != body.location.strip():
         _check_same_address(s, body, source_id)
     location_changed = src.location != body.location.strip() or src.time_offset_minutes != body.time_offset_minutes
-    for k, v in body.model_dump(exclude={"same_address"}).items():
+    new = body.model_dump(exclude={"same_address"})
+    only_schedule = new["refresh_hours"] != src.refresh_hours and all(
+        v == getattr(src, k) for k, v in new.items() if k != "refresh_hours")
+    for k, v in new.items():
         setattr(src, k, v.strip() if isinstance(v, str) and k in ("name", "location") else v)
     s.commit()
     scheduler.reschedule()
     if location_changed:
         scheduler.run_now(scheduler.job_refresh_source, src.id, job_id=f"refresh-now-{src.id}")
-    else:
+    elif not only_schedule:
         scheduler.request_build()
     return _out(src)
 

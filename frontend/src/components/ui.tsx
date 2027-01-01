@@ -470,8 +470,10 @@ export function DotsMenu({ label, items }: { label: string; items: MenuItem[] })
     if (at) return setAt(null);
     const r = e.currentTarget.getBoundingClientRect();
     const right = document.documentElement.clientWidth - r.right;
-    const room = r.bottom + 12 + items.length * 36 <= window.innerHeight;
-    setAt(room ? { top: r.bottom + 4, right } : { bottom: window.innerHeight - r.top + 4, right });
+    const room = r.bottom + 12 + items.reduce((h, item) => h + (item.hint ? 56 : 36), 0) <= window.innerHeight;
+    // Near the window's left edge (a phone's cards), from the button's left edge instead.
+    const side = r.right >= 330 ? { right } : { left: Math.max(8, Math.min(r.left, window.innerWidth - 328)) };
+    setAt(room ? { top: r.bottom + 4, ...side } : { bottom: window.innerHeight - r.top + 4, ...side });
   };
   return (
     <span ref={wrap}>
