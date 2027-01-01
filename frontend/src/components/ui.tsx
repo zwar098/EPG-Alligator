@@ -194,9 +194,9 @@ export function fmtWhen(epoch: number): string {
   return `${fmtShortDate(epoch)} at ${fmtTime(epoch)}`;
 }
 
-/** "Fri Jan 1", or with `year` "Thu Nov 26, 2026": no comma after the weekday. */
-export function fmtShortDate(epoch: number, year = false): string {
-  const day = new Date(epoch * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: year ? "numeric" : undefined });
+/** "Fri Jan 1": no comma after the weekday. */
+export function fmtShortDate(epoch: number): string {
+  const day = new Date(epoch * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   return day.replace(/^(\p{L}+\.?),\s/u, "$1 ");
 }
 

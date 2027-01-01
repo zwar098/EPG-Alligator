@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { EspnGame, EspnListing, Status } from "../api";
 import { useBuildFinished } from "../components/Activity";
-import { Badge, ErrorNote, PageHeader, SearchInput, fmtShortDate, fmtTime, fmtWhen, useApi } from "../components/ui";
+import { Badge, ErrorNote, PageHeader, SearchInput, fmtTime, useApi } from "../components/ui";
 import { ProgrammeModal } from "./Guide";
 
 // What ESPN did in the last build: games it filled in, replays and live games it marked, college games it
@@ -249,7 +249,7 @@ function When({ l }: { l: EspnListing }) {
   return (
     <>
       <span className="nowrap">
-        {fmtWhen(l.start)}
+        {whenOf(l.start)}
       </span>
       <div className="muted small">
         {l.number && `${l.number} `}
@@ -259,19 +259,31 @@ function When({ l }: { l: EspnListing }) {
   );
 }
 
-const SPAN = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
-/** The days a game's airings span ("Dec 6 – 13", or "Sun Dec 6" for one day), where they are
+const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const DAY_AND_YEAR = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+/** "Jan 1": this page's dates go without the weekday. */
+const dayOf = (epoch: number) => DAY.format(new Date(epoch * 1000));
+const whenOf = (epoch: number) => `${dayOf(epoch)} at ${fmtTime(epoch)}`;
+
+/** The day a game was played, with the year unless it's this one: a replay can be of any. */
+function gameDay(epoch: number): string {
+  const day = new Date(epoch * 1000);
+  return day.getFullYear() === new Date().getFullYear() ? DAY.format(day) : DAY_AND_YEAR.format(day);
+}
+
+/** The days a game's airings span ("Dec 6 – 13", or "Dec 6" for one day), where they are
  * (the channel, or how many), and how many airings, to open them. Nothing that holds for only some. */
 function Airings({ listings, open }: { listings: EspnListing[]; open: boolean }) {
   const first = listings[0];
   const last = listings[listings.length - 1];
-  const oneDay = fmtShortDate(first.start) === fmtShortDate(last.start);
+  const oneDay = dayOf(first.start) === dayOf(last.start);
   const channels = new Set(listings.map((l) => l.channel)).size;
   return (
     <>
       <span className="nowrap">
-        {oneDay ? fmtShortDate(first.start) : SPAN.formatRange(new Date(first.start * 1000), new Date(last.start * 1000))}
+        {oneDay ? dayOf(first.start) : DAY.formatRange(new Date(first.start * 1000), new Date(last.start * 1000))}
       </span>
       <div className="muted small">{channels > 1 ? `${channels} channels` : `${first.number ? `${first.number} ` : ""}${first.channel}`}</div>
       <button type="button" className="link-btn small espn-airings" aria-expanded={open}>
@@ -299,7 +311,7 @@ function AiringCard({ l, main, onOpen }: { l: EspnListing; main: EspnListing; on
       className="airing-card"
       onClick={() => onOpen(l.id)}
       title="Show the listing's details"
-      aria-label={`View listing: ${l.sub_title || l.title}, ${fmtShortDate(l.start)}, ${fmtTime(l.start)}, ${l.channel}`}
+      aria-label={`View listing: ${l.sub_title || l.title}, ${dayOf(l.start)}, ${fmtTime(l.start)}, ${l.channel}`}
     >
       <div>
         <When l={l} />
@@ -329,7 +341,7 @@ function ListingRow({ l, showGame, onOpen }: { l: EspnListing; showGame: boolean
       </td>
       <td className="espn-view">
         {/* The click reaches the row, which opens the listing. */}
-        <button type="button" className="link-btn small nowrap" aria-label={`View listing: ${l.sub_title || l.title}, ${fmtShortDate(l.start)}, ${fmtTime(l.start)}`}>
+        <button type="button" className="link-btn small nowrap" aria-label={`View listing: ${l.sub_title || l.title}, ${dayOf(l.start)}, ${fmtTime(l.start)}`}>
           <span className="espn-view-words">View listing </span>›
         </button>
       </td>
@@ -355,11 +367,6 @@ function Listing({ l }: { l: EspnListing }) {
       {l.sub_title && <div className="small">{l.sub_title}</div>}
     </>
   );
-}
-
-/** The day a game was played, with the year unless it's this one: a replay can be of any. */
-function gameDay(epoch: number): string {
-  return fmtShortDate(epoch, new Date(epoch * 1000).getFullYear() !== new Date().getFullYear());
 }
 
 function Game({ game }: { game: EspnGame | null }) {
@@ -396,7 +403,7 @@ function changeBadges(l: EspnListing): ChangeBadge[] {
     out.push({
       text: "Teams, from the earlier airing",
       tone: "ok",
-      title: l.encore_of ? `Repeats the airing on ${fmtWhen(l.encore_of)}` : undefined,
+      title: l.encore_of ? `Repeats the airing on ${whenOf(l.encore_of)}` : undefined,
     });
   if (live) out.push({ text: `Live${l.changed.includes("is_new") ? ", New" : ""}`, tone: "ok" });
   if (live && l.changed.includes("previously_shown")) out.push({ text: "Repeat flag removed", tone: "muted" });
