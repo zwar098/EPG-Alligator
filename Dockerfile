@@ -8,8 +8,8 @@ RUN npm run build
 
 # ---- app
 FROM python:3.12-slim
-# The version the app shows: a release's ("0.11.1"), or "dev · abc1234" for a build of a branch.
-ARG VERSION=0.11.1
+# The version the app shows: a release's ("0.12.0"), or "dev · abc1234" for a build of a branch.
+ARG VERSION=0.12.0
 # The folders have the same defaults in backend/app/config.py: set here, they'd win over a user's old names.
 ENV EPGALLIGATOR_VERSION=$VERSION \
     PYTHONDONTWRITEBYTECODE=1 \

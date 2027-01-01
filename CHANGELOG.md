@@ -6,15 +6,24 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+## [0.12.0] - 2027-01-01
+
+A Sources page that's easier to read, shows what uses each source, and lets you set how often each is checked.
+
+### Added
+
+- The Sources page says how many of the guide's channels use each source, and for how many it's a backup. Click the number to see
+  them on the Channels page.
+- It also says when each source is checked next.
+
 ### Changed
 
-- How often a source is checked is set right on the Sources page, where it's next to when the next check is, instead of in the
-  source's advanced options. Changing it no longer rebuilds the guide.
+- How often a source is checked is set in its row on the Sources page, instead of in its advanced options. Pick a time, or
+  "Other…" to type one. Changing it no longer rebuilds the guide.
+- Sources are turned on and off with a switch in their row, instead of in the Edit window.
+- Each source takes two lines instead of three, and problems have a line of their own. To unlink one from Dispatcharr, click its
+  link icon. On a phone or in a narrow window, each source is a card with everything in sight.
 - The window for adding or editing a source shows all its options, without "Show advanced options".
-- The Sources page is easier to read: two lines for each source, and problems on a line of their own. Click the link icon of
-  a source linked to Dispatcharr to unlink it. On a phone, each source is a card with everything in sight.
-- The Sources page says how many of the guide's channels use each source, and for how many it's a backup. Click the number to see
-  them. Sources are turned on and off there too, with a switch in the row instead of in the Edit window.
 - The current time on the Guide page reads "4:19 pm - January 1, 2027", or "4:19 pm - Jan 1 2027" where the column is narrow.
 - On the ESPN page, a game's airing cards are as wide as the widest needs, and when one has another title, all show theirs.
 
@@ -698,7 +707,8 @@ sources.
 - **TMDB** details for shows and movies, **backups** (export, import and a daily automatic
   copy), alerts, and a first-run setup wizard.
 
-[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/zwar098/EPG-Alligator/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/zwar098/EPG-Alligator/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/zwar098/EPG-Alligator/compare/v0.9.0...v0.10.0
