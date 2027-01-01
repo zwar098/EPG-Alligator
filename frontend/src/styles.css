@@ -438,6 +438,8 @@ h4.divider { margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--lin
 .source-address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .linked-mark { margin: -5px 0 -5px -6px; padding: 4px 6px; background: none; border: 0; border-radius: 5px; color: var(--accent); cursor: pointer; } /* easier to hit than the icon alone */
 .linked-mark:hover, .linked-mark[aria-expanded="true"] { background: var(--line); }
+.link-legend { margin: 0; }
+.link-legend svg { color: var(--accent); vertical-align: -1.5px; margin-right: 3px; }
 .linked-box { width: 300px; gap: 8px; padding: 12px; white-space: normal; color: var(--text); font-size: 13px; }
 .linked-box .btn { align-self: flex-start; }
 .linked-mark svg { vertical-align: -1.5px; }

@@ -101,6 +101,12 @@ function Problem({ source: s, act, onChanged }: { source: Source; act: Act; onCh
   );
 }
 
+const LinkIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+    <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+  </svg>
+);
+
 /** The link icon of a source that came from Dispatcharr. It opens a box that says what that means, with Unlink. */
 function LinkedMark({ name, onUnlink }: { name?: string; onUnlink: () => void }) {
   const { at, setAt, wrap } = useMenu();
@@ -113,9 +119,7 @@ function LinkedMark({ name, onUnlink }: { name?: string; onUnlink: () => void })
   return (
     <span ref={wrap}>
       <button type="button" className="linked-mark" onClick={toggle} title="Linked to Dispatcharr" aria-label="Linked to Dispatcharr" aria-haspopup="dialog" aria-expanded={!!at}>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-          <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
-        </svg>
+        <LinkIcon />
       </button>
       {at && (
         <div className="menu linked-box no-drag" role="dialog" aria-label="Linked to Dispatcharr" style={at}>
@@ -302,6 +306,11 @@ export default function Sources() {
           </tbody>
         </table>
       </div>
+      {list.some((s) => s.dispatcharr?.linked) && (
+        <p className="muted small link-legend">
+          <LinkIcon /> Linked to Dispatcharr: if the source's address changes there, you're told here. To unlink one, click its link icon, then Unlink.
+        </p>
+      )}
       {savedAtOnce !== undefined && (
         <div className="row gap wrap small at-once">
           <label className="row gap">
