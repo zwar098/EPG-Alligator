@@ -6,6 +6,10 @@ Release's notes. Versions follow [semantic versioning](https://semver.org); imag
 
 ## [Unreleased]
 
+### Changed
+
+- On the ESPN page, each airing's card is as wide as what it says.
+
 ## [0.11.1] - 2027-01-01
 
 An easier to read ESPN page, and links to more sports' games.
